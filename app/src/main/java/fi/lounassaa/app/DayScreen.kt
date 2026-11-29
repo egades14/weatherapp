@@ -79,7 +79,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var loadedAt = 0L
     private var loadedVersion = -1
 
-    val root: View = build()
+    private lateinit var overlay: android.widget.FrameLayout
+    private lateinit var overlayList: LinearLayout
+    val root: View = buildRoot()
 
     init {
         update()
@@ -108,6 +110,95 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     }
 
     private fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
+
+    /** Day view with a full-screen overlay for warning details on top. */
+    private fun buildRoot(): View {
+        val frame = android.widget.FrameLayout(ctx)
+        frame.addView(build())
+        overlay = android.widget.FrameLayout(ctx).apply {
+            setBackgroundColor(Color.argb(170, 0, 0, 0))
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener { hideWarnings() }
+        }
+        overlayList = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            setOnClickListener { hideWarnings() }
+        }
+        val card = ScrollView(ctx).apply {
+            background = GradientDrawable().apply {
+                setColor(CARD)
+                cornerRadius = ui.pxF(16f)
+            }
+            val p = ui.px(24f)
+            setPadding(p, p, p, p)
+            isVerticalScrollBarEnabled = false
+            addView(overlayList)
+        }
+        overlay.addView(card, android.widget.FrameLayout.LayoutParams(
+            ui.px(720f), WRAP_CONTENT, Gravity.CENTER
+        ).apply { topMargin = ui.px(40f); bottomMargin = ui.px(40f) })
+        frame.addView(overlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        return frame
+    }
+
+    private fun hideWarnings() {
+        overlay.visibility = View.GONE
+    }
+
+    /** All warnings for the place with their times and details. Any tap closes it; nothing under it reacts. */
+    private fun showWarnings() {
+        val now = System.currentTimeMillis()
+        val lat = Prefs.lat(ctx)
+        val lon = Prefs.lon(ctx)
+        val list = Warnings.forPlace(Warnings.current(now), lat, lon, now)
+        if (list.isEmpty()) return
+        val fmt = SimpleDateFormat("ccc d.M. 'klo' H.mm", FI)
+        overlayList.removeAllViews()
+        overlayList.addView(tv(22f, bold = true).apply {
+            text = "Varoitukset · ${Prefs.placeName(ctx)}"
+            setPadding(0, 0, 0, ui.px(8f))
+        })
+        for (w in list) {
+            val head = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, ui.px(16f), 0, ui.px(4f))
+            }
+            head.addView(WarnIcon(ctx, w.level), lp(ui.px(26f), ui.px(24f)))
+            head.addView(tv(19f, bold = true, single = false).apply {
+                text = w.headline.ifBlank { w.event }
+                setPadding(ui.px(10f), 0, 0, 0)
+            }, lp(0, WRAP_CONTENT, 1f))
+            overlayList.addView(head)
+            val level = when (w.level) {
+                WarnLevel.YELLOW -> "keltainen"
+                WarnLevel.ORANGE -> "oranssi"
+                WarnLevel.RED -> "punainen"
+            }
+            val meta = listOfNotNull(
+                "Voimassa ${fmt.format(Date(w.onset))} – ${fmt.format(Date(w.expires))}",
+                "taso $level",
+                w.probability.takeIf { it.isNotBlank() }?.let { "todennäköisyys $it" },
+            ).joinToString(" · ")
+            overlayList.addView(tv(15f, MUTED, single = false).apply { text = meta })
+            val areas = Warnings.areasAt(w, lat, lon)
+            if (areas.isNotEmpty()) overlayList.addView(tv(15f, MUTED, single = false).apply { text = "Alue: " + areas.joinToString(", ") })
+            for (t in listOf(w.description, w.impacts, w.instruction)) {
+                if (t.isBlank()) continue
+                overlayList.addView(tv(16f, FG, single = false).apply {
+                    text = t
+                    setPadding(0, ui.px(6f), 0, 0)
+                })
+            }
+        }
+        overlayList.addView(tv(13f, MUTED, single = false).apply {
+            text = (if (Warnings.simulating(now)) "Simulaatio · " else "") + "Lähde: Ilmatieteen laitos · napauta sulkeaksesi"
+            setPadding(0, ui.px(18f), 0, 0)
+        })
+        overlay.visibility = View.VISIBLE
+    }
 
     private fun build(): View {
         val pad = ui.px(20f)
@@ -138,7 +229,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         warnBox = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ui.px(18f), 0, 0, 0)
+            setPadding(ui.px(18f), ui.px(6f), ui.px(8f), ui.px(6f))
+            setOnClickListener { showWarnings() }
         }
         dateRow.addView(warnBox)
         info.addView(dateRow)

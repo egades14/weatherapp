@@ -11,14 +11,22 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 enum class WarnLevel { YELLOW, ORANGE, RED }
 
+data class WarnArea(val name: String, val polygon: List<Pair<Double, Double>>)
+
 data class Warning(
     val event: String,
     val level: WarnLevel,
     val onset: Long,
     val expires: Long,
     val headline: String,
-    val polygons: List<List<Pair<Double, Double>>>,
-)
+    val areas: List<WarnArea>,
+    val description: String = "",
+    val instruction: String = "",
+    val impacts: String = "",
+    val probability: String = "",
+) {
+    val polygons: List<List<Pair<Double, Double>>> get() = areas.map { it.polygon }
+}
 
 /**
  * Official weather warnings for Finland: Finnish Meteorological Institute open CAP feed
@@ -55,7 +63,12 @@ object Warnings {
         simulated = simEvents.shuffled(r).take(n).map { ev ->
             val later = r.nextInt(3) == 0
             val onset = if (later) now + (2 + r.nextInt(18)) * 3600_000L else now - 3600_000L
-            Warning(ev, WarnLevel.values()[r.nextInt(3)], onset, onset + 24 * 3600_000L, "$ev (simulaatio)", listOf(square))
+            Warning(
+                ev, WarnLevel.values()[r.nextInt(3)], onset, onset + 24 * 3600_000L, "$ev (simulaatio)",
+                listOf(WarnArea("Simuloitu alue", square)),
+                "Simuloitu varoitus testausta varten. Varsinaisessa varoituksessa tässä on Ilmatieteen laitoksen kuvaus tilanteesta.",
+                "", "Tyypilliset vaikutukset kuvataan tässä.", "${30 + r.nextInt(60)}%",
+            )
         }
         simulatedUntil = now + minutes * 60_000L
         version++
@@ -111,12 +124,16 @@ object Warnings {
                         else -> WarnLevel.YELLOW
                     }
                 }
-                val polys = info.children("area").flatMap { a -> a.children("polygon").map { parsePolygon(it.textContent) } }
-                    .filter { it.size >= 3 }
+                val areas = info.children("area").flatMap { a ->
+                    a.children("polygon").map { WarnArea(a.text("areaDesc"), parsePolygon(it.textContent)) }
+                }.filter { it.polygon.size >= 3 }
+                val params = info.children("parameter").associate { it.text("valueName") to it.text("value") }
+                val prob = params["probability"]?.let { p -> if (p.isNotBlank()) p + (params["probabilityUom"] ?: "") else "" } ?: ""
                 out.add(
                     Warning(
                         info.text("event"), level, time(info.text("onset").ifEmpty { info.text("effective") }),
-                        time(info.text("expires")), info.text("headline"), polys
+                        time(info.text("expires")), info.text("headline"), areas,
+                        info.text("description"), info.text("instruction"), params["typicalImpacts"] ?: "", prob,
                     )
                 )
             }
@@ -136,6 +153,10 @@ object Warnings {
         }
         return inside
     }
+
+    /** Area names of the warning that contain the place. */
+    fun areasAt(w: Warning, lat: Double, lon: Double): List<String> =
+        w.areas.filter { contains(it.polygon, lat, lon) }.map { it.name }.filter { it.isNotBlank() }.distinct()
 
     /** Warnings for the place that are in effect now or start within [aheadMs], most severe first, one per event. */
     fun forPlace(list: List<Warning>, lat: Double, lon: Double, now: Long, aheadMs: Long = 24 * 3600_000L): List<Warning> =
