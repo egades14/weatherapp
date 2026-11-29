@@ -36,6 +36,9 @@ private val INDOOR = Color.parseColor("#c792ea")
  * Day view layout (step 2 of the plan) with sample data, so the layout can be checked on
  * any tablet before the sensors arrive. Live sensor values replace the samples when available.
  */
+/** Top of the precipitation scale (mm/h); fixed so bar heights compare from day to day. */
+private const val PRECIP_SCALE_MM = 2.0
+
 /** How far ahead the lunch panel can be paged. */
 private const val MAX_DAYS_AHEAD = 6
 
@@ -632,7 +635,8 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
         // Precipitation bars in the two lowest temperature steps, coloured by type
         if (bars.isNotEmpty()) {
-            val scale = Weather.niceMax(maxOf(1.0, bars.maxOf { it.precip }))
+            // Fixed scale so bar heights compare from day to day; heavier hours are capped and labelled
+            val scale = PRECIP_SCALE_MM
             // Band = the two lowest 5° steps, so 0 / half / top of the mm scale sit on temperature grid lines
             val band = y(tMin.toDouble()) - y(tMin + 10.0)
             // Precipitation axis on the right: 0, half and top of the band
@@ -651,6 +655,10 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 val x1 = minOf(x(b.ts + 3600_000L), right) - gap
                 if (x1 <= x0) continue
                 c.drawRect(x0, bottom - barH(b), x1, bottom, precipPaint.getValue(Weather.kindFor(b)))
+                if (b.precip > scale) {
+                    val v = String.format(FI, "%.1f", b.precip)
+                    c.drawText(v, (x0 + x1 - label.measureText(v)) / 2, bottom - band - ui.pxF(4f), label)
+                }
             }
         }
 
