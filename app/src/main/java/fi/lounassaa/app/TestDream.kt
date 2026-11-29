@@ -21,7 +21,10 @@ class TestDream : DreamService() {
         isFullscreen = true
         isScreenBright = true
         setContentView(ScaledRoot(this, false) { ui ->
-            DayScreen(this, ui) { finish() }.also { screen = it }.root
+            DayScreen(this, ui) { target ->
+                startActivity(android.content.Intent(this, target.activity()).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                finish()
+            }.also { screen = it }.root
         })
     }
 

@@ -1,6 +1,7 @@
 package fi.lounassaa.app
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,9 +27,15 @@ class DayActivity : Activity() {
         if (intent.getBooleanExtra("wake", false)) showOverLock()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(ScaledRoot(this, false) { ui ->
-            DayScreen(this, ui) { finish() }.also { screen = it }.root
+            DayScreen(this, ui) { target -> startActivity(Intent(this, target.activity())) }.also { screen = it }.root
         })
         hideSystemBars(window)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("wake", false)) showOverLock()
     }
 
     override fun onResume() {
@@ -43,4 +50,9 @@ class DayActivity : Activity() {
         Shown.day = null
         super.onPause()
     }
+}
+
+fun Screen.activity(): Class<out Activity> = when (this) {
+    Screen.SETTINGS -> SettingsActivity::class.java
+    Screen.DEV -> MainActivity::class.java
 }

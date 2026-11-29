@@ -26,6 +26,8 @@ object Prefs {
         .putString("placeLat", p.lat.toString())
         .putString("placeLon", p.lon.toString())
         .apply()
+    fun highlightsRaw(c: Context): String = sp(c).getString("highlights", "") ?: ""
+    fun setHighlightsRaw(c: Context, v: String) = sp(c).edit().putString("highlights", v).apply()
     fun nightStart(c: Context): Int = sp(c).getInt("nightStart", 23 * 60)
     fun nightEnd(c: Context): Int = sp(c).getInt("nightEnd", 6 * 60 + 30)
     fun setNightStart(c: Context, m: Int) = sp(c).edit().putInt("nightStart", m).apply()

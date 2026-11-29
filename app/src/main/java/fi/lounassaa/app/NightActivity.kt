@@ -34,7 +34,10 @@ class NightActivity : Activity() {
         showOverLock()
         setContentView(ScaledRoot(this, false) { ui ->
             val frame = FrameLayout(this)
-            frame.addView(DayScreen(this, ui) { finish() }.also { screen = it }.root)
+            frame.addView(DayScreen(this, ui) { target ->
+                startActivity(android.content.Intent(this, target.activity()))
+                finish()
+            }.also { screen = it }.root)
             badge = TextView(this).apply {
                 ui.text(this, 16f)
                 setTextColor(Color.parseColor("#f2f4f6"))

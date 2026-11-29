@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 3) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 4) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -37,6 +37,11 @@ class Db private constructor(ctx: Context) :
         )
         db.execSQL("CREATE TABLE events(ts INTEGER NOT NULL, kind TEXT NOT NULL, info TEXT)")
         createForecast(db)
+        createNamedays(db)
+    }
+
+    private fun createNamedays(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE namedays(md TEXT PRIMARY KEY, names TEXT NOT NULL)")
     }
 
     private fun createForecast(db: SQLiteDatabase) {
@@ -52,6 +57,7 @@ class Db private constructor(ctx: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createForecast(db)
+        if (oldVersion < 4) createNamedays(db)
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
@@ -161,6 +167,39 @@ class Db private constructor(ctx: Context) :
 
     @Synchronized
     fun recentErrors(n: Int): List<String> = queryEvents("WHERE kind LIKE 'VIRHE\\_%' ESCAPE '\\'", n)
+
+    @Synchronized
+    fun replaceNamedays(map: Map<String, List<String>>) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            w.delete("namedays", null, null)
+            for ((md, names) in map) {
+                w.insert("namedays", null, ContentValues().apply {
+                    put("md", md)
+                    put("names", names.joinToString(","))
+                })
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun namedays(md: String): List<String> = readableDatabase.rawQuery(
+        "SELECT names FROM namedays WHERE md = ?", arrayOf(md)
+    ).use { if (it.moveToFirst()) it.getString(0).split(",").filter { n -> n.isNotBlank() } else emptyList() }
+
+    @Synchronized
+    fun namedayCounts(): Pair<Long, Long> {
+        val days = DatabaseUtils.queryNumEntries(readableDatabase, "namedays")
+        var names = 0L
+        readableDatabase.rawQuery("SELECT names FROM namedays", null).use { c ->
+            while (c.moveToNext()) names += c.getString(0).split(",").count { it.isNotBlank() }
+        }
+        return days to names
+    }
 
     @Synchronized
     fun clearReadings(): Int = writableDatabase.delete("readings", null, null)

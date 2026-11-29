@@ -43,7 +43,10 @@ private val SAMPLE_LUNCH = listOf(
  * Day view layout (step 2 of the plan) with sample data, so the layout can be checked on
  * any tablet before the sensors arrive. Live sensor values replace the samples when available.
  */
-class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit: () -> Unit) {
+/** Where the header buttons lead. [Screen] = the page to open. */
+enum class Screen { SETTINGS, DEV }
+
+class DayScreen(private val ctx: Context, private val ui: Ui, private val open: (Screen) -> Unit) {
     private val compact = ui.mode == LayoutMode.COMPACT
     private lateinit var clock: TextView
     private lateinit var date: TextView
@@ -126,13 +129,23 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         }
         header.addView(info, lp(0, WRAP_CONTENT, 1f))
         header.addView(Button(ctx).apply {
-            text = "Poistu"
+            text = "Asetukset"
             isAllCaps = false
             ui.text(this, 18f)
             minHeight = ui.px(56f)
             minWidth = ui.px(120f)
-            setOnClickListener { onExit() }
+            setOnClickListener { open(Screen.SETTINGS) }
         })
+        // Developer page; to be hidden later
+        header.addView(Button(ctx).apply {
+            text = "Dev"
+            isAllCaps = false
+            ui.text(this, 16f)
+            minHeight = ui.px(56f)
+            minWidth = ui.px(72f)
+            alpha = 0.6f
+            setOnClickListener { open(Screen.DEV) }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(8f) })
         col.addView(header)
 
         // Body
@@ -326,8 +339,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         nightDetail?.text = nm?.let { "klo ${SimpleDateFormat("HH", FI).format(Date(it.ts))}" } ?: "ei ennustetta"
 
         val dayMax = mac?.let { db.temps(it, at(now, 0, 0), now) }?.maxByOrNull { it.second }
-        placeLine.text = "Nimipäivä: Esimerkki · ${Prefs.placeName(ctx)}" +
-            (dayMax?.let { " · päivän ylin ${deg(it.second)} klo ${hhmm.format(Date(it.first))}" } ?: "")
+        val line = android.text.SpannableStringBuilder()
+        Namedays.todayText(ctx, db.namedays(Namedays.todayKey()), FG)?.let { line.append(it).append(" · ") }
+        line.append(Prefs.placeName(ctx))
+        dayMax?.let { line.append(" · päivän ylin ${deg(it.second)} klo ${hhmm.format(Date(it.first))}") }
+        placeLine.text = line
 
         val nc = Weather.nowcast?.takeIf { kotlin.math.abs(it.lat - lat) < 0.001 && kotlin.math.abs(it.lon - lon) < 0.001 }
         fcTemp.text = Weather.tempAt(fc, now)?.let { deg(it) } ?: "–"
