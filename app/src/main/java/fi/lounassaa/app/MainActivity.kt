@@ -26,6 +26,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
+    private val dreamCheck = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var tagsBox: LinearLayout
     private lateinit var logView: TextView
@@ -105,7 +106,11 @@ class MainActivity : Activity() {
         col.addView(row(
             nightStartBtn,
             nightEndBtn,
-            button("Testaa yöjakso (alkaa 1 min, kestää 5 min)") { Night.startTest(this) },
+            button("Testaa yöjakso (alkaa 1 min, kestää 5 min)") {
+                Night.startTest(this)
+                toast("Päivänäkymä aukeaa. Näytön pitäisi sammua minuutin kuluttua.")
+                startActivity(Intent(this, DayActivity::class.java))
+            },
         ))
         col.addView(row(
             button("Sammuta näyttö nyt") { lockNow() },
@@ -254,15 +259,37 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Asks System UI to start the screensaver. Android has no public API for this, and some devices
+     * accept the request but do nothing, so the result is checked after a few seconds.
+     */
     private fun startDreamNow() {
+        val db = Db.get(this)
         try {
             startActivity(
                 Intent(Intent.ACTION_MAIN)
                     .setClassName("com.android.systemui", "com.android.systemui.Somnambulator")
             )
+            db.logEvent("näytönsäästäjä_pyydetty")
         } catch (e: Exception) {
-            toast("Ei onnistunut. Valitse Lounassää näytönsäästäjäksi ja paina Esikatsele.")
+            db.logError("näytönsäästäjän_käynnistys", e.javaClass.simpleName)
         }
+        // Own handler: launching System UI pauses this activity, and onPause clears [handler].
+        dreamCheck.postDelayed({
+            if (!Shown.dream && !isFinishing) {
+                db.logError("näytönsäästäjän_käynnistys", "ei käynnistynyt 4 s kuluessa")
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Näytönsäästäjä ei käynnistynyt")
+                    .setMessage(
+                        "Tämä laite ei salli sovelluksen käynnistää näytönsäästäjää. Se käynnistyy itsestään, " +
+                            "kun tabletti on laturissa ja näytön aikakatkaisu umpeutuu. Testaa se asetuksista: " +
+                            "Näyttö → Näytönsäästäjä → Esikatsele."
+                    )
+                    .setPositiveButton("Avaa asetukset") { _, _ -> openDreamSettings() }
+                    .setNegativeButton("Sulje", null)
+                    .show()
+            }
+        }, 4000)
     }
 
     private fun confirmClear() {
