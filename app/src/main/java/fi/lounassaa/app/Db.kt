@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 4) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 5) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -38,6 +38,11 @@ class Db private constructor(ctx: Context) :
         db.execSQL("CREATE TABLE events(ts INTEGER NOT NULL, kind TEXT NOT NULL, info TEXT)")
         createForecast(db)
         createNamedays(db)
+        createRestaurantOrder(db)
+    }
+
+    private fun createRestaurantOrder(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE restaurant_order(id TEXT PRIMARY KEY, pos INTEGER NOT NULL, hidden INTEGER NOT NULL, isnew INTEGER NOT NULL)")
     }
 
     private fun createNamedays(db: SQLiteDatabase) {
@@ -58,6 +63,7 @@ class Db private constructor(ctx: Context) :
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createForecast(db)
         if (oldVersion < 4) createNamedays(db)
+        if (oldVersion < 5) createRestaurantOrder(db)
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
@@ -167,6 +173,61 @@ class Db private constructor(ctx: Context) :
 
     @Synchronized
     fun recentErrors(n: Int): List<String> = queryEvents("WHERE kind LIKE 'VIRHE\\_%' ESCAPE '\\'", n)
+
+    data class RestOrder(val id: String, val pos: Int, val hidden: Boolean, val isNew: Boolean)
+
+    @Synchronized
+    fun restaurantOrder(): List<RestOrder> {
+        val out = ArrayList<RestOrder>()
+        readableDatabase.rawQuery("SELECT id, pos, hidden, isnew FROM restaurant_order ORDER BY pos", null).use { c ->
+            while (c.moveToNext()) out.add(RestOrder(c.getString(0), c.getInt(1), c.getInt(2) != 0, c.getInt(3) != 0))
+        }
+        return out
+    }
+
+    /**
+     * First run: all restaurants in config order, unverified ones hidden. Later: restaurants that are
+     * new in the config go to the end, hidden and marked new.
+     */
+    @Synchronized
+    fun syncRestaurants(list: List<Restaurant>) {
+        val existing = restaurantOrder()
+        val known = existing.map { it.id }.toSet()
+        val first = existing.isEmpty()
+        var pos = (existing.maxOfOrNull { it.pos } ?: -1) + 1
+        val w = writableDatabase
+        for (r in list) {
+            if (r.id in known) continue
+            w.insert("restaurant_order", null, ContentValues().apply {
+                put("id", r.id)
+                put("pos", pos++)
+                put("hidden", if (first) (if (r.unverified) 1 else 0) else 1)
+                put("isnew", if (first) 0 else 1)
+            })
+        }
+    }
+
+    @Synchronized
+    fun setRestaurantOrder(ids: List<String>) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            ids.forEachIndexed { i, id ->
+                w.update("restaurant_order", ContentValues().apply { put("pos", i) }, "id = ?", arrayOf(id))
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun setRestaurantHidden(id: String, hidden: Boolean) {
+        writableDatabase.update("restaurant_order", ContentValues().apply {
+            put("hidden", if (hidden) 1 else 0)
+            put("isnew", 0)
+        }, "id = ?", arrayOf(id))
+    }
 
     @Synchronized
     fun replaceNamedays(map: Map<String, List<String>>) {

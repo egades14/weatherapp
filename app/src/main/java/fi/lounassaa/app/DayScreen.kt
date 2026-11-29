@@ -31,13 +31,6 @@ private val BLUE = Color.parseColor("#4aa3ff")
 private val ORANGE = Color.parseColor("#ff9a3c")
 private val INDOOR = Color.parseColor("#c792ea")
 
-private val SAMPLE_LUNCH = listOf(
-    "Yllätsken Kalakauppa" to "Esimerkki: lohikeitto, ruisleipä",
-    "Lapland Hotels Ylläskaltio" to "Lounasbuffet 12–16 · 17 €",
-    "Saaga Biegga" to "Esimerkki: poronkäristys, perunamuusi · 19 €",
-    "Äkäshotelli Pirtukirkko" to "Esimerkki: päivän keitto",
-    "Kuerkievari" to "Lounastiedot puuttuvat",
-)
 
 /**
  * Day view layout (step 2 of the plan) with sample data, so the layout can be checked on
@@ -66,6 +59,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var chart: ChartView
     private var indoorChart: IndoorChartView? = null
     private var sunLine: TextView? = null
+    private var lunchList: ReorderList? = null
+    private var lunchSignature = ""
+    private var loadedLunchVersion = -1
     private var loadedAt = 0L
     private var loadedVersion = -1
 
@@ -248,21 +244,61 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         card(col)
         col.addView(tv(20f, bold = true).apply { text = "Lounas tänään" })
-        val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        for ((name, menu) in SAMPLE_LUNCH) {
-            list.addView(tv(17f, bold = true).apply {
-                text = name
-                setPadding(0, ui.px(14f), 0, ui.px(3f))
-            })
-            list.addView(tv(15f, MUTED, single = false).apply { text = menu })
-        }
+        val list = ReorderList(ctx) { visibleIds -> saveOrder(visibleIds) }
+        lunchList = list
         col.addView(ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(list)
         }, lp(MATCH_PARENT, 0, 1f))
+        col.addView(tv(13f, MUTED).apply {
+            text = "Järjestä: paina pitkään ja vedä"
+            setPadding(0, ui.px(6f), 0, 0)
+        })
         return col
     }
 
+    /** The shown restaurants were reordered; keep the others in their slots. */
+    private fun saveOrder(visibleIds: List<String>) {
+        val db = Db.get(ctx)
+        val all = db.restaurantOrder().map { it.id }
+        val shown = visibleIds.toSet()
+        val it = visibleIds.iterator()
+        db.setRestaurantOrder(all.map { id -> if (id in shown && it.hasNext()) it.next() else id })
+        lunchSignature = ""
+    }
+
+    private fun fillLunch(items: List<LunchToday>) {
+        val list = lunchList ?: return
+        if (list.dragging) return
+        val sig = items.joinToString("|") { "${it.r.id}:${it.hours}:${it.dish}:${it.failed}" }
+        if (sig == lunchSignature) return
+        lunchSignature = sig
+        list.removeAllViews()
+        if (items.isEmpty()) {
+            list.addView(tv(15f, MUTED, single = false).apply {
+                text = "Ei lounaita tänään valituissa ravintoloissa."
+                setPadding(0, ui.px(14f), 0, 0)
+            })
+            return
+        }
+        for (l in items) {
+            val item = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                tag = l.r.id
+                setPadding(0, ui.px(12f), 0, ui.px(4f))
+            }
+            item.addView(tv(17f, bold = true).apply { text = l.r.name })
+            val meta = listOf(l.hours, l.r.price).filter { it.isNotBlank() }.joinToString(" · ")
+            val body = when {
+                l.dish != null -> l.dish
+                l.failed -> "${l.r.text} · päivän listaa ei saatu"
+                else -> l.r.text
+            }
+            item.addView(tv(15f, if (l.dish != null) FG else MUTED, single = false).apply { text = body })
+            if (meta.isNotEmpty()) item.addView(tv(14f, MUTED).apply { text = meta })
+            list.addItem(item)
+        }
+    }
     private fun deg(v: Double) = String.format(FI, "%.1f°", v).replace('-', '−')
 
     fun update() {
@@ -288,6 +324,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
         val nowMs = now.time
         if (nowMs - loadedAt >= 60_000L || Weather.version != loadedVersion) loadData(nowMs)
+        if (Lunch.version != loadedLunchVersion || nowMs - loadedAt < 1500L) {
+            loadedLunchVersion = Lunch.version
+            if (lunchList != null) fillLunch(Lunch.today(ctx))
+        }
     }
 
     private fun at(now: Long, dayOffset: Int, hour: Int): Long = Calendar.getInstance().apply {

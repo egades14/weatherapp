@@ -32,6 +32,8 @@ class SettingsActivity : PanelActivity() {
     private lateinit var highlightBox: LinearLayout
     private var tagSignature = ""
     private var highlightSignature = ""
+    private lateinit var restaurantBox: LinearLayout
+    private var restaurantSignature = ""
 
     private val admin by lazy { ComponentName(this, AdminReceiver::class.java) }
     private val dpm by lazy { getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager }
@@ -39,6 +41,7 @@ class SettingsActivity : PanelActivity() {
     override fun build(col: LinearLayout) {
         tagSignature = ""
         highlightSignature = ""
+        restaurantSignature = ""
         col.addView(title("Asetukset"))
 
         // Setup
@@ -77,6 +80,12 @@ class SettingsActivity : PanelActivity() {
         col.addView(title("Anturit"))
         tagsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(tagsBox)
+
+        // Restaurants
+        col.addView(title("Lounasravintolat"))
+        col.addView(text(15f, "Valitse näytettävät ravintolat ja niiden järjestys. Järjestystä voi muuttaa myös päivänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
+        restaurantBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(restaurantBox)
 
         // Night
         col.addView(title("Yöjakso"))
@@ -278,6 +287,49 @@ class SettingsActivity : PanelActivity() {
 
         refreshHighlights()
         refreshTags()
+        refreshRestaurants()
+    }
+
+    private fun refreshRestaurants() {
+        val db = Db.get(this)
+        val byId = Lunch.restaurants(this).associateBy { it.id }
+        val order = db.restaurantOrder().filter { it.id in byId }
+        val sig = order.joinToString("|") { "${it.id}${it.hidden}${it.isNew}" }
+        if (sig == restaurantSignature) return
+        restaurantSignature = sig
+        restaurantBox.removeAllViews()
+        val today = java.time.LocalDate.now()
+        order.forEachIndexed { i, o ->
+            val r = byId.getValue(o.id)
+            val flags = listOfNotNull(
+                if (o.isNew) "UUSI" else null,
+                if (r.unverified) "tiedot tarkistamatta" else null,
+                r.note.ifBlank { null },
+                if (Lunch.hoursOn(r, today) == null) "ei lounasta tänään" else null,
+            ).joinToString(" · ")
+            val label = text(16f, "${if (o.hidden) "☐" else "☑"}  ${r.name} (${r.village})" + if (flags.isNotEmpty()) "\n     $flags" else "")
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            line.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 4f))
+            line.addView(button(if (o.hidden) "Näytä" else "Piilota") {
+                db.setRestaurantHidden(o.id, !o.hidden)
+                Lunch.version++
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+            line.addView(button("↑") { move(order.map { it.id }, i, -1) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f))
+            line.addView(button("↓") { move(order.map { it.id }, i, 1) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f))
+            restaurantBox.addView(line)
+        }
+    }
+
+    private fun move(ids: List<String>, i: Int, d: Int) {
+        val j = i + d
+        if (j !in ids.indices) return
+        val m = ids.toMutableList()
+        m[i] = ids[j]
+        m[j] = ids[i]
+        Db.get(this).setRestaurantOrder(m)
+        Lunch.version++
     }
 
     private fun refreshHighlights() {

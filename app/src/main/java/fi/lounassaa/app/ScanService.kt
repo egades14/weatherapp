@@ -103,6 +103,11 @@ class ScanService : Service() {
         override fun run() {
             Weather.maybeFetchForecast(this@ScanService)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)
+            try {
+                Lunch.maybeRefresh(this@ScanService)
+            } catch (e: Exception) {
+                db.logError("lounas", e.javaClass.simpleName + ": " + e.message)
+            }
             handler.postDelayed(this, 60_000L)
         }
     }

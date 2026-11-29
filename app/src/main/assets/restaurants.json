@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "updated": "2026-11-29",
+  "restaurants": [
+    {
+      "id": "kalakauppa",
+      "name": "Ylläksen Kalakauppa",
+      "village": "Äkäslompolo",
+      "text": "Kalakeitto ja kotiruoka",
+      "price": "keitto 15 €, päivän ruoka 17 €",
+      "seasons": [{ "from": "2026-11-01", "to": "2027-05-31", "days": "ma-pe", "hours": "10.30–15.30" }],
+      "menu": { "type": "html", "url": "https://martinmaki.net/kahden-tunturin-kalakauppa/" }
+    },
+    {
+      "id": "yllaskaltio",
+      "name": "Lapland Hotels Ylläskaltio",
+      "village": "Äkäslompolo",
+      "text": "Lounasbuffet",
+      "price": "17 €",
+      "seasons": [
+        { "from": "2026-11-29", "to": "2027-01-02", "days": "ma-su", "hours": "12–16" },
+        { "from": "2027-01-03", "to": "2027-04-17", "days": "ma-su", "hours": "12–15" }
+      ],
+      "exceptions": [{ "date": "2026-12-31", "hours": "12–15" }]
+    },
+    {
+      "id": "saaga-biegga",
+      "name": "Saaga Biegga",
+      "village": "Ylläsjärvi",
+      "text": "Lounasbuffet",
+      "price": "19 €",
+      "seasons": [{ "from": "2026-11-30", "to": "2027-04-25", "days": "ma-su", "hours": "12–15" }],
+      "note": "Kauden loppupäivä arvioitu"
+    },
+    {
+      "id": "y1-food-garden",
+      "name": "Y1 Food Garden",
+      "village": "Äkäslompolo, rinne",
+      "text": "Lounas- ja pizzabuffet",
+      "price": "18,90 €, keittolounas 15 €",
+      "seasons": [{ "from": "2026-12-26", "to": "2027-04-25", "days": "ma-su", "hours": "" }],
+      "note": "Kellonajat ja kauden loppupäivä tarkistamatta"
+    },
+    {
+      "id": "jolie",
+      "name": "Jolie Lounge & Cafe",
+      "village": "Äkäslompolo",
+      "text": "À la carte -lounas",
+      "price": "alkaen 10,90 €",
+      "seasons": [{ "from": "2026-11-01", "to": "2027-04-30", "days": "ma-su", "hours": "12–17.30" }],
+      "note": "Kausi tarkistamatta"
+    },
+    {
+      "id": "pirtukirkko",
+      "name": "Äkäshotelli Pirtukirkko",
+      "village": "Äkäslompolo",
+      "text": "Lounasbuffet sesonkeina",
+      "price": "",
+      "unverified": true
+    },
+    {
+      "id": "kuerkievari",
+      "name": "Kuerkievari",
+      "village": "Äkäslompolo",
+      "text": "Keittolounas",
+      "price": "12 €",
+      "seasons": [{ "from": "2026-11-01", "to": "2027-04-30", "days": "ma-su", "hours": "12–15" }],
+      "unverified": true
+    },
+    {
+      "id": "taiga",
+      "name": "Taiga Pub & Kitchen",
+      "village": "Ylläsjärvi, rinne",
+      "text": "Lounas talvikaudella",
+      "price": "",
+      "unverified": true
+    },
+    {
+      "id": "bistrohissi",
+      "name": "BistroHissi",
+      "village": "Ylläsjärvi, rinne",
+      "text": "Lounas talvikaudella",
+      "price": "",
+      "unverified": true
+    }
+  ]
+}
