@@ -60,6 +60,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
     private var nightDetail: TextView? = null
     private var lastNightLabel: TextView? = null
     private lateinit var chart: ChartView
+    private var indoorChart: IndoorChartView? = null
     private var loadedAt = 0L
     private var loadedVersion = -1
 
@@ -87,7 +88,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
             cornerRadius = ui.pxF(14f)
         }
         val ph = ui.px(16f)
-        val pv = ui.px(10f)
+        val pv = ui.px(6f)
         v.setPadding(ph, pv, ph, pv)
     }
 
@@ -142,7 +143,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
 
         val main = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        main.addView(top, lp(MATCH_PARENT, ui.px(if (compact) 108f else 136f)))
+        main.addView(top, lp(MATCH_PARENT, ui.px(if (compact) 104f else 128f)))
 
         val outCard = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -211,6 +212,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
 
         chart = ChartView(ctx, ui)
         main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { topMargin = gap })
+        if (!compact) {
+            indoorChart = IndoorChartView(ctx, ui)
+            main.addView(indoorChart, lp(MATCH_PARENT, 0, 0.3f).apply { topMargin = gap })
+        }
 
         when (ui.mode) {
             LayoutMode.WIDE -> {
@@ -295,7 +300,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         val yFetch = db.forecastFetchNear(now - 24 * 3600_000L, 3 * 3600_000L, lat, lon)
         val yest = if (yFetch > 0) db.forecast(yFetch, start, end) else emptyList()
         val indoor = Prefs.indoor(ctx)?.let { db.temps(it, start, now) } ?: emptyList()
-        chart.data = ChartData(start, end, now, measured, fc, yest, indoor)
+        val cd = ChartData(start, end, now, measured, fc, yest, indoor)
+        chart.data = cd
+        indoorChart?.data = cd
 
         val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
         val (nFrom, nTo) = if (hour < 9) at(now, -1, 18) to now else at(now, -1, 18) to at(now, 0, 9)
@@ -385,11 +392,6 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         PrecipKind.SNOW to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 230, 237, 243) },
     )
     private val nowLine = Paint(grid).apply { color = Color.parseColor("#5c6873") }
-    private val indoorLine = Paint(measured).apply {
-        color = Color.parseColor("#c792ea")
-        strokeWidth = ui.pxF(2.5f)
-    }
-    private val stripBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#151b21") }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
@@ -403,11 +405,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         val top = ui.pxF(44f)
         val axisBottom = h - ui.pxF(32f)
         if (axisBottom - top < ui.pxF(40f)) return
-        // Indoor strip with its own scale at the bottom, outdoor plot above it
-        val hasIndoor = d.indoor.isNotEmpty()
-        val stripH = if (hasIndoor) maxOf(ui.pxF(72f), (axisBottom - top) * 0.22f) else 0f
-        val stripGap = if (hasIndoor) ui.pxF(18f) else 0f
-        val bottom = axisBottom - stripH - stripGap
+        val bottom = axisBottom
         val span = (d.end - d.start).toFloat()
         fun x(ts: Long) = left + (ts - d.start) / span * (right - left)
 
@@ -417,7 +415,6 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         var lx = left
         val ly = ui.pxF(22f)
         val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste", yesterday to "Eilinen ennuste")
-        if (hasIndoor) legend.add(indoorLine to "Sisällä")
         for ((p, name) in legend) {
             c.drawLine(lx, ly, lx + ui.pxF(24f), ly, p)
             c.drawText(name, lx + ui.pxF(31f), ly + label.textSize / 3, label)
@@ -511,35 +508,86 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         c.drawPath(pathOf(d.forecast.filter { it.ts >= d.now - 3600_000L }.map { it.ts to it.temp }, 3 * 3600_000L), forecast)
         c.drawPath(pathOf(d.measured, 10 * 60_000L), measured)
 
-        if (hasIndoor) {
-            val sTop = axisBottom - stripH
-            c.drawRect(left, sTop, right, axisBottom, stripBg)
-            val vals = d.indoor.map { it.second }
-            // Fixed range +15…+25 °C, widened in 5° steps when needed
-            val lo = minOf(15.0, kotlin.math.floor(vals.min() / 5.0) * 5)
-            val hi = maxOf(25.0, kotlin.math.ceil(vals.max() / 5.0) * 5)
-            val pad = ui.pxF(8f)
-            fun ys(v: Double) = axisBottom - pad - ((v - lo) / (hi - lo)).toFloat() * (stripH - 2 * pad)
-            var gv = lo
-            while (gv <= hi + 0.01) {
-                val yy = ys(gv)
-                c.drawLine(left, yy, right, yy, grid)
-                val s = String.format(FI, "%.0f°", gv).replace('-', '−')
-                c.drawText(s, left - ui.pxF(8f) - label.measureText(s), yy + label.textSize / 3, label)
-                gv += 5.0
-            }
-            val p = Path()
-            var prev = Long.MIN_VALUE
-            for ((ts, v) in d.indoor) {
-                if (ts < d.start || ts > d.end) continue
-                if (prev == Long.MIN_VALUE || ts - prev > 10 * 60_000L) p.moveTo(x(ts), ys(v)) else p.lineTo(x(ts), ys(v))
-                prev = ts
-            }
-            c.drawPath(p, indoorLine)
-        }
-
         val nx = x(d.now)
         c.drawLine(nx, top, nx, axisBottom, nowLine)
         c.drawText("nyt", nx + ui.pxF(6f), top + label.textSize, label)
+    }
+}
+
+/**
+ * Indoor temperature in its own card under the main chart. Same time axis and margins as [ChartView],
+ * so the hours line up; fixed range +15…+25 °C, widened in 5° steps when needed.
+ */
+class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
+    var data: ChartData? = null
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
+    private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#2a333c")
+        strokeWidth = ui.pxF(1f)
+    }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = MUTED
+        textSize = ui.pxF(14f)
+    }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#c792ea")
+        style = Paint.Style.STROKE
+        strokeWidth = ui.pxF(3f)
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val nowLine = Paint(grid).apply { color = Color.parseColor("#5c6873") }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = ui.pxF(14f)
+        c.drawRoundRect(0f, 0f, w, h, r, r, bg)
+        val d = data ?: return
+
+        val left = ui.pxF(52f)
+        val right = w - ui.pxF(64f)
+        val ly = ui.pxF(20f)
+        c.drawLine(left, ly, left + ui.pxF(24f), ly, line)
+        c.drawText("Sisällä", left + ui.pxF(31f), ly + label.textSize / 3, label)
+
+        val top = ui.pxF(38f)
+        val bottom = h - ui.pxF(12f)
+        if (bottom - top < ui.pxF(20f)) return
+        fun x(ts: Long) = left + (ts - d.start).toFloat() / (d.end - d.start) * (right - left)
+
+        val vals = d.indoor.map { it.second }
+        val lo = if (vals.isEmpty()) 15.0 else minOf(15.0, kotlin.math.floor(vals.min() / 5.0) * 5)
+        val hi = if (vals.isEmpty()) 25.0 else maxOf(25.0, kotlin.math.ceil(vals.max() / 5.0) * 5)
+        fun y(v: Double) = bottom - ((v - lo) / (hi - lo)).toFloat() * (bottom - top)
+        var gv = lo
+        while (gv <= hi + 0.01) {
+            val yy = y(gv)
+            c.drawLine(left, yy, right, yy, grid)
+            val s = String.format(FI, "%.0f°", gv).replace('-', '−')
+            c.drawText(s, left - ui.pxF(8f) - label.measureText(s), yy + label.textSize / 3, label)
+            gv += 5.0
+        }
+        val nx = x(d.now)
+        c.drawLine(nx, top, nx, bottom, nowLine)
+
+        if (vals.isEmpty()) {
+            val msg = "Ei sisämittauksia"
+            c.drawText(msg, (left + right - label.measureText(msg)) / 2, (top + bottom) / 2, label)
+            return
+        }
+        val p = Path()
+        var prev = Long.MIN_VALUE
+        for ((ts, v) in d.indoor) {
+            if (ts < d.start || ts > d.end) continue
+            if (prev == Long.MIN_VALUE || ts - prev > 10 * 60_000L) p.moveTo(x(ts), y(v)) else p.lineTo(x(ts), y(v))
+            prev = ts
+        }
+        c.drawPath(p, line)
     }
 }
