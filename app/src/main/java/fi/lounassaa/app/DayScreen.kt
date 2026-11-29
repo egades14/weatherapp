@@ -55,6 +55,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var clock: TextView
     private lateinit var date: TextView
     private lateinit var outTemp: TextView
+    private lateinit var updateButton: Button
+    private val installedBuild = try { Updater.installedBuild(ctx) } catch (e: Exception) { 0L }
     private lateinit var outDetail: TextView
     private lateinit var indoorValue: TextView
     private lateinit var indoorDetail: TextView
@@ -268,6 +270,16 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             info.addView(sunLine)
         }
         header.addView(info, lp(0, WRAP_CONTENT, 1f))
+        // Shown only when GitHub has a newer build; opens the download in the browser
+        updateButton = Button(ctx).apply {
+            text = "Päivitys saatavilla"
+            isAllCaps = false
+            ui.text(this, 16f)
+            minHeight = ui.px(56f)
+            visibility = View.GONE
+            setOnClickListener { Updater.openDownload(ctx) }
+        }
+        header.addView(updateButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = ui.px(8f) })
         header.addView(Button(ctx).apply {
             text = "Asetukset"
             isAllCaps = false
@@ -528,6 +540,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         date.text = SimpleDateFormat("cccc d.M.yyyy", FI).format(now).replaceFirstChar { it.uppercase() }
 
         checkTracking(now.time)
+        updateButton.visibility = if (Updater.available > installedBuild) View.VISIBLE else View.GONE
         val tracking = ScanService.running
         outDetail.setTextColor(if (tracking) MUTED else ALERT)
         indoorDetail.setTextColor(if (tracking) MUTED else ALERT)

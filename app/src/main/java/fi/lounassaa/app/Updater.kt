@@ -1,33 +1,40 @@
 package fi.lounassaa.app
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
-import java.time.LocalDate
 import java.util.concurrent.Executors
 
 data class Release(val build: Long, val url: String, val sha256: String?)
 
 /**
- * Self-update from the repository's GitHub releases. Checked once a day at about 4 a.m. (screen off)
- * and from the Dev page. Android accepts the update only if it is signed with the same key.
- * The first update needs a tap on Android's confirmation; after that this app is the installer of
- * record and later updates can install without a tap (Android 12+).
+ * Update check against the repository's GitHub releases, every 6 hours and from the Dev page.
+ * The app does not download or install anything itself (Play Protect treats a sideloaded app that
+ * installs APKs as harmful). When a newer build exists it shows a notification and a button in the
+ * day view; both open the download in the browser, and Android's installer asks for confirmation.
  */
 object Updater {
     const val API = "https://api.github.com/repos/egades14/weatherapp/releases/latest"
+    const val DOWNLOAD = "https://github.com/egades14/weatherapp/releases/latest/download/lounassaa.apk"
     private const val UA = "Lounassaa/0.1 github.com/egades14/weatherapp"
+    private const val CHANNEL = "update"
+    private const val NOTIFICATION_ID = 7
+    private const val INTERVAL_MS = 6 * 3600_000L
     private val exec = Executors.newSingleThreadExecutor()
-    @Volatile private var lastDailyCheck: LocalDate? = null
+    @Volatile private var lastCheck = 0L
     @Volatile var busy = false
+
+    /** Newest build on GitHub when it is newer than the installed one; 0 = none known. */
+    @Volatile var available = 0L
+        private set
 
     fun parseRelease(json: String): Release? {
         val o = JSONObject(json)
@@ -48,21 +55,18 @@ object Updater {
         return if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
     }
 
-    fun canInstall(c: Context): Boolean = c.packageManager.canRequestPackageInstalls()
-
-    /** From the service once a minute: one check a day between 4 and 5 a.m. */
-    fun maybeDaily(c: Context) {
-        val today = LocalDate.now()
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        if (hour != 4 || lastDailyCheck == today) return
-        lastDailyCheck = today
+    /** From the service once a minute: a check every 6 hours. */
+    fun maybeCheck(c: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastCheck < INTERVAL_MS) return
+        lastCheck = now
         check(c.applicationContext) { }
     }
 
-    /** Checks, downloads, verifies and starts the install. [report] gets short status lines (any thread). */
+    /** Checks GitHub; [report] gets one short status line (any thread). */
     fun check(c: Context, report: (String) -> Unit) {
         if (busy) {
-            report("Päivitys on jo käynnissä")
+            report("Tarkistus on jo käynnissä")
             return
         }
         busy = true
@@ -72,114 +76,69 @@ object Updater {
                 val rel = parseRelease(get(API)) ?: throw RuntimeException("julkaisua ei löytynyt")
                 val have = installedBuild(c)
                 if (rel.build <= have) {
+                    available = 0L
+                    cancelNotification(c)
                     db.logEvent("päivitys", "ajan tasalla (build $have)")
                     report("Uusin versio on jo asennettu (build $have)")
-                    return@execute
-                }
-                if (!canInstall(c)) {
-                    db.logError("päivitys", "ei lupaa asentaa sovelluksia")
-                    report("Build ${rel.build} saatavilla, mutta asennuslupa puuttuu. Salli se asetuksista.")
-                    return@execute
-                }
-                report("Ladataan build ${rel.build}…")
-                val file = File(c.cacheDir, "update.apk")
-                download(rel.url, file)
-                if (rel.sha256 != null) {
-                    val sum = sha256(file)
-                    if (!sum.equals(rel.sha256, ignoreCase = true)) {
-                        file.delete()
-                        throw RuntimeException("tarkiste ei täsmää")
+                } else {
+                    if (available != rel.build) {
+                        db.logEvent("päivitys", "build ${rel.build} saatavilla")
+                        notify(c, rel.build)
                     }
+                    available = rel.build
+                    report("Build ${rel.build} saatavilla")
                 }
-                db.logEvent("päivitys", "asennetaan build ${rel.build}")
-                report("Asennetaan build ${rel.build}")
-                install(c, file)
             } catch (e: Exception) {
                 db.logError("päivitys", e.javaClass.simpleName + ": " + e.message)
-                report("Päivitys epäonnistui: ${e.message}")
+                report("Tarkistus epäonnistui: ${e.message}")
             } finally {
                 busy = false
             }
         }
     }
 
-    private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 15_000
-        readTimeout = 60_000
-        instanceFollowRedirects = true
-        setRequestProperty("User-Agent", UA)
+    /** Opens the download of the newest APK in the browser. */
+    fun openDownload(c: Context) {
+        c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun notify(c: Context, build: Long) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Päivitykset", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            c, 3, Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = Notification.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Uusi versio saatavilla")
+            .setContentText("Lounassää build $build. Lataa napauttamalla ja asenna latauksista.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(NOTIFICATION_ID, n)
+        } catch (e: SecurityException) {
+            // Notifications not allowed; the day view still shows the update button
+        }
+    }
+
+    private fun cancelNotification(c: Context) {
+        c.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
     }
 
     private fun get(url: String): String {
-        val conn = open(url)
-        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("User-Agent", UA)
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
         try {
             if (conn.responseCode != 200) throw RuntimeException("HTTP ${conn.responseCode}")
             return conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
-        }
-    }
-
-    private fun download(url: String, to: File) {
-        val conn = open(url)
-        try {
-            if (conn.responseCode != 200) throw RuntimeException("lataus HTTP ${conn.responseCode}")
-            conn.inputStream.use { input -> to.outputStream().use { input.copyTo(it) } }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    fun sha256(f: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        f.inputStream().use { input ->
-            val buf = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                md.update(buf, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    private fun install(c: Context, apk: File) {
-        val installer = c.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(c.packageName)
-        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        val id = installer.createSession(params)
-        installer.openSession(id).use { s ->
-            s.openWrite("lounassaa.apk", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                s.fsync(out)
-            }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val sender = PendingIntent.getBroadcast(c, id, Intent(c, UpdateReceiver::class.java), flags).intentSender
-            s.commit(sender)
-        }
-    }
-}
-
-/** Result of an install session: asks for confirmation when Android requires it, logs the outcome. */
-class UpdateReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, intent: Intent) {
-        val db = Db.get(c)
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
-        when (status) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                }
-                db.logEvent("päivitys", "odottaa vahvistusta")
-                confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { c.startActivity(it) }
-            }
-            PackageInstaller.STATUS_SUCCESS -> db.logEvent("päivitys", "asennettu")
-            else -> db.logError("päivitys", "tila $status: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
         }
     }
 }

@@ -101,12 +101,12 @@ class MainActivity : PanelActivity() {
     }
 
     private fun checkUpdate() {
-        if (!Updater.canInstall(this)) {
-            toast("Salli ensin sovellusten asentaminen Lounassäälle")
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
-            return
+        Updater.check(this) { msg ->
+            runOnUiThread {
+                toast(msg)
+                if (Updater.available > Updater.installedBuild(this)) Updater.openDownload(this)
+            }
         }
-        Updater.check(this) { msg -> runOnUiThread { toast(msg) } }
     }
 
     private fun lockNow() {
@@ -195,7 +195,7 @@ class MainActivity : PanelActivity() {
         val now = System.currentTimeMillis()
         statusView.text = buildString {
             append("Versio: ${packageManager.getPackageInfo(packageName, 0).versionName} (build ${Updater.installedBuild(this@MainActivity)})" +
-                " · asennuslupa: ${if (Updater.canInstall(this@MainActivity)) "on" else "puuttuu"}\n")
+                (if (Updater.available > 0) " · build ${Updater.available} saatavilla" else "") + "\n")
             append("Näyttö: ${ui.describe()}\n")
             append(Weather.status(this@MainActivity) + "\n")
             append("Yöjakso: ${Night.hhmm(Prefs.nightStart(this@MainActivity))}–${Night.hhmm(Prefs.nightEnd(this@MainActivity))}" +
