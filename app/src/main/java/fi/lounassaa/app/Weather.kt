@@ -18,7 +18,7 @@ enum class PrecipKind { RAIN, SLEET, SNOW }
 
 data class NowcastPoint(val ts: Long, val rate: Double)
 
-data class Nowcast(val fetched: Long, val radarOk: Boolean, val points: List<NowcastPoint>)
+data class Nowcast(val fetched: Long, val radarOk: Boolean, val points: List<NowcastPoint>, val lat: Double = 0.0, val lon: Double = 0.0)
 
 /**
  * Forecasts from MET Norway (yr.no): Locationforecast 2.0 hourly, Nowcast 2.0 every 5 min while the
@@ -168,8 +168,10 @@ object Weather {
     private fun fetchForecast(ctx: Context) {
         val db = Db.get(ctx)
         try {
-            val url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${coord(Prefs.lat(ctx))}&lon=${coord(Prefs.lon(ctx))}"
-            val conn = get(url, if (db.latestForecastFetch() > 0) lastModified else null)
+            val lat = Prefs.lat(ctx)
+            val lon = Prefs.lon(ctx)
+            val url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${coord(lat)}&lon=${coord(lon)}"
+            val conn = get(url, if (db.latestForecastFetch(lat, lon) > 0) lastModified else null)
             val code = conn.responseCode
             conn.getHeaderFieldDate("Expires", 0L).let { if (it > 0) expires = it }
             when (code) {
@@ -178,7 +180,7 @@ object Weather {
                     lastModified = conn.getHeaderField("Last-Modified")
                     val now = System.currentTimeMillis()
                     val pts = parseForecast(body(conn), now)
-                    db.insertForecast(now, pts)
+                    db.insertForecast(now, pts, lat, lon)
                     version++
                     db.logEvent("ennuste", "${pts.size} tuntia")
                 }
@@ -188,6 +190,17 @@ object Weather {
         } catch (e: Exception) {
             db.logError("ennuste_haku", e.javaClass.simpleName + ": " + e.message)
         }
+    }
+
+    /** New place: forget cached state and fetch at once. */
+    fun placeChanged(ctx: Context) {
+        expires = 0L
+        lastModified = null
+        nowcast = null
+        lastNowcastTry = 0L
+        version++
+        maybeFetchForecast(ctx, force = true)
+        maybeFetchNowcast(ctx)
     }
 
     fun maybeFetchNowcast(ctx: Context) {
@@ -200,11 +213,13 @@ object Weather {
 
     private fun fetchNowcast(ctx: Context) {
         try {
-            val url = "https://api.met.no/weatherapi/nowcast/2.0/complete?lat=${coord(Prefs.lat(ctx))}&lon=${coord(Prefs.lon(ctx))}"
+            val lat = Prefs.lat(ctx)
+            val lon = Prefs.lon(ctx)
+            val url = "https://api.met.no/weatherapi/nowcast/2.0/complete?lat=${coord(lat)}&lon=${coord(lon)}"
             val conn = get(url, null)
             val code = conn.responseCode
             if (code == 200) {
-                val nc = parseNowcast(body(conn), System.currentTimeMillis())
+                val nc = parseNowcast(body(conn), System.currentTimeMillis()).copy(lat = lat, lon = lon)
                 if (nowcast?.radarOk != nc.radarOk) {
                     Db.get(ctx).logEvent("tutkaennuste", if (nc.radarOk) "tutkapeitto ok" else "ei tutkapeittoa")
                 }
@@ -220,12 +235,12 @@ object Weather {
     }
 
     fun status(ctx: Context): String {
-        val last = Db.get(ctx).latestForecastFetch()
+        val last = Db.get(ctx).latestForecastFetch(Prefs.lat(ctx), Prefs.lon(ctx))
         val f = if (last == 0L) "ei haettu" else "haettu " + SimpleDateFormat("d.M. HH.mm", fi).format(Date(last))
         val n = when (val nc = nowcast) {
             null -> "ei haettu"
             else -> if (nc.radarOk) "tutkapeitto ok" else "ei tutkapeittoa"
         }
-        return "Ennuste (Yr): $f · tutkaennuste: $n"
+        return "Ennuste (MET Norway), ${Prefs.placeName(ctx)}: $f · tutkaennuste: $n"
     }
 }

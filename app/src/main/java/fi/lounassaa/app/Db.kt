@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 2) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 3) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -43,16 +43,24 @@ class Db private constructor(ctx: Context) :
         // One row per forecast hour per fetch, kept permanently (yesterday's forecast, accuracy comparison).
         db.execSQL(
             "CREATE TABLE forecast(fetched INTEGER NOT NULL, ts INTEGER NOT NULL, temp REAL, " +
-                "precip REAL, symbol TEXT, PRIMARY KEY(fetched, ts))"
+                "precip REAL, symbol TEXT, lat REAL, lon REAL, PRIMARY KEY(fetched, ts))"
         )
     }
 
+    /** Forecasts are compared only within the same place (about 100 m). */
+    private val samePlace = "ABS(lat - ?) < 0.001 AND ABS(lon - ?) < 0.001"
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createForecast(db)
+        if (oldVersion == 2) {
+            db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
+            db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
+            db.execSQL("UPDATE forecast SET lat = 67.602, lon = 24.153")
+        }
     }
 
     @Synchronized
-    fun insertForecast(fetched: Long, points: List<FcPoint>) {
+    fun insertForecast(fetched: Long, points: List<FcPoint>, lat: Double, lon: Double) {
         val w = writableDatabase
         w.beginTransaction()
         try {
@@ -63,6 +71,8 @@ class Db private constructor(ctx: Context) :
                     put("temp", p.temp)
                     if (!p.precip.isNaN()) put("precip", p.precip)
                     put("symbol", p.symbol)
+                    put("lat", lat)
+                    put("lon", lon)
                 }
                 w.insertWithOnConflict("forecast", null, v, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -73,15 +83,18 @@ class Db private constructor(ctx: Context) :
     }
 
     @Synchronized
-    fun latestForecastFetch(): Long = readableDatabase.rawQuery("SELECT MAX(fetched) FROM forecast", null).use {
+    fun latestForecastFetch(lat: Double, lon: Double): Long = readableDatabase.rawQuery(
+        "SELECT MAX(fetched) FROM forecast WHERE $samePlace", arrayOf(lat.toString(), lon.toString())
+    ).use {
         if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
     }
 
     /** The fetch closest to [ts], if one exists within [tolerance] ms. */
     @Synchronized
-    fun forecastFetchNear(ts: Long, tolerance: Long): Long = readableDatabase.rawQuery(
-        "SELECT fetched FROM forecast WHERE fetched BETWEEN ? AND ? GROUP BY fetched ORDER BY ABS(fetched - ?) LIMIT 1",
-        arrayOf((ts - tolerance).toString(), (ts + tolerance).toString(), ts.toString())
+    fun forecastFetchNear(ts: Long, tolerance: Long, lat: Double, lon: Double): Long = readableDatabase.rawQuery(
+        "SELECT fetched FROM forecast WHERE fetched BETWEEN ? AND ? AND $samePlace " +
+            "GROUP BY fetched ORDER BY ABS(fetched - ?) LIMIT 1",
+        arrayOf((ts - tolerance).toString(), (ts + tolerance).toString(), lat.toString(), lon.toString(), ts.toString())
     ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
     @Synchronized

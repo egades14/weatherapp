@@ -265,9 +265,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         val end = now + 12 * 3600_000L
         val mac = Prefs.outdoor(ctx)
         val measured = mac?.let { db.temps(it, start, now) } ?: emptyList()
-        val latest = db.latestForecastFetch()
+        val lat = Prefs.lat(ctx)
+        val lon = Prefs.lon(ctx)
+        val latest = db.latestForecastFetch(lat, lon)
         val fc = if (latest > 0) db.forecast(latest, now - 2 * 3600_000L, now + 48 * 3600_000L) else emptyList()
-        val yFetch = db.forecastFetchNear(now - 24 * 3600_000L, 3 * 3600_000L)
+        val yFetch = db.forecastFetchNear(now - 24 * 3600_000L, 3 * 3600_000L, lat, lon)
         val yest = if (yFetch > 0) db.forecast(yFetch, start, end) else emptyList()
         chart.data = ChartData(start, end, now, measured, fc, yest)
 
@@ -285,13 +287,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
 
         val nm = Weather.nightMin(fc, now)
         nightValue?.text = nm?.let { deg(it.temp) } ?: "–"
-        nightDetail?.text = nm?.let { "klo ${SimpleDateFormat("HH", FI).format(Date(it.ts))} · Yr" } ?: "ei ennustetta"
+        nightDetail?.text = nm?.let { "klo ${SimpleDateFormat("HH", FI).format(Date(it.ts))}" } ?: "ei ennustetta"
 
         val dayMax = mac?.let { db.temps(it, at(now, 0, 0), now) }?.maxByOrNull { it.second }
-        placeLine.text = "Nimipäivä: Esimerkki · Äkäslompolo" +
+        placeLine.text = "Nimipäivä: Esimerkki · ${Prefs.placeName(ctx)}" +
             (dayMax?.let { " · päivän ylin ${deg(it.second)} klo ${hhmm.format(Date(it.first))}" } ?: "")
 
-        val p = Weather.precipText(Weather.nowcast, fc, now)
+        val nc = Weather.nowcast?.takeIf { kotlin.math.abs(it.lat - lat) < 0.001 && kotlin.math.abs(it.lon - lon) < 0.001 }
+        val p = Weather.precipText(nc, fc, now)
         precipLine.text = p ?: ""
         precipLine.visibility = if (p == null) View.GONE else View.VISIBLE
     }
@@ -365,7 +368,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             c.drawText(name, lx + ui.pxF(36f), ly + label.textSize / 3, label)
             lx += ui.pxF(36f) + label.measureText(name) + ui.pxF(26f)
         }
-        val credit = "Ennuste: MET Norway / yr.no"
+        val credit = "Ennuste: MET Norway"
         c.drawText(credit, right - label.measureText(credit), ly + label.textSize / 3, label)
 
         val temps = d.measured.map { it.second } +

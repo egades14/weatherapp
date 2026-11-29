@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.graphics.Typeface
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,6 +32,8 @@ class MainActivity : Activity() {
     private lateinit var errorView: TextView
     private var tagSignature = ""
     private lateinit var ui: Ui
+    private lateinit var placeView: TextView
+    private lateinit var placeResults: LinearLayout
     private lateinit var nightStartBtn: Button
     private lateinit var nightEndBtn: Button
 
@@ -69,6 +72,22 @@ class MainActivity : Activity() {
             button("3. Käynnistä seuranta") { startTracking() },
             button("Pysäytä") { stopTracking() },
         ))
+
+        col.addView(title("Paikka"))
+        placeView = TextView(this).apply { u.text(this, 16f) }
+        col.addView(placeView)
+        val query = EditText(this).apply {
+            hint = "Hae paikkaa, esim. Levi tai Kittilä"
+            u.text(this, 17f)
+            isSingleLine = true
+        }
+        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        searchRow.addView(query, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f))
+        searchRow.addView(button("Hae") { searchPlace(query.text.toString()) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(searchRow)
+        placeResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(placeResults)
 
         col.addView(title("Löydetyt anturit"))
         tagsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -244,6 +263,39 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun searchPlace(q: String) {
+        if (q.isBlank()) return
+        placeResults.removeAllViews()
+        placeResults.addView(TextView(this).apply { text = "Haetaan…"; ui.text(this, 15f) })
+        Places.search(this, q) { res ->
+            runOnUiThread {
+                placeResults.removeAllViews()
+                if (res.error != null || res.places.isEmpty()) {
+                    placeResults.addView(TextView(this).apply {
+                        text = res.error ?: "Ei osumia"
+                        ui.text(this, 15f)
+                    })
+                    return@runOnUiThread
+                }
+                for (p in res.places) {
+                    placeResults.addView(button("${p.name} · ${p.detail} · ${Places.coordText(p)}") {
+                        Prefs.setPlace(this, p)
+                        Db.get(this).logEvent("paikka_vaihdettu", "${p.name} ${Places.coordText(p)}")
+                        Weather.placeChanged(this)
+                        placeResults.removeAllViews()
+                        toast("Paikaksi asetettu ${p.name}")
+                    })
+                }
+                if (res.fromOsm) {
+                    placeResults.addView(TextView(this).apply {
+                        text = "Hakutulokset: © OpenStreetMapin tekijät"
+                        ui.text(this, 13f)
+                    })
+                }
+            }
+        }
+    }
+
     private fun overlayPermission() {
         startActivity(
             Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
@@ -273,6 +325,8 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         if (!::statusView.isInitialized) return
+        placeView.text = "Ennusteen paikka: ${Prefs.placeName(this)} (" +
+            String.format(java.util.Locale("fi", "FI"), "%.4f° N, %.4f° E", Prefs.lat(this), Prefs.lon(this)) + ")"
         nightStartBtn.text = "Yö alkaa ${Night.hhmm(Prefs.nightStart(this))}"
         nightEndBtn.text = "Herätys ${Night.hhmm(Prefs.nightEnd(this))}"
         val db = Db.get(this)

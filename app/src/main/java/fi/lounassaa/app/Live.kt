@@ -17,9 +17,15 @@ object Prefs {
     fun indoor(c: Context): String? = sp(c).getString("indoor", null)
     fun setOutdoor(c: Context, mac: String?) = sp(c).edit().putString("outdoor", mac).apply()
     fun setIndoor(c: Context, mac: String?) = sp(c).edit().putString("indoor", mac).apply()
-    /** Äkäslompolo, village centre. Changeable later in settings. */
-    fun lat(c: Context): Double = sp(c).getFloat("lat", 67.6020f).toDouble()
-    fun lon(c: Context): Double = sp(c).getFloat("lon", 24.1530f).toDouble()
+    /** Forecast location. Default: Äkäslompolo, village centre. Changed from the place search. */
+    fun lat(c: Context): Double = sp(c).getString("placeLat", null)?.toDoubleOrNull() ?: 67.6020
+    fun lon(c: Context): Double = sp(c).getString("placeLon", null)?.toDoubleOrNull() ?: 24.1530
+    fun placeName(c: Context): String = sp(c).getString("placeName", null) ?: "Äkäslompolo"
+    fun setPlace(c: Context, p: Place) = sp(c).edit()
+        .putString("placeName", p.name)
+        .putString("placeLat", p.lat.toString())
+        .putString("placeLon", p.lon.toString())
+        .apply()
     fun nightStart(c: Context): Int = sp(c).getInt("nightStart", 23 * 60)
     fun nightEnd(c: Context): Int = sp(c).getInt("nightEnd", 6 * 60 + 30)
     fun setNightStart(c: Context, m: Int) = sp(c).edit().putInt("nightStart", m).apply()
