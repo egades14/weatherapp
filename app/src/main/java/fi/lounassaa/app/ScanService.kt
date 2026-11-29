@@ -102,6 +102,7 @@ class ScanService : Service() {
     private val weatherTick = object : Runnable {
         override fun run() {
             Weather.maybeFetchForecast(this@ScanService)
+            Warnings.maybeFetch(this@ScanService, !lowPower)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)
             try {
                 Lunch.maybeRefresh(this@ScanService)

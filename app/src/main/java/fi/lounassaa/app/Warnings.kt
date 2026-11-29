@@ -1,0 +1,135 @@
+package fi.lounassaa.app
+
+import android.content.Context
+import org.w3c.dom.Element
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.OffsetDateTime
+import java.util.concurrent.Executors
+import javax.xml.parsers.DocumentBuilderFactory
+
+enum class WarnLevel { YELLOW, ORANGE, RED }
+
+data class Warning(
+    val event: String,
+    val level: WarnLevel,
+    val onset: Long,
+    val expires: Long,
+    val headline: String,
+    val polygons: List<List<Pair<Double, Double>>>,
+)
+
+/**
+ * Official weather warnings for Finland: Finnish Meteorological Institute open CAP feed
+ * (CC BY 4.0, source must be credited). Yr/MET Norway warnings cover Norway only.
+ */
+object Warnings {
+    const val FEED = "https://alerts.fmi.fi/cap/feed/atom_fi-FI.xml"
+    private val exec = Executors.newSingleThreadExecutor()
+    @Volatile var all: List<Warning> = emptyList()
+    @Volatile var version = 0
+    @Volatile private var lastTry = 0L
+
+    private fun Element.children(name: String): List<Element> {
+        val out = ArrayList<Element>()
+        var n = firstChild
+        while (n != null) {
+            if (n is Element && (n.localName ?: n.nodeName).substringAfter(':') == name) out.add(n)
+            n = n.nextSibling
+        }
+        return out
+    }
+
+    private fun Element.text(name: String): String = children(name).firstOrNull()?.textContent?.trim() ?: ""
+
+    private fun time(s: String): Long = try {
+        OffsetDateTime.parse(s).toInstant().toEpochMilli()
+    } catch (e: Exception) {
+        0L
+    }
+
+    fun parsePolygon(s: String): List<Pair<Double, Double>> = s.trim().split(Regex("\\s+")).mapNotNull { p ->
+        val ll = p.split(",")
+        if (ll.size == 2) ll[0].toDoubleOrNull()?.let { a -> ll[1].toDoubleOrNull()?.let { b -> a to b } } else null
+    }
+
+    /** Parses the Atom feed with embedded CAP alerts; Finnish info blocks only, cancellations dropped. */
+    fun parseFeed(xml: ByteArray): List<Warning> {
+        val f = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val doc = f.newDocumentBuilder().parse(ByteArrayInputStream(xml))
+        val alerts = doc.getElementsByTagNameNS("*", "alert")
+        val out = ArrayList<Warning>()
+        for (i in 0 until alerts.length) {
+            val alert = alerts.item(i) as Element
+            if (alert.text("msgType") == "Cancel") continue
+            for (info in alert.children("info")) {
+                if (info.text("language") != "fi-FI") continue
+                val color = info.children("parameter").firstOrNull { it.text("valueName") == "color" }?.text("value") ?: ""
+                val level = when (color.lowercase()) {
+                    "red" -> WarnLevel.RED
+                    "orange" -> WarnLevel.ORANGE
+                    else -> when (info.text("severity")) {
+                        "Extreme" -> WarnLevel.RED
+                        "Severe" -> WarnLevel.ORANGE
+                        else -> WarnLevel.YELLOW
+                    }
+                }
+                val polys = info.children("area").flatMap { a -> a.children("polygon").map { parsePolygon(it.textContent) } }
+                    .filter { it.size >= 3 }
+                out.add(
+                    Warning(
+                        info.text("event"), level, time(info.text("onset").ifEmpty { info.text("effective") }),
+                        time(info.text("expires")), info.text("headline"), polys
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    /** Ray casting; polygon points are (lat, lon). */
+    fun contains(poly: List<Pair<Double, Double>>, lat: Double, lon: Double): Boolean {
+        var inside = false
+        var j = poly.size - 1
+        for (i in poly.indices) {
+            val (yi, xi) = poly[i]
+            val (yj, xj) = poly[j]
+            if ((yi > lat) != (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    /** Warnings for the place that are in effect now or start within [aheadMs], most severe first, one per event. */
+    fun forPlace(list: List<Warning>, lat: Double, lon: Double, now: Long, aheadMs: Long = 24 * 3600_000L): List<Warning> =
+        list.filter { w -> w.expires > now && w.onset < now + aheadMs && w.polygons.any { contains(it, lat, lon) } }
+            .sortedWith(compareByDescending<Warning> { it.level }.thenBy { it.onset })
+            .distinctBy { it.event }
+
+    fun maybeFetch(ctx: Context, screenOn: Boolean) {
+        val now = System.currentTimeMillis()
+        val every = if (screenOn) 20 * 60_000L else 2 * 3600_000L
+        if (now - lastTry < every) return
+        lastTry = now
+        val c = ctx.applicationContext
+        exec.execute {
+            try {
+                val conn = URL(FEED).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 20_000
+                conn.setRequestProperty("User-Agent", "Lounassaa/0.1 github.com/egades14/weatherapp")
+                val bytes = try {
+                    if (conn.responseCode != 200) throw RuntimeException("HTTP ${conn.responseCode}")
+                    conn.inputStream.use { it.readBytes() }
+                } finally {
+                    conn.disconnect()
+                }
+                all = parseFeed(bytes)
+                version++
+            } catch (e: Exception) {
+                Db.get(c).logError("varoitukset_haku", e.javaClass.simpleName + ": " + e.message)
+            }
+        }
+    }
+}

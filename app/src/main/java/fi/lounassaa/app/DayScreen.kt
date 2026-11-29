@@ -63,6 +63,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var indoorChart: IndoorChartView? = null
     private var sunLine: TextView? = null
     private var lunchList: ReorderList? = null
+    private lateinit var warnBox: LinearLayout
+    private var warnSignature = ""
+    private var loadedWarnVersion = -1
     private var lunchTitle: TextView? = null
     private var prevDay: TextView? = null
     private var nextDay: TextView? = null
@@ -124,7 +127,18 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             setPadding(ui.px(20f), 0, ui.px(12f), 0)
         }
         date = tv(22f)
-        info.addView(date)
+        val dateRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        dateRow.addView(date)
+        warnBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.px(18f), 0, 0, 0)
+        }
+        dateRow.addView(warnBox)
+        info.addView(dateRow)
         placeLine = tv(17f, MUTED).apply { setPadding(0, ui.px(4f), 0, 0) }
         info.addView(placeLine)
         if (!compact) {
@@ -296,6 +310,25 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         lunchSignature = ""
     }
 
+    /** Official warnings for the place on the date row: level-coloured triangle and the warning name. */
+    private fun fillWarnings(now: Long) {
+        val list = Warnings.forPlace(Warnings.all, Prefs.lat(ctx), Prefs.lon(ctx), now)
+        val sig = list.joinToString("|") { "${it.event}${it.level}${it.onset > now}" }
+        if (sig == warnSignature) return
+        warnSignature = sig
+        warnBox.removeAllViews()
+        val day = SimpleDateFormat("ccc H.mm", FI)
+        for (w in list.take(3)) {
+            warnBox.addView(WarnIcon(ctx, w.level), lp(ui.px(24f), ui.px(22f)))
+            val txt = w.event + if (w.onset > now) " " + day.format(Date(w.onset)) + " alkaen" else ""
+            warnBox.addView(tv(18f, FG, bold = true).apply {
+                text = txt
+                setPadding(ui.px(6f), 0, ui.px(16f), 0)
+            })
+        }
+        if (list.isNotEmpty()) warnBox.addView(tv(13f, MUTED).apply { text = "Ilmatieteen laitos" })
+    }
+
     private fun stepDay(step: Int) {
         dayOffset = (dayOffset + step).coerceIn(0, MAX_DAYS_AHEAD)
         refreshLunch()
@@ -369,6 +402,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
         val nowMs = now.time
         if (nowMs - loadedAt >= 60_000L || Weather.version != loadedVersion) loadData(nowMs)
+        if (Warnings.version != loadedWarnVersion || nowMs - loadedAt < 1500L) {
+            loadedWarnVersion = Warnings.version
+            fillWarnings(nowMs)
+        }
         if (Lunch.version != loadedLunchVersion || nowMs - loadedAt < 1500L) {
             loadedLunchVersion = Lunch.version
             refreshLunch()
@@ -721,5 +758,35 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             prev = ts
         }
         c.drawPath(p, line)
+    }
+}
+
+/** Warning triangle in the awareness level colour (drawn here, no third-party artwork). */
+class WarnIcon(ctx: Context, level: WarnLevel) : View(ctx) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = when (level) {
+            WarnLevel.YELLOW -> Color.parseColor("#ffd400")
+            WarnLevel.ORANGE -> Color.parseColor("#ff8c00")
+            WarnLevel.RED -> Color.parseColor("#e53935")
+        }
+    }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val p = Path().apply {
+            moveTo(w / 2, 0f)
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        c.drawPath(p, fill)
+        mark.textSize = h * 0.7f
+        c.drawText("!", w / 2, h * 0.92f, mark)
     }
 }
