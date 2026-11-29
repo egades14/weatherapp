@@ -67,12 +67,16 @@ class ReorderList(ctx: Context, private val onReordered: (List<String>) -> Unit)
                 // The item's top follows the finger, kept inside the list
                 val top = (ev.y - grabOffset).coerceIn(0f, (height - d.height).toFloat().coerceAtLeast(0f))
                 d.translationY = top - d.top
-                val center = top + d.height / 2f
-                var t = 0
+                // An item above is passed when the dragged item's top edge crosses its middle, an item
+                // below when the bottom edge does; this works whatever the items' heights are.
+                val bottom = top + d.height
+                var t = startIndex
                 for (i in 0 until childCount) {
                     if (i == startIndex) continue
                     val c = getChildAt(i)
-                    if ((c.top + c.bottom) / 2f < center) t++
+                    val mid = (c.top + c.bottom) / 2f
+                    if (i < startIndex && top < mid) t--
+                    if (i > startIndex && bottom > mid) t++
                 }
                 if (t != target) {
                     target = t
