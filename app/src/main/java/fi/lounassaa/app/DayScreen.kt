@@ -29,6 +29,7 @@ private val FG = Color.parseColor("#f2f4f6")
 private val MUTED = Color.parseColor("#93a0ab")
 private val BLUE = Color.parseColor("#4aa3ff")
 private val ORANGE = Color.parseColor("#ff9a3c")
+private val INDOOR = Color.parseColor("#c792ea")
 
 private val SAMPLE_LUNCH = listOf(
     "Yllätsken Kalakauppa" to "Esimerkki: lohikeitto, ruisleipä",
@@ -210,7 +211,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         indoorValue = ind.second
         indoorDetail = ind.third
 
-        chart = ChartView(ctx, ui)
+        chart = ChartView(ctx, ui, indoorLegend = !compact)
         main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { topMargin = gap })
         if (!compact) {
             indoorChart = IndoorChartView(ctx, ui)
@@ -354,7 +355,7 @@ class ChartData(
 const val CHART_HOURS = 24L
 
 /** Chart: 24 h measured + 24 h forecast, yesterday's forecast faint, precipitation as bars, indoor strip. */
-class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
+class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Boolean = false) : View(ctx) {
     var data: ChartData? = null
         set(v) {
             field = v
@@ -392,6 +393,10 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         PrecipKind.SNOW to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 230, 237, 243) },
     )
     private val nowLine = Paint(grid).apply { color = Color.parseColor("#5c6873") }
+    private val indoorSample = Paint(measured).apply {
+        color = INDOOR
+        strokeWidth = ui.pxF(3f)
+    }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
@@ -415,6 +420,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         var lx = left
         val ly = ui.pxF(22f)
         val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste", yesterday to "Eilinen ennuste")
+        if (indoorLegend) legend.add(indoorSample to "Sisällä")
         for ((p, name) in legend) {
             c.drawLine(lx, ly, lx + ui.pxF(24f), ly, p)
             c.drawText(name, lx + ui.pxF(31f), ly + label.textSize / 3, label)
@@ -517,7 +523,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
 }
 
 /**
- * Indoor temperature in its own card under the main chart. Same time axis and margins as [ChartView],
+ * Indoor temperature in its own card under the main chart (legend entry in the main chart). Same time axis and margins as [ChartView],
  * so the hours line up; fixed range +15…+25 °C, widened in 5° steps when needed.
  */
 class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
@@ -537,7 +543,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         textSize = ui.pxF(14f)
     }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#c792ea")
+        color = INDOOR
         style = Paint.Style.STROKE
         strokeWidth = ui.pxF(3f)
         strokeJoin = Paint.Join.ROUND
@@ -554,11 +560,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
 
         val left = ui.pxF(52f)
         val right = w - ui.pxF(64f)
-        val ly = ui.pxF(20f)
-        c.drawLine(left, ly, left + ui.pxF(24f), ly, line)
-        c.drawText("Sisällä", left + ui.pxF(31f), ly + label.textSize / 3, label)
-
-        val top = ui.pxF(38f)
+        val top = ui.pxF(14f)
         val bottom = h - ui.pxF(12f)
         if (bottom - top < ui.pxF(20f)) return
         fun x(ts: Long) = left + (ts - d.start).toFloat() / (d.end - d.start) * (right - left)
