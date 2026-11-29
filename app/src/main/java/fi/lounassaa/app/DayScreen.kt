@@ -277,7 +277,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             ui.text(this, 16f)
             minHeight = ui.px(56f)
             visibility = View.GONE
-            setOnClickListener { Updater.openDownload(ctx) }
+            setOnClickListener { Updater.download(ctx) }
         }
         header.addView(updateButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = ui.px(8f) })
         header.addView(Button(ctx).apply {
@@ -702,7 +702,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     )
     private val nowLine = Paint(grid).apply { color = Theme.p.nowLine }
     private val darkPaint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
-    /** Sunrise yellow, sunset rose (both ≥ 6.5:1 on every card colour, apart from the orange forecast). */
+    /** Sunrise yellow, sunset deep orange-red (≥ 5:1 on every card colour). */
     private val risePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#ffd166")
         textSize = ui.pxF(14f)
@@ -710,7 +710,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val setPaint = Paint(risePaint).apply { color = Color.parseColor("#ff8fa3") }
+    private val setPaint = Paint(risePaint).apply { color = Color.parseColor("#ff7043") }
     private val indoorSample = Paint(measured).apply {
         color = INDOOR
         strokeWidth = ui.pxF(3f)

@@ -72,6 +72,10 @@
             android:name=".NightReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".DownloadUpdateReceiver"
+            android:exported="false" />
+
         <service
             android:name=".ScanService"
             android:exported="false"

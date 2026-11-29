@@ -1,5 +1,6 @@
 package fi.lounassaa.app
 
+import android.app.DownloadManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,7 +21,8 @@ data class Release(val build: Long, val url: String, val sha256: String?)
  * Update check against the repository's GitHub releases, every 6 hours and from the Dev page.
  * The app does not download or install anything itself (Play Protect treats a sideloaded app that
  * installs APKs as harmful). When a newer build exists it shows a notification and a button in the
- * main view; both open the download in the browser, and Android's installer asks for confirmation.
+ * main view; both start a download with Android's download manager, whose notification opens
+ * Android's installer.
  */
 object Updater {
     const val API = "https://api.github.com/repos/egades14/weatherapp/releases/latest"
@@ -97,22 +100,55 @@ object Updater {
         }
     }
 
-    /** Opens the download of the newest APK in the browser. */
-    fun openDownload(c: Context) {
-        c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    @Volatile private var downloading = 0L
+
+    /**
+     * Downloads the newest APK to Downloads with Android's download manager. Its "download complete"
+     * notification opens Android's installer, which asks for confirmation; this app installs nothing.
+     */
+    fun download(c: Context) {
+        val build = available
+        if (build == 0L) return
+        if (downloading == build) {
+            android.widget.Toast.makeText(c, "Build $build latautuu jo, katso ilmoitukset", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val req = DownloadManager.Request(Uri.parse(DOWNLOAD))
+            .setTitle("Lounassää build $build")
+            .setDescription("Asenna napauttamalla, kun lataus on valmis")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .addRequestHeader("User-Agent", UA)
+        val name = "lounassaa-build-$build.apk"
+        if (Build.VERSION.SDK_INT >= 29) {
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+        } else {
+            req.setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, name)
+        }
+        try {
+            c.getSystemService(DownloadManager::class.java).enqueue(req)
+            downloading = build
+            cancelNotification(c)
+            Db.get(c).logEvent("päivitys", "ladataan build $build")
+            android.widget.Toast.makeText(c, "Ladataan build $build. Asenna napauttamalla latausilmoitusta.", android.widget.Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Db.get(c).logError("päivitys", "lataus: ${e.javaClass.simpleName}")
+            // Fallback: the browser
+            c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     private fun notify(c: Context, build: Long) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Päivitykset", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(
-            c, 3, Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)),
+        val open = PendingIntent.getBroadcast(
+            c, 3, Intent(c, DownloadUpdateReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Uusi versio saatavilla")
-            .setContentText("Lounassää build $build. Lataa napauttamalla ja asenna latauksista.")
+            .setContentText("Lounassää build $build. Lataa napauttamalla.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -140,5 +176,12 @@ object Updater {
         } finally {
             conn.disconnect()
         }
+    }
+}
+
+/** Tap on the "new version" notification: start the download. */
+class DownloadUpdateReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        Updater.download(c)
     }
 }

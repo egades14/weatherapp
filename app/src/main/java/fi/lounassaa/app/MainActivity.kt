@@ -104,7 +104,7 @@ class MainActivity : PanelActivity() {
         Updater.check(this) { msg ->
             runOnUiThread {
                 toast(msg)
-                if (Updater.available > Updater.installedBuild(this)) Updater.openDownload(this)
+                if (Updater.available > Updater.installedBuild(this)) Updater.download(this)
             }
         }
     }
