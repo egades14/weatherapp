@@ -46,4 +46,14 @@ class SunTest {
         val text = Sun.headerText(LocalDate.of(2026, 11, 25), lat, lon, zone)
         assertTrue(text, text.startsWith("Aurinko 10.1") && text.contains("kaamos alkaa 15.12."))
     }
+
+    @Test
+    fun winterHalf() {
+        assertTrue(Sun.isWinterHalf(LocalDate.of(2026, 11, 29)))
+        assertTrue(Sun.isWinterHalf(LocalDate.of(2027, 3, 20)))
+        assertTrue(!Sun.isWinterHalf(LocalDate.of(2027, 3, 23)))
+        assertTrue(!Sun.isWinterHalf(LocalDate.of(2027, 6, 21)))
+        assertTrue(Sun.isWinterHalf(LocalDate.of(2026, 9, 22)))
+        assertTrue(!Sun.isWinterHalf(LocalDate.of(2026, 9, 19)))
+    }
 }

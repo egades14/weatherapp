@@ -671,14 +671,23 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         c.drawPath(pathOf(fcCurve, 3 * 3600_000L), forecast)
         c.drawPath(pathOf(d.measured, 10 * 60_000L), measured)
 
-        // Sunrise / sunset markers along the top of the plot
+        // Sunrise / sunset markers along the top of the plot. The marker sits exactly at the moment.
+        // Winter (21.12. ± 91 days): sunrise time left of the marker, sunset time right of it, so the
+        // labels point away from the short day. Summer: the other way round, away from the short night.
         val fmt = java.text.SimpleDateFormat("H.mm", FI)
+        val zone = java.time.ZoneId.systemDefault()
         for ((ts, rising) in d.sunEvents) {
             val sx = x(ts)
             val sy = top + ui.pxF(12f)
-            c.drawCircle(sx, sy, ui.pxF(5f), sunPaint)
+            val r = ui.pxF(5f)
+            c.drawCircle(sx, sy, r, sunPaint)
             val txt = (if (rising) "↑" else "↓") + fmt.format(java.util.Date(ts))
-            c.drawText(txt, sx + ui.pxF(8f), sy + sunLabel.textSize / 3, sunLabel)
+            val tw = sunLabel.measureText(txt)
+            val winter = Sun.isWinterHalf(java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate())
+            val labelLeft = if (winter) rising else !rising
+            val gap = ui.pxF(5f)
+            val tx = (if (labelLeft) sx - r - gap - tw else sx + r + gap).coerceIn(left, right - tw)
+            c.drawText(txt, tx, sy + sunLabel.textSize / 3, sunLabel)
         }
 
         val nx = x(d.now)

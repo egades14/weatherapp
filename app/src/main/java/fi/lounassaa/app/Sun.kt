@@ -119,6 +119,14 @@ object Sun {
         return null
     }
 
+    /** Within 91 days (about three months) of the winter solstice, 21 December. */
+    fun isWinterHalf(d: LocalDate): Boolean {
+        val days = listOf(d.year - 1, d.year).minOf { y ->
+            abs(java.time.temporal.ChronoUnit.DAYS.between(LocalDate.of(y, 12, 21), d))
+        }
+        return days <= 91
+    }
+
     private fun dm(d: LocalDate) = "${d.dayOfMonth}.${d.monthValue}."
 
     private fun dur(min: Long): String {
