@@ -432,13 +432,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val lon = Prefs.lon(ctx)
         val latest = db.latestForecastFetch(lat, lon)
         val fc = if (latest > 0) db.forecast(latest, now - 2 * 3600_000L, now + 48 * 3600_000L) else emptyList()
-        val yFetch = db.forecastFetchNear(now - 24 * 3600_000L, 3 * 3600_000L, lat, lon)
-        val yest = if (yFetch > 0) db.forecast(yFetch, start, end) else emptyList()
         val indoor = Prefs.indoor(ctx)?.let { db.temps(it, start, now) } ?: emptyList()
         val zone = java.time.ZoneId.systemDefault()
         sunLine?.text = Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone)
         val cd = ChartData(
-            start, end, now, measured, fc, yest, indoor,
+            start, end, now, measured, fc, indoor,
             Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
             db.pastForecast(start, now, lat, lon),
         )
@@ -490,7 +488,6 @@ class ChartData(
     val now: Long,
     val measured: List<Pair<Long, Double>>,
     val forecast: List<FcPoint>,
-    val yesterday: List<FcPoint>,
     val indoor: List<Pair<Long, Double>> = emptyList(),
     /** Sun below the horizon. */
     val dark: List<Pair<Long, Long>> = emptyList(),
@@ -503,7 +500,7 @@ class ChartData(
 /** Hours shown on each side of "now": as much history as forecast. */
 const val CHART_HOURS = 24L
 
-/** Chart: 24 h measured + 24 h forecast, yesterday's forecast faint, precipitation as bars, indoor strip. */
+/** Chart: 24 h measured + forecast as one curve (past hours as forecast then, future from the latest fetch), precipitation as bars. */
 class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Boolean = false) : View(ctx) {
     var data: ChartData? = null
         set(v) {
@@ -530,10 +527,6 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     private val forecast = Paint(measured).apply {
         color = ORANGE
         pathEffect = DashPathEffect(floatArrayOf(ui.pxF(10f), ui.pxF(7f)), 0f)
-    }
-    private val yesterday = Paint(forecast).apply {
-        color = Color.argb(110, 255, 154, 60)
-        strokeWidth = ui.pxF(2f)
     }
     /** Bar colours by precipitation type: water cyan, sleet periwinkle, snow near white. */
     private val precipPaint = mapOf(
@@ -574,7 +567,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         // Legend and source credit. A precipitation type appears only when that type is forecast on the chart.
         var lx = left
         val ly = ui.pxF(22f)
-        val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste", yesterday to "Eilinen ennuste")
+        val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste")
         if (indoorLegend) legend.add(indoorSample to "Sisällä")
         for ((p, name) in legend) {
             c.drawLine(lx, ly, lx + ui.pxF(24f), ly, p)
@@ -595,8 +588,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         c.drawText(credit, w - ui.pxF(18f) - label.measureText(credit), ly + label.textSize / 3, label)
 
         val temps = d.measured.map { it.second } + d.pastForecast.map { it.temp } +
-            d.forecast.filter { it.ts in d.start..d.end }.map { it.temp } +
-            d.yesterday.map { it.temp }
+            d.forecast.filter { it.ts in d.start..d.end }.map { it.temp }
         if (temps.isEmpty()) {
             val msg = "Ei vielä dataa. Ennuste haetaan, kun seuranta on käynnissä."
             c.drawText(msg, (w - label.measureText(msg)) / 2, h / 2, label)
@@ -670,7 +662,6 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             }
             return p
         }
-        c.drawPath(pathOf(d.yesterday.map { it.ts to it.temp }, 3 * 3600_000L), yesterday)
         // Forecast curve: past hours as forecast before them, then the latest forecast from the last full hour on
         val lastPast = d.pastForecast.maxOfOrNull { it.ts } ?: Long.MIN_VALUE
         val fcCurve = d.pastForecast.map { it.ts to it.temp } +

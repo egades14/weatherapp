@@ -29,7 +29,8 @@ class ScanService : Service() {
 
     companion object {
         @Volatile var running = false
-        private const val CHANNEL = "scan"
+        /** Minimum importance: no status bar icon, collapsed at the bottom of the shade. */
+        private const val CHANNEL = "scan_quiet"
         private const val TICK_MS = 10 * 60 * 1000L
 
         fun hasPermissions(c: Context): Boolean {
@@ -126,20 +127,25 @@ class ScanService : Service() {
         super.onCreate()
         db = Db.get(this)
         val nm = getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel("scan")
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Anturien seuranta", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, "Anturien seuranta", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Android vaatii ilmoituksen, jotta anturien seuranta saa toimia taustalla."
+                setShowBadge(false)
+            }
         )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, Intent(this, DayActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n: Notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("Lounassää")
-            .setContentText("Seuraa RuuviTag-antureita")
+            .setContentText("Anturien seuranta käynnissä")
+            .setShowWhen(false)
             .setContentIntent(open)
             .setOngoing(true)
             .build()
