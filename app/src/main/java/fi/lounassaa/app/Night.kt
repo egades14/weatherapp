@@ -37,7 +37,7 @@ object Night {
     // Night timeout lives here, not in the night view: the view can be paused by the lock screen,
     // and the screen must still go off 30 s after a night-time wake unless the user unlocks.
     private const val NIGHT_VIEW_MS = 30_000L
-    private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+    private val timer by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
     @Volatile var nightOffAt = 0L
     private var timerCtx: Context? = null
     private val nightOff = Runnable {
