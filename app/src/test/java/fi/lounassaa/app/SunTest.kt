@@ -21,10 +21,11 @@ class SunTest {
         assertEquals((14 * 60 + 2).toDouble(), minutesOfDay(d.set!!).toDouble(), 2.0)
     }
 
+    /** NOAA: last sunrise 14.12. (about 15 min of sun), first sunrise again 29.12. */
     @Test
     fun polarNightStartsAndEnds() {
-        assertEquals(LocalDate.of(2026, 12, 14), Sun.nextState(LocalDate.of(2026, 11, 25), SunState.POLAR_NIGHT, lat, lon))
-        assertEquals(LocalDate.of(2026, 12, 30), Sun.stateEnds(LocalDate.of(2026, 12, 20), SunState.POLAR_NIGHT, lat, lon))
+        assertEquals(LocalDate.of(2026, 12, 15), Sun.nextState(LocalDate.of(2026, 11, 25), SunState.POLAR_NIGHT, lat, lon))
+        assertEquals(LocalDate.of(2026, 12, 29), Sun.stateEnds(LocalDate.of(2026, 12, 20), SunState.POLAR_NIGHT, lat, lon))
     }
 
     @Test
@@ -43,6 +44,6 @@ class SunTest {
     @Test
     fun headerTextShowsPolarNightAhead() {
         val text = Sun.headerText(LocalDate.of(2026, 11, 25), lat, lon, zone)
-        assertTrue(text, text.startsWith("Aurinko 10.1") && text.contains("kaamos alkaa 14.12."))
+        assertTrue(text, text.startsWith("Aurinko 10.1") && text.contains("kaamos alkaa 15.12."))
     }
 }
