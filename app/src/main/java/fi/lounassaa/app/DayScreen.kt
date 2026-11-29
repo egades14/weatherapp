@@ -411,7 +411,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
 
         val bars = d.forecast.filter { it.ts + 3600_000L > d.now && it.ts < d.end && !it.precip.isNaN() && it.precip > 0.0 }
 
-        // Legend and source credit. Precipitation types appear only when precipitation is forecast.
+        // Legend and source credit. A precipitation type appears only when that type is forecast on the chart.
         var lx = left
         val ly = ui.pxF(22f)
         val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste", yesterday to "Eilinen ennuste")
@@ -422,7 +422,9 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         }
         if (bars.isNotEmpty()) {
             val sq = ui.pxF(12f)
+            val present = bars.map { Weather.kindFor(it) }.toSet()
             for ((k, name) in listOf(PrecipKind.RAIN to "Vesi", PrecipKind.SLEET to "Räntä", PrecipKind.SNOW to "Lumi")) {
+                if (k !in present) continue
                 c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, precipPaint.getValue(k))
                 c.drawText(name, lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
                 lx += sq + ui.pxF(6f) + label.measureText(name) + ui.pxF(14f)
