@@ -702,14 +702,48 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     )
     private val nowLine = Paint(grid).apply { color = Theme.p.nowLine }
     private val darkPaint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
-    private val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#ffd166") }
-    private val sunLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    /** Sunrise yellow, sunset rose (both ≥ 6.5:1 on every card colour, apart from the orange forecast). */
+    private val risePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#ffd166")
         textSize = ui.pxF(14f)
+        strokeWidth = ui.pxF(1.8f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
+    private val setPaint = Paint(risePaint).apply { color = Color.parseColor("#ff8fa3") }
     private val indoorSample = Paint(measured).apply {
         color = INDOOR
         strokeWidth = ui.pxF(3f)
+    }
+
+    /**
+     * Sunrise / sunset icon centred on (cx, cy): half sun on a horizon line with three short rays and
+     * an arrow above it, up for sunrise and down for sunset.
+     */
+    private fun drawSunIcon(c: Canvas, cx: Float, cy: Float, rising: Boolean, p: Paint) {
+        val u = ui.pxF(1f)
+        val horizon = cy + 4f * u
+        val sr = 4.5f * u
+        p.style = Paint.Style.FILL
+        c.drawArc(cx - sr, horizon - sr, cx + sr, horizon + sr, 180f, 180f, true, p)
+        p.style = Paint.Style.STROKE
+        c.drawLine(cx - 9f * u, horizon, cx + 9f * u, horizon, p)
+        for (a in listOf(200.0, 270.0, 340.0)) {
+            val rad = Math.toRadians(a)
+            val cos = Math.cos(rad).toFloat()
+            val sin = Math.sin(rad).toFloat()
+            c.drawLine(cx + cos * 6.5f * u, horizon + sin * 6.5f * u, cx + cos * 8.5f * u, horizon + sin * 8.5f * u, p)
+        }
+        // Arrow beside the sun's top, pointing the way the sun moves
+        val ax = cx + 7.5f * u
+        val aTop = cy - 9f * u
+        val aBot = cy - 3f * u
+        c.drawLine(ax, aTop, ax, aBot, p)
+        val tipY = if (rising) aTop else aBot
+        val dir = if (rising) 1f else -1f
+        c.drawLine(ax, tipY, ax - 2.2f * u, tipY + dir * 2.4f * u, p)
+        c.drawLine(ax, tipY, ax + 2.2f * u, tipY + dir * 2.4f * u, p)
+        p.style = Paint.Style.FILL
     }
 
     override fun onDraw(c: Canvas) {
@@ -850,9 +884,10 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         for ((ts, rising) in d.sunEvents) {
             val sx = x(ts)
             val sy = top + ui.pxF(12f)
-            val r = ui.pxF(5f)
-            c.drawCircle(sx, sy, r, sunPaint)
-            val txt = (if (rising) "↑" else "↓") + fmt.format(java.util.Date(ts))
+            val r = ui.pxF(9f)
+            val sunLabel = if (rising) risePaint else setPaint
+            drawSunIcon(c, sx, sy, rising, sunLabel)
+            val txt = fmt.format(java.util.Date(ts))
             val tw = sunLabel.measureText(txt)
             val winter = Sun.isWinterHalf(java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate())
             val labelLeft = if (winter) rising else !rising
