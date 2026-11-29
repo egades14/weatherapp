@@ -378,7 +378,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Legend and source credit
         var lx = left
         val ly = ui.pxF(22f)
-        val legend = mutableListOf(measured to "Mitattu", forecast to "Ennuste", yesterday to "Eilinen ennuste", rainLegend to "Sade")
+        val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste", yesterday to "Eilinen ennuste", rainLegend to "Sade")
         if (hasIndoor) legend.add(indoorLine to "Sisällä")
         for ((p, name) in legend) {
             c.drawLine(lx, ly, lx + ui.pxF(28f), ly, p)
