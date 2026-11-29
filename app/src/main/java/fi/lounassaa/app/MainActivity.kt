@@ -50,6 +50,7 @@ class MainActivity : PanelActivity() {
                 Weather.maybeFetchForecast(this, force = true)
                 Weather.maybeFetchNowcast(this)
             },
+            button("Tarkista päivitys nyt") { checkUpdate() },
             button("Simuloi varoituksia (10 min)") {
                 Warnings.simulate(Prefs.lat(this), Prefs.lon(this))
                 Db.get(this).logEvent("varoitussimulaatio")
@@ -73,6 +74,15 @@ class MainActivity : PanelActivity() {
         col.addView(title("Tapahtumaloki (uusin ensin)"))
         logView = text(14f).apply { typeface = Typeface.MONOSPACE }
         col.addView(logView)
+    }
+
+    private fun checkUpdate() {
+        if (!Updater.canInstall(this)) {
+            toast("Salli ensin sovellusten asentaminen Lounassäälle")
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        Updater.check(this) { msg -> runOnUiThread { toast(msg) } }
     }
 
     private fun lockNow() {
@@ -160,7 +170,8 @@ class MainActivity : PanelActivity() {
         val db = Db.get(this)
         val now = System.currentTimeMillis()
         statusView.text = buildString {
-            append("Versio: ${packageManager.getPackageInfo(packageName, 0).versionName}\n")
+            append("Versio: ${packageManager.getPackageInfo(packageName, 0).versionName} (build ${Updater.installedBuild(this@MainActivity)})" +
+                " · asennuslupa: ${if (Updater.canInstall(this@MainActivity)) "on" else "puuttuu"}\n")
             append("Näyttö: ${ui.describe()}\n")
             append(Weather.status(this@MainActivity) + "\n")
             append("Yöjakso: ${Night.hhmm(Prefs.nightStart(this@MainActivity))}–${Night.hhmm(Prefs.nightEnd(this@MainActivity))}" +

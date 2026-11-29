@@ -113,3 +113,17 @@ class CurrentForecastTest {
         org.junit.Assert.assertEquals(10.0, Weather.niceMax(7.0), 1e-9)
     }
 }
+
+class UpdaterTest {
+    @org.junit.Test
+    fun parsesLatestRelease() {
+        val json = """{"tag_name":"build-45","assets":[{"name":"notes.txt","browser_download_url":"x"},
+            {"name":"lounassaa.apk","browser_download_url":"https://github.com/egades14/weatherapp/releases/download/build-45/lounassaa.apk",
+             "digest":"sha256:ABC123"}]}"""
+        val r = Updater.parseRelease(json)!!
+        org.junit.Assert.assertEquals(45L, r.build)
+        org.junit.Assert.assertTrue(r.url.endsWith("/lounassaa.apk"))
+        org.junit.Assert.assertEquals("ABC123", r.sha256)
+        org.junit.Assert.assertNull(Updater.parseRelease("""{"tag_name":"v1","assets":[]}"""))
+    }
+}

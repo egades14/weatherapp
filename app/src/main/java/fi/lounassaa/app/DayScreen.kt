@@ -137,7 +137,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             addView(overlayList)
         }
         overlay.addView(card, android.widget.FrameLayout.LayoutParams(
-            ui.px(720f), WRAP_CONTENT, Gravity.CENTER
+            ui.px(minOf(720f, ui.refWidth - 80f)), WRAP_CONTENT, Gravity.CENTER
         ).apply { topMargin = ui.px(40f); bottomMargin = ui.px(40f) })
         frame.addView(overlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         return frame

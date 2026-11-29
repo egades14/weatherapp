@@ -104,6 +104,7 @@ class ScanService : Service() {
         override fun run() {
             Weather.maybeFetchForecast(this@ScanService)
             Warnings.maybeFetch(this@ScanService, !lowPower)
+            Updater.maybeDaily(this@ScanService)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)
             try {
                 Lunch.maybeRefresh(this@ScanService)

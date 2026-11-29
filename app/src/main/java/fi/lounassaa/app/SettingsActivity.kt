@@ -58,6 +58,11 @@ class SettingsActivity : PanelActivity() {
             button("Näyttö lukitusnäytön päällä") { overlayPermission() },
             button("Näytönsäästäjä") { openDreamSettings() },
         ))
+        col.addView(row(
+            button("Salli automaattiset päivitykset") {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            },
+        ))
 
         // Place
         col.addView(title("Paikka"))
@@ -272,7 +277,8 @@ class SettingsActivity : PanelActivity() {
             append("Bluetooth-luvat: ${ok(ScanService.hasPermissions(this@SettingsActivity))}\n")
             append("Seuranta: ${if (ScanService.running) "käynnissä" else "PYSÄYTETTY"}\n")
             append("Näytön sammutus yöksi: ${ok(dpm.isAdminActive(admin))}\n")
-            append("Näyttö lukitusnäytön päällä: ${ok(Night.canShowOverLock(this@SettingsActivity))}")
+            append("Näyttö lukitusnäytön päällä: ${ok(Night.canShowOverLock(this@SettingsActivity))}\n")
+            append("Automaattiset päivitykset: ${ok(Updater.canInstall(this@SettingsActivity))}")
         }
         placeView.text = "Ennusteen ja aurinkoaikojen paikka: ${Prefs.placeName(this)} (" +
             String.format(Locale("fi", "FI"), "%.4f° N, %.4f° E", Prefs.lat(this), Prefs.lon(this)) + ")"
