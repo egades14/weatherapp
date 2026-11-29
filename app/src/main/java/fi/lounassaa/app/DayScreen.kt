@@ -86,8 +86,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
             setColor(CARD)
             cornerRadius = ui.pxF(14f)
         }
-        val p = ui.px(16f)
-        v.setPadding(p, p, p, p)
+        val ph = ui.px(16f)
+        val pv = ui.px(10f)
+        v.setPadding(ph, pv, ph, pv)
     }
 
     private fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
@@ -141,14 +142,21 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
 
         val main = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        main.addView(top, lp(MATCH_PARENT, ui.px(if (compact) 112f else 150f)))
+        main.addView(top, lp(MATCH_PARENT, ui.px(if (compact) 108f else 136f)))
 
         val outCard = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
         card(outCard)
-        outCard.addView(tv(15f, MUTED).apply { text = "Ulkona" })
+        val outHead = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        outHead.addView(tv(16f, MUTED).apply { text = "Ulkona" }, lp(0, WRAP_CONTENT, 1f))
+        outDetail = tv(16f, MUTED).apply { gravity = Gravity.END }
+        outHead.addView(outDetail)
+        outCard.addView(outHead)
         val outRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -159,16 +167,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
         }
-        fcCol.addView(tv(13f, MUTED).apply { text = "Ennuste nyt"; gravity = Gravity.END })
-        fcTemp = tv(20f).apply { gravity = Gravity.END }
+        fcCol.addView(tv(14f, MUTED).apply { text = "Ennuste nyt"; gravity = Gravity.END })
+        fcTemp = tv(22f).apply { gravity = Gravity.END }
         fcCol.addView(fcTemp)
-        fcPrecip = tv(14f, Color.parseColor("#5ec8e5")).apply { gravity = Gravity.END }
+        fcPrecip = tv(15f, Color.parseColor("#5ec8e5")).apply { gravity = Gravity.END }
         fcCol.addView(fcPrecip)
         outRow.addView(fcCol)
         outCard.addView(outRow)
-        outDetail = tv(16f, MUTED)
-        outCard.addView(outDetail)
-        precipLine = tv(16f, Color.parseColor("#5ec8e5"))
+        precipLine = tv(17f, Color.parseColor("#5ec8e5"))
         outCard.addView(precipLine)
         top.addView(outCard, lp(0, MATCH_PARENT, 1.8f))
 
@@ -178,11 +184,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
                 gravity = Gravity.CENTER_VERTICAL
             }
             card(t)
-            val l = tv(15f, MUTED).apply { text = label }
+            val l = tv(16f, MUTED).apply { text = label }
             t.addView(l)
-            val v = tv(if (compact) 32f else 40f, bold = true).apply { text = value }
+            val v = tv(if (compact) 34f else 42f, bold = true).apply { text = value }
             t.addView(v)
-            val d = tv(14f, MUTED).apply { text = detail }
+            val d = tv(16f, MUTED).apply { text = detail }
             t.addView(d)
             top.addView(t, lp(0, MATCH_PARENT, 1f).apply { leftMargin = gap })
             return Triple(l, v, d)
@@ -399,8 +405,8 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         if (axisBottom - top < ui.pxF(40f)) return
         // Indoor strip with its own scale at the bottom, outdoor plot above it
         val hasIndoor = d.indoor.isNotEmpty()
-        val stripH = if (hasIndoor) maxOf(ui.pxF(56f), (axisBottom - top) * 0.18f) else 0f
-        val stripGap = if (hasIndoor) ui.pxF(10f) else 0f
+        val stripH = if (hasIndoor) maxOf(ui.pxF(72f), (axisBottom - top) * 0.22f) else 0f
+        val stripGap = if (hasIndoor) ui.pxF(18f) else 0f
         val bottom = axisBottom - stripH - stripGap
         val span = (d.end - d.start).toFloat()
         fun x(ts: Long) = left + (ts - d.start) / span * (right - left)
@@ -436,13 +442,9 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             c.drawText(msg, (w - label.measureText(msg)) / 2, h / 2, label)
             return
         }
-        var tMin = (kotlin.math.floor(temps.min() / 5.0) * 5).toFloat()
-        var tMax = (kotlin.math.ceil(temps.max() / 5.0) * 5).toFloat()
-        if (tMax - tMin < 10f) {
-            val mid = (tMax + tMin) / 2
-            tMin = (kotlin.math.floor((mid - 5) / 5.0) * 5).toFloat()
-            tMax = tMin + 10f
-        }
+        // Fixed range −15…+15 °C so days compare at a glance; widened in 5° steps when needed
+        val tMin = minOf(-15f, (kotlin.math.floor(temps.min() / 5.0) * 5).toFloat())
+        val tMax = maxOf(15f, (kotlin.math.ceil(temps.max() / 5.0) * 5).toFloat())
         fun y(t: Double) = bottom - ((t.toFloat() - tMin) / (tMax - tMin)) * (bottom - top)
 
         // Temperature grid
@@ -513,17 +515,18 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             val sTop = axisBottom - stripH
             c.drawRect(left, sTop, right, axisBottom, stripBg)
             val vals = d.indoor.map { it.second }
-            var lo = kotlin.math.floor(vals.min())
-            var hi = kotlin.math.ceil(vals.max())
-            if (hi - lo < 2.0) {
-                lo = kotlin.math.floor((lo + hi) / 2 - 1)
-                hi = lo + 2.0
-            }
-            val pad = ui.pxF(6f)
+            // Fixed range +15…+25 °C, widened in 5° steps when needed
+            val lo = minOf(15.0, kotlin.math.floor(vals.min() / 5.0) * 5)
+            val hi = maxOf(25.0, kotlin.math.ceil(vals.max() / 5.0) * 5)
+            val pad = ui.pxF(8f)
             fun ys(v: Double) = axisBottom - pad - ((v - lo) / (hi - lo)).toFloat() * (stripH - 2 * pad)
-            for (v in listOf(lo, hi)) {
-                val s = String.format(FI, "%.0f°", v).replace('-', '−')
-                c.drawText(s, left - ui.pxF(8f) - label.measureText(s), ys(v) + label.textSize / 3, label)
+            var gv = lo
+            while (gv <= hi + 0.01) {
+                val yy = ys(gv)
+                c.drawLine(left, yy, right, yy, grid)
+                val s = String.format(FI, "%.0f°", gv).replace('-', '−')
+                c.drawText(s, left - ui.pxF(8f) - label.measureText(s), yy + label.textSize / 3, label)
+                gv += 5.0
             }
             val p = Path()
             var prev = Long.MIN_VALUE
