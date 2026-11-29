@@ -82,3 +82,34 @@ class PrecipKindTest {
         org.junit.Assert.assertEquals(PrecipKind.RAIN, Weather.kindFor("cloudy", 4.0))
     }
 }
+
+class CurrentForecastTest {
+    private val h = 3600_000L
+    private val fc = listOf(
+        FcPoint(0L, -4.0, 0.0, "cloudy"),
+        FcPoint(h, -6.0, 0.4, "lightsnow"),
+        FcPoint(2 * h, -8.0, 0.0, "cloudy"),
+    )
+
+    @org.junit.Test
+    fun interpolatesTemperature() {
+        org.junit.Assert.assertEquals(-5.0, Weather.tempAt(fc, h / 2)!!, 1e-9)
+        org.junit.Assert.assertEquals(-6.0, Weather.tempAt(fc, h)!!, 1e-9)
+        org.junit.Assert.assertNull(Weather.tempAt(fc, 3 * h))
+    }
+
+    @org.junit.Test
+    fun precipFromForecastHourOrRadar() {
+        org.junit.Assert.assertEquals(0.4, Weather.precipNow(null, fc, h + 10 * 60_000L)!!, 1e-9)
+        val nc = Nowcast(h, true, listOf(NowcastPoint(h, 1.2)))
+        org.junit.Assert.assertEquals(1.2, Weather.precipNow(nc, fc, h + 60_000L)!!, 1e-9)
+    }
+
+    @org.junit.Test
+    fun niceAxisMax() {
+        org.junit.Assert.assertEquals(1.0, Weather.niceMax(0.3), 1e-9)
+        org.junit.Assert.assertEquals(2.0, Weather.niceMax(1.4), 1e-9)
+        org.junit.Assert.assertEquals(5.0, Weather.niceMax(2.1), 1e-9)
+        org.junit.Assert.assertEquals(10.0, Weather.niceMax(7.0), 1e-9)
+    }
+}

@@ -123,6 +123,42 @@ object Weather {
         return if (next.ts <= now) "$k tällä tunnilla" else "$k noin klo ${SimpleDateFormat("HH", fi).format(Date(next.ts))} alkaen"
     }
 
+    /** Forecast temperature at [now], interpolated between the hourly points. */
+    fun tempAt(fc: List<FcPoint>, now: Long): Double? {
+        val after = fc.indexOfFirst { it.ts >= now }
+        if (after < 0) return null
+        if (after == 0) return if (fc[0].ts - now <= 3600_000L) fc[0].temp else null
+        val a = fc[after - 1]
+        val b = fc[after]
+        val f = (now - a.ts).toDouble() / (b.ts - a.ts)
+        return a.temp + (b.temp - a.temp) * f
+    }
+
+    /** Precipitation now in mm/h: radar nowcast if available and fresh, else the current forecast hour. */
+    fun precipNow(nc: Nowcast?, fc: List<FcPoint>, now: Long): Double? {
+        if (nc != null && nc.radarOk && now - nc.fetched < 30 * 60 * 1000L) {
+            nc.points.minByOrNull { kotlin.math.abs(it.ts - now) }
+                ?.takeIf { kotlin.math.abs(it.ts - now) <= 10 * 60 * 1000L }
+                ?.let { return it.rate }
+        }
+        return fc.firstOrNull { now >= it.ts && now < it.ts + 3600_000L }?.precip?.takeIf { !it.isNaN() }
+    }
+
+    fun kindWord(k: PrecipKind): String = when (k) {
+        PrecipKind.RAIN -> "vettä"
+        PrecipKind.SLEET -> "räntää"
+        PrecipKind.SNOW -> "lunta"
+    }
+
+    /** "Nice" axis maximum for precipitation: 1, 2, 5, 10, 20 … mm/h. */
+    fun niceMax(v: Double): Double {
+        var m = 1.0
+        while (true) {
+            for (f in doubleArrayOf(1.0, 2.0, 5.0)) if (v <= m * f) return m * f
+            m *= 10.0
+        }
+    }
+
     /** Lowest forecast temperature for the coming night (18–09, or the rest of the current night). */
     fun nightMin(fc: List<FcPoint>, now: Long): FcPoint? {
         val cal = Calendar.getInstance().apply { timeInMillis = now }

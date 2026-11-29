@@ -51,6 +51,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
     private lateinit var indoorValue: TextView
     private lateinit var indoorDetail: TextView
     private lateinit var placeLine: TextView
+    private lateinit var fcTemp: TextView
+    private lateinit var fcPrecip: TextView
     private lateinit var precipLine: TextView
     private lateinit var lastNightValue: TextView
     private lateinit var lastNightDetail: TextView
@@ -147,13 +149,28 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         }
         card(outCard)
         outCard.addView(tv(15f, MUTED).apply { text = "Ulkona" })
+        val outRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         outTemp = tv(if (compact) 44f else 56f, bold = true)
-        outCard.addView(outTemp)
+        outRow.addView(outTemp, lp(0, WRAP_CONTENT, 1f))
+        val fcCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+        }
+        fcCol.addView(tv(13f, MUTED).apply { text = "Ennuste nyt"; gravity = Gravity.END })
+        fcTemp = tv(20f).apply { gravity = Gravity.END }
+        fcCol.addView(fcTemp)
+        fcPrecip = tv(14f, Color.parseColor("#5ec8e5")).apply { gravity = Gravity.END }
+        fcCol.addView(fcPrecip)
+        outRow.addView(fcCol)
+        outCard.addView(outRow)
         outDetail = tv(16f, MUTED)
         outCard.addView(outDetail)
         precipLine = tv(16f, Color.parseColor("#5ec8e5"))
         outCard.addView(precipLine)
-        top.addView(outCard, lp(0, MATCH_PARENT, 1.4f))
+        top.addView(outCard, lp(0, MATCH_PARENT, 1.8f))
 
         fun tile(label: String, value: String, detail: String): Triple<TextView, TextView, TextView> {
             val t = LinearLayout(ctx).apply {
@@ -295,6 +312,15 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
             (dayMax?.let { " · päivän ylin ${deg(it.second)} klo ${hhmm.format(Date(it.first))}" } ?: "")
 
         val nc = Weather.nowcast?.takeIf { kotlin.math.abs(it.lat - lat) < 0.001 && kotlin.math.abs(it.lon - lon) < 0.001 }
+        fcTemp.text = Weather.tempAt(fc, now)?.let { deg(it) } ?: "–"
+        val pn = Weather.precipNow(nc, fc, now)
+        val cur = fc.lastOrNull { it.ts <= now }
+        fcPrecip.text = when {
+            pn == null -> ""
+            pn < 0.05 -> "ei sadetta"
+            else -> String.format(FI, "%.1f mm/h ", pn) + Weather.kindWord(Weather.kindFor(cur?.symbol ?: "", cur?.temp ?: Double.NaN))
+        }
+        fcPrecip.setTextColor(if (pn != null && pn >= 0.05) Color.parseColor("#5ec8e5") else MUTED)
         val p = Weather.precipText(nc, fc, now)
         precipLine.text = p ?: ""
         precipLine.visibility = if (p == null) View.GONE else View.VISIBLE
@@ -363,7 +389,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         val d = data ?: return
 
         val left = ui.pxF(52f)
-        val right = w - ui.pxF(18f)
+        val right = w - ui.pxF(64f)
         val top = ui.pxF(44f)
         val axisBottom = h - ui.pxF(32f)
         if (axisBottom - top < ui.pxF(40f)) return
@@ -378,7 +404,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Legend and source credit
         var lx = left
         val ly = ui.pxF(22f)
-        val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste", yesterday to "Eilinen ennuste", rainLegend to "Sade")
+        val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste", yesterday to "Eilinen ennuste", rainLegend to "Sade mm/h")
         if (hasIndoor) legend.add(indoorLine to "Sisällä")
         for ((p, name) in legend) {
             c.drawLine(lx, ly, lx + ui.pxF(28f), ly, p)
@@ -386,7 +412,7 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             lx += ui.pxF(36f) + label.measureText(name) + ui.pxF(26f)
         }
         val credit = "Ennuste: MET Norway"
-        c.drawText(credit, right - label.measureText(credit), ly + label.textSize / 3, label)
+        c.drawText(credit, w - ui.pxF(18f) - label.measureText(credit), ly + label.textSize / 3, label)
 
         val temps = d.measured.map { it.second } +
             d.forecast.filter { it.ts in d.start..d.end }.map { it.temp } +
@@ -434,8 +460,17 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Precipitation bars in the lowest 30 % of the plot, one type icon per run of same-type hours
         val bars = d.forecast.filter { it.ts + 3600_000L > d.now && it.ts < d.end && !it.precip.isNaN() && it.precip > 0.0 }
         if (bars.isNotEmpty()) {
-            val scale = maxOf(2.0, bars.maxOf { it.precip })
+            val scale = Weather.niceMax(maxOf(1.0, bars.maxOf { it.precip }))
             val band = (bottom - top) * 0.3f
+            // Precipitation axis on the right: 0, half and top of the band
+            for (f in listOf(0.0, 0.5, 1.0)) {
+                val yy = bottom - (f * band).toFloat()
+                val v = scale * f
+                val s = (if (v % 1.0 == 0.0) String.format(FI, "%.0f", v) else String.format(FI, "%.1f", v)) +
+                    if (f == 1.0) " mm/h" else ""
+                c.drawLine(right, yy, right + ui.pxF(5f), yy, grid)
+                c.drawText(s, right + ui.pxF(8f), yy + label.textSize / 3, label)
+            }
             val gap = ui.pxF(2f)
             fun barH(b: FcPoint) = (b.precip / scale).toFloat().coerceAtMost(1f) * band
             for (b in bars) {
