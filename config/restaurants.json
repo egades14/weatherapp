@@ -45,10 +45,11 @@
       "id": "jolie",
       "name": "Jolie Lounge & Cafe",
       "village": "Äkäslompolo",
-      "text": "À la carte -lounas",
+      "text": "À la carte -lounas:\nKauden keitto ja leipä 10,90 €\nKauden salaatit 13,90 €\nPiirakat 5,90 €\nPasta-bowl 12,90 €",
       "price": "alkaen 10,90 €",
-      "seasons": [{ "from": "2026-11-01", "to": "2027-04-30", "days": "ma-su", "hours": "12–17.30" }],
-      "note": "Kausi tarkistamatta"
+      "seasons": [{ "from": "2026-11-01", "to": "2027-04-30", "days": "ma-la", "hours": "12–17.30" }],
+      "menuUrl": "https://www.lounasmenu.fi/akaslompolo/jolie-lounge-and-cafe/lounas/",
+      "note": "Lähde lounasmenu.fi; kausi tarkistamatta"
     },
     {
       "id": "pirtukirkko",

@@ -66,9 +66,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var lunchTitle: TextView? = null
     private var prevDay: TextView? = null
     private var nextDay: TextView? = null
-    /** Days ahead of today shown in the lunch panel (0 = today). Returns to today after a minute. */
+    /** Days ahead of today shown in the lunch panel (0 = today). Starts at today when the view opens. */
     private var dayOffset = 0
-    private var lastNav = 0L
     private var lunchSignature = ""
     private var loadedLunchVersion = -1
     private var loadedAt = 0L
@@ -267,12 +266,12 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             }
             setOnClickListener { stepDay(step) }
         }
+        lunchTitle = tv(20f, bold = true)
+        head.addView(lunchTitle, lp(0, WRAP_CONTENT, 1f))
         prevDay = arrow("‹", -1)
         nextDay = arrow("›", 1)
         head.addView(prevDay)
         head.addView(nextDay, lp(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(6f) })
-        lunchTitle = tv(20f, bold = true).apply { setPadding(ui.px(12f), 0, 0, 0) }
-        head.addView(lunchTitle, lp(0, WRAP_CONTENT, 1f))
         col.addView(head)
         val list = ReorderList(ctx) { visibleIds -> saveOrder(visibleIds) }
         lunchList = list
@@ -299,7 +298,6 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
     private fun stepDay(step: Int) {
         dayOffset = (dayOffset + step).coerceIn(0, MAX_DAYS_AHEAD)
-        lastNav = System.currentTimeMillis()
         refreshLunch()
     }
 
@@ -371,10 +369,6 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
         val nowMs = now.time
         if (nowMs - loadedAt >= 60_000L || Weather.version != loadedVersion) loadData(nowMs)
-        if (dayOffset != 0 && nowMs - lastNav > 60_000L) {
-            dayOffset = 0
-            refreshLunch()
-        }
         if (Lunch.version != loadedLunchVersion || nowMs - loadedAt < 1500L) {
             loadedLunchVersion = Lunch.version
             refreshLunch()
