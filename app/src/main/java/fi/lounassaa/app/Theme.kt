@@ -199,7 +199,7 @@ class SleighView(ctx: Context) : View(ctx) {
 
         // Reins
         silver.strokeWidth = 1.5f
-        c.drawLine(114f, 60f, 178f, 58f, silver)
+        c.drawLine(114f, 60f, 230f, 57f, silver)
 
         // Reindeer, galloping right
         goldLine.strokeWidth = 4.5f
@@ -208,7 +208,7 @@ class SleighView(ctx: Context) : View(ctx) {
         c.drawLine(184f, 68f, 172f, 88f, goldLine)
         c.drawLine(192f, 68f, 198f, 90f, goldLine)
         c.drawOval(RectF(170f, 48f, 236f, 72f), gold)
-        c.drawOval(RectF(164f, 46f, 174f, 55f), gold)
+        c.drawOval(RectF(166f, 47f, 177f, 56f), gold)
         c.drawPath(Path().apply {
             moveTo(224f, 56f); lineTo(238f, 30f); lineTo(248f, 34f); lineTo(236f, 60f); close()
         }, gold)
@@ -224,6 +224,17 @@ class SleighView(ctx: Context) : View(ctx) {
         c.drawLine(249f, 25f, 256f, 8f, goldLine)
         c.drawLine(253f, 16f, 261f, 12f, goldLine)
 
+        // Santa and the sack of presents behind the sleigh's side
+        c.drawCircle(90f, 40f, 11f, sack)
+        c.drawCircle(57f, 44f, 15f, red)
+        c.drawCircle(60f, 21f, 8.5f, skin)
+        c.drawCircle(57f, 20.5f, 1.3f, dark)
+        c.drawCircle(63.5f, 20.5f, 1.3f, dark)
+        c.drawCircle(60.5f, 30f, 7.5f, white)
+        c.drawPath(Path().apply { moveTo(51f, 16f); lineTo(69f, 16f); lineTo(65f, 1f); close() }, red)
+        c.drawRect(50f, 14f, 70f, 18f, white)
+        c.drawCircle(65f, 2f, 3f, white)
+
         // Sleigh
         silver.strokeWidth = 3f
         c.drawPath(Path().apply { moveTo(14f, 82f); lineTo(106f, 82f); quadTo(120f, 82f, 120f, 70f) }, silver)
@@ -234,17 +245,7 @@ class SleighView(ctx: Context) : View(ctx) {
             quadTo(126f, 44f, 108f, 70f); lineTo(30f, 70f); quadTo(20f, 70f, 22f, 46f); close()
         }, red)
         goldLine.strokeWidth = 2f
-        c.drawLine(26f, 50f, 100f, 50f, goldLine)
-
-        // Sack of presents and Santa
-        c.drawCircle(88f, 40f, 11f, sack)
-        c.drawCircle(56f, 38f, 15f, red)
-        c.drawRect(44f, 44f, 68f, 48f, white)
-        c.drawCircle(60f, 20f, 8f, skin)
-        c.drawCircle(61f, 27f, 7.5f, white)
-        c.drawPath(Path().apply { moveTo(51f, 17f); lineTo(69f, 17f); lineTo(64f, 2f); close() }, red)
-        c.drawRect(50f, 15f, 70f, 19f, white)
-        c.drawCircle(64f, 3f, 3f, white)
+        c.drawLine(24f, 47f, 104f, 47f, goldLine)
         c.restore()
     }
 }
