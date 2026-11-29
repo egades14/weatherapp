@@ -240,7 +240,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         val i = Prefs.indoor(ctx)?.let { Live.latest[it] }
         if (i != null) {
             indoorValue.text = deg(i.r.tempC)
-            indoorDetail.text = Fmt.hum(i.r.humidity)
+            indoorDetail.text = "${Fmt.hum(i.r.humidity)} · ${Fmt.pres(i.r.pressureHpa)}"
         } else {
             indoorValue.text = "–"
             indoorDetail.text = "ei mittausta"
