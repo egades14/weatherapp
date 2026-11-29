@@ -163,6 +163,9 @@ class Db private constructor(ctx: Context) :
     fun recentErrors(n: Int): List<String> = queryEvents("WHERE kind LIKE 'VIRHE\\_%' ESCAPE '\\'", n)
 
     @Synchronized
+    fun clearReadings(): Int = writableDatabase.delete("readings", null, null)
+
+    @Synchronized
     fun count(): Long = DatabaseUtils.queryNumEntries(readableDatabase, "readings")
 
     @Synchronized

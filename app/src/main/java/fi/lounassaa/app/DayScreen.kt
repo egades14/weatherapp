@@ -271,7 +271,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         val fc = if (latest > 0) db.forecast(latest, now - 2 * 3600_000L, now + 48 * 3600_000L) else emptyList()
         val yFetch = db.forecastFetchNear(now - 24 * 3600_000L, 3 * 3600_000L, lat, lon)
         val yest = if (yFetch > 0) db.forecast(yFetch, start, end) else emptyList()
-        chart.data = ChartData(start, end, now, measured, fc, yest)
+        val indoor = Prefs.indoor(ctx)?.let { db.temps(it, start, now) } ?: emptyList()
+        chart.data = ChartData(start, end, now, measured, fc, yest, indoor)
 
         val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
         val (nFrom, nTo) = if (hour < 9) at(now, -1, 18) to now else at(now, -1, 18) to at(now, 0, 9)
@@ -307,6 +308,7 @@ class ChartData(
     val measured: List<Pair<Long, Double>>,
     val forecast: List<FcPoint>,
     val yesterday: List<FcPoint>,
+    val indoor: List<Pair<Long, Double>> = emptyList(),
 )
 
 /** 36 h chart: 24 h measured + 12 h forecast, yesterday's forecast faint, precipitation as bars. */
@@ -344,6 +346,11 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
     private val rain = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(120, 94, 200, 229) }
     private val rainLegend = Paint(rain).apply { strokeWidth = ui.pxF(8f) }
     private val nowLine = Paint(grid).apply { color = Color.parseColor("#5c6873") }
+    private val indoorLine = Paint(measured).apply {
+        color = Color.parseColor("#c792ea")
+        strokeWidth = ui.pxF(2.5f)
+    }
+    private val stripBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#151b21") }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
@@ -355,15 +362,22 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         val left = ui.pxF(52f)
         val right = w - ui.pxF(18f)
         val top = ui.pxF(44f)
-        val bottom = h - ui.pxF(32f)
-        if (bottom - top < ui.pxF(40f)) return
+        val axisBottom = h - ui.pxF(32f)
+        if (axisBottom - top < ui.pxF(40f)) return
+        // Indoor strip with its own scale at the bottom, outdoor plot above it
+        val hasIndoor = d.indoor.isNotEmpty()
+        val stripH = if (hasIndoor) maxOf(ui.pxF(56f), (axisBottom - top) * 0.18f) else 0f
+        val stripGap = if (hasIndoor) ui.pxF(10f) else 0f
+        val bottom = axisBottom - stripH - stripGap
         val span = (d.end - d.start).toFloat()
         fun x(ts: Long) = left + (ts - d.start) / span * (right - left)
 
         // Legend and source credit
         var lx = left
         val ly = ui.pxF(22f)
-        for ((p, name) in listOf(measured to "Mitattu", forecast to "Ennuste", yesterday to "Eilinen ennuste", rainLegend to "Sade")) {
+        val legend = mutableListOf(measured to "Mitattu", forecast to "Ennuste", yesterday to "Eilinen ennuste", rainLegend to "Sade")
+        if (hasIndoor) legend.add(indoorLine to "Sisällä")
+        for ((p, name) in legend) {
             c.drawLine(lx, ly, lx + ui.pxF(28f), ly, p)
             c.drawText(name, lx + ui.pxF(36f), ly + label.textSize / 3, label)
             lx += ui.pxF(36f) + label.measureText(name) + ui.pxF(26f)
@@ -407,9 +421,9 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             val ts = cal.timeInMillis
             if (ts >= d.start && cal.get(Calendar.HOUR_OF_DAY) % 6 == 0) {
                 val xx = x(ts)
-                c.drawLine(xx, bottom, xx, bottom + ui.pxF(5f), grid)
+                c.drawLine(xx, axisBottom, xx, axisBottom + ui.pxF(5f), grid)
                 val s = String.format(FI, "%02d", cal.get(Calendar.HOUR_OF_DAY))
-                c.drawText(s, xx - label.measureText(s) / 2, bottom + ui.pxF(22f), label)
+                c.drawText(s, xx - label.measureText(s) / 2, axisBottom + ui.pxF(22f), label)
             }
             cal.add(Calendar.HOUR_OF_DAY, 1)
         }
@@ -456,8 +470,34 @@ class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         c.drawPath(pathOf(d.forecast.filter { it.ts >= d.now - 3600_000L }.map { it.ts to it.temp }, 3 * 3600_000L), forecast)
         c.drawPath(pathOf(d.measured, 10 * 60_000L), measured)
 
+        if (hasIndoor) {
+            val sTop = axisBottom - stripH
+            c.drawRect(left, sTop, right, axisBottom, stripBg)
+            val vals = d.indoor.map { it.second }
+            var lo = kotlin.math.floor(vals.min())
+            var hi = kotlin.math.ceil(vals.max())
+            if (hi - lo < 2.0) {
+                lo = kotlin.math.floor((lo + hi) / 2 - 1)
+                hi = lo + 2.0
+            }
+            val pad = ui.pxF(6f)
+            fun ys(v: Double) = axisBottom - pad - ((v - lo) / (hi - lo)).toFloat() * (stripH - 2 * pad)
+            for (v in listOf(lo, hi)) {
+                val s = String.format(FI, "%.0f°", v).replace('-', '−')
+                c.drawText(s, left - ui.pxF(8f) - label.measureText(s), ys(v) + label.textSize / 3, label)
+            }
+            val p = Path()
+            var prev = Long.MIN_VALUE
+            for ((ts, v) in d.indoor) {
+                if (ts < d.start || ts > d.end) continue
+                if (prev == Long.MIN_VALUE || ts - prev > 10 * 60_000L) p.moveTo(x(ts), ys(v)) else p.lineTo(x(ts), ys(v))
+                prev = ts
+            }
+            c.drawPath(p, indoorLine)
+        }
+
         val nx = x(d.now)
-        c.drawLine(nx, top, nx, bottom, nowLine)
+        c.drawLine(nx, top, nx, axisBottom, nowLine)
         c.drawText("nyt", nx + ui.pxF(6f), top + label.textSize, label)
     }
 }

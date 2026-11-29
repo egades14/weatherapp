@@ -93,6 +93,8 @@ class MainActivity : Activity() {
         tagsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(tagsBox)
 
+        col.addView(row(button("Poista tähänastiset mittaukset") { confirmClear() }))
+
         col.addView(title("Yöjakso"))
         col.addView(row(
             button("Ota näytön sammutus käyttöön") { enableAdmin() },
@@ -261,6 +263,19 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             toast("Ei onnistunut. Valitse Lounassää näytönsäästäjäksi ja paina Esikatsele.")
         }
+    }
+
+    private fun confirmClear() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Poistetaanko mittaukset?")
+            .setMessage("Kaikki tallennetut anturimittaukset poistetaan. Anturien roolit ja ennusteet säilyvät. Tätä ei voi perua.")
+            .setNegativeButton("Peruuta", null)
+            .setPositiveButton("Poista") { _, _ ->
+                val n = Db.get(this).clearReadings()
+                Db.get(this).logEvent("mittaukset_poistettu", "$n riviä")
+                toast("Poistettu $n mittausta")
+            }
+            .show()
     }
 
     private fun searchPlace(q: String) {
