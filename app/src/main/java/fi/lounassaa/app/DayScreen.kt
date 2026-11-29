@@ -23,13 +23,15 @@ import java.util.Date
 import java.util.Locale
 
 private val FI = Locale("fi", "FI")
-private val BG = Color.parseColor("#0f1418")
-private val CARD = Color.parseColor("#1a2128")
-private val FG = Color.parseColor("#f2f4f6")
-private val MUTED = Color.parseColor("#93a0ab")
+private val BG: Int get() = Theme.p.bg
+private val CARD: Int get() = Theme.p.card
+private val FG: Int get() = Theme.p.fg
+private val MUTED: Int get() = Theme.p.muted
 private val BLUE = Color.parseColor("#4aa3ff")
 private val ORANGE = Color.parseColor("#ff9a3c")
 private val INDOOR = Color.parseColor("#c792ea")
+/** Height of the Christmas garland along the top edge (reference dp). */
+private const val GARLAND_H = 24f
 
 
 /**
@@ -103,6 +105,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         v.background = GradientDrawable().apply {
             setColor(CARD)
             cornerRadius = ui.pxF(14f)
+            // Christmas: thin gold edge
+            if (Theme.christmas) setStroke(ui.px(1f), (Theme.GOLD and 0xffffff) or (0x70 shl 24))
         }
         val ph = ui.px(16f)
         val pv = ui.px(6f)
@@ -115,6 +119,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun buildRoot(): View {
         val frame = android.widget.FrameLayout(ctx)
         frame.addView(build())
+        if (Theme.christmas) frame.addView(GarlandView(ctx), android.widget.FrameLayout.LayoutParams(
+            MATCH_PARENT, ui.px(GARLAND_H), Gravity.TOP
+        ))
         overlay = android.widget.FrameLayout(ctx).apply {
             setBackgroundColor(Color.argb(170, 0, 0, 0))
             visibility = View.GONE
@@ -206,7 +213,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val col = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(pad, pad, pad, pad)
+            setPadding(pad, if (Theme.christmas) ui.px(GARLAND_H + 6f) else pad, pad, pad)
+            clipChildren = false
         }
 
         // Header
@@ -214,8 +222,23 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        clock = tv(if (compact) 48f else 64f, bold = true)
-        header.addView(clock)
+        clock = tv(if (compact) 48f else 64f, if (Theme.christmas) Theme.GOLD else FG, bold = true)
+        if (Theme.christmas) {
+            // Santa hat tilted on the first digit of the clock
+            header.clipChildren = false
+            val clockFrame = android.widget.FrameLayout(ctx).apply { clipChildren = false; clipToPadding = false }
+            clockFrame.addView(clock)
+            clockFrame.addView(SantaHatView(ctx).apply {
+                rotation = -16f
+                translationX = -ui.pxF(if (compact) 12f else 15f)
+                translationY = -ui.pxF(if (compact) 8f else 10f)
+            }, android.widget.FrameLayout.LayoutParams(
+                ui.px(if (compact) 40f else 50f), ui.px(if (compact) 34f else 42f), Gravity.TOP or Gravity.START
+            ))
+            header.addView(clockFrame)
+        } else {
+            header.addView(clock)
+        }
         val info = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.px(20f), 0, ui.px(12f), 0)
@@ -370,12 +393,12 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minWidth = ui.px(44f)
             minHeight = ui.px(40f)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2a333c"))
+                setColor(Theme.p.chip)
                 cornerRadius = ui.pxF(10f)
             }
             setOnClickListener { stepDay(step) }
         }
-        lunchTitle = tv(20f, bold = true)
+        lunchTitle = tv(20f, if (Theme.christmas) Theme.GOLD else FG, bold = true)
         head.addView(lunchTitle, lp(0, WRAP_CONTENT, 1f))
         prevDay = arrow("‹", -1)
         nextDay = arrow("›", 1)
@@ -388,6 +411,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             isVerticalScrollBarEnabled = false
             addView(list)
         }, lp(MATCH_PARENT, 0, 1f))
+        if (Theme.christmas) col.addView(SleighView(ctx), lp(MATCH_PARENT, ui.px(72f)).apply { topMargin = ui.px(4f) })
         return col
     }
 
@@ -607,7 +631,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
     private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2a333c")
+        color = Theme.p.grid
         strokeWidth = ui.pxF(1f)
     }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -631,7 +655,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         PrecipKind.SLEET to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(210, 127, 156, 245) },
         PrecipKind.SNOW to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 230, 237, 243) },
     )
-    private val nowLine = Paint(grid).apply { color = Color.parseColor("#5c6873") }
+    private val nowLine = Paint(grid).apply { color = Theme.p.nowLine }
     private val darkPaint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
     private val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#ffd166") }
     private val sunLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -698,6 +722,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
         // Night shading (sun below the horizon)
         for ((a, b) in d.dark) c.drawRect(x(a), top, x(b), bottom, darkPaint)
+        if (Theme.christmas) Snow.draw(c, left, top, right, bottom, ui.pxF(1f))
 
         // Temperature grid
         var t = tMin
@@ -810,7 +835,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
     private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2a333c")
+        color = Theme.p.grid
         strokeWidth = ui.pxF(1f)
     }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -824,7 +849,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
     }
-    private val nowLine = Paint(grid).apply { color = Color.parseColor("#5c6873") }
+    private val nowLine = Paint(grid).apply { color = Theme.p.nowLine }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()

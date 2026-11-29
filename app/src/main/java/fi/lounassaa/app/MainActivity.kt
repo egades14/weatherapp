@@ -62,6 +62,7 @@ class MainActivity : PanelActivity() {
             },
             button("Poista mittaukset") { confirmClear() },
         ))
+        col.addView(row(button("Teemat") { chooseTheme() }, android.view.View(this), android.view.View(this)))
 
         col.addView(title("Virheet"))
         errorView = text(14f).apply {
@@ -74,6 +75,29 @@ class MainActivity : PanelActivity() {
         col.addView(title("Tapahtumaloki (uusin ensin)"))
         logView = text(14f).apply { typeface = Typeface.MONOSPACE }
         col.addView(logView)
+    }
+
+    /** Theme list. Later a seasonal button in the day view will offer the theme of the season. */
+    private fun chooseTheme() {
+        val themes = ThemeId.values()
+        val labels = themes.map { t ->
+            when (t) {
+                ThemeId.DEFAULT -> "Oletus"
+                ThemeId.CHRISTMAS -> "Joulu (kausi 1.12.–6.1.)"
+            }
+        }.toTypedArray()
+        Theme.load(this)
+        AlertDialog.Builder(this)
+            .setTitle("Teemat")
+            .setSingleChoiceItems(labels, themes.indexOf(Theme.id)) { d, i ->
+                val t = themes[i]
+                val end = Theme.choose(this, t)
+                Db.get(this).logEvent("teema ${t.name}")
+                toast(if (end == null) "${t.label}-teema" else "${t.label}-teema päällä ${end.dayOfMonth}.${end.monthValue}.${end.year} asti")
+                d.dismiss()
+            }
+            .setNegativeButton("Sulje", null)
+            .show()
     }
 
     private fun checkUpdate() {

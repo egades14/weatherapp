@@ -36,6 +36,11 @@ object Prefs {
     fun testNightEnd(c: Context): Long = sp(c).getLong("testNightEnd", 0L)
     fun setTestNight(c: Context, start: Long, end: Long) =
         sp(c).edit().putLong("testNightStart", start).putLong("testNightEnd", end).apply()
+    fun theme(c: Context): String = sp(c).getString("theme", "DEFAULT") ?: "DEFAULT"
+    /** Last day (epoch day) the saved theme stays on; −1 = no end. */
+    fun themeUntil(c: Context): Long = sp(c).getLong("themeUntil", -1L)
+    fun setTheme(c: Context, v: String, until: Long) =
+        sp(c).edit().putString("theme", v).putLong("themeUntil", until).apply()
     fun autostart(c: Context): Boolean = sp(c).getBoolean("autostart", false)
     fun setAutostart(c: Context, v: Boolean) = sp(c).edit().putBoolean("autostart", v).apply()
 }

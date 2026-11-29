@@ -45,7 +45,7 @@ class ReorderList(ctx: Context, private val onReordered: (List<String>) -> Unit)
         savedBackground = v.background
         val d = resources.displayMetrics.density
         v.background = GradientDrawable().apply {
-            setColor(Color.parseColor("#2a333c"))
+            setColor(Theme.p.chip)
             cornerRadius = 10 * d
         }
         v.elevation = 10 * d

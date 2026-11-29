@@ -18,10 +18,12 @@ import java.lang.ref.WeakReference
 class NightActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var screen: DayScreen? = null
+    private var root: ScaledRoot? = null
     private var badge: TextView? = null
 
     private val tick = object : Runnable {
         override fun run() {
+            root?.refreshTheme()
             screen?.update()
             val left = ((Night.nightOffAt - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
             badge?.text = if (Night.nightOffAt == 0L) "Yö" else "Yö · näyttö sammuu $left s kuluttua"
@@ -32,6 +34,7 @@ class NightActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLock()
+        Theme.load(this)
         setContentView(ScaledRoot(this, false) { ui ->
             val frame = FrameLayout(this)
             frame.addView(DayScreen(this, ui) { target ->
@@ -40,9 +43,9 @@ class NightActivity : Activity() {
             }.also { screen = it }.root)
             badge = TextView(this).apply {
                 ui.text(this, 16f)
-                setTextColor(Color.parseColor("#f2f4f6"))
+                setTextColor(Theme.p.fg)
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#cc2a333c"))
+                    setColor((Theme.p.chip and 0xffffff) or (0xcc shl 24))
                     cornerRadius = ui.pxF(16f)
                 }
                 setPadding(ui.px(14f), ui.px(6f), ui.px(14f), ui.px(6f))
@@ -52,7 +55,7 @@ class NightActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             ).apply { topMargin = ui.px(8f) })
             frame
-        })
+        }.also { root = it })
         hideSystemBars(window)
     }
 

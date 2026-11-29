@@ -1,0 +1,57 @@
+package fi.lounassaa.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class ThemeTest {
+    private fun d(y: Int, m: Int, day: Int) = LocalDate.of(y, m, day)
+
+    @Test
+    fun christmasSeasonWrapsNewYear() {
+        val t = ThemeId.CHRISTMAS
+        assertFalse(t.inSeason(d(2026, 11, 30)))
+        assertTrue(t.inSeason(d(2026, 12, 1)))
+        assertTrue(t.inSeason(d(2026, 12, 31)))
+        assertTrue(t.inSeason(d(2027, 1, 6)))
+        assertFalse(t.inSeason(d(2027, 1, 7)))
+        assertTrue(ThemeId.DEFAULT.inSeason(d(2026, 7, 1)))
+    }
+
+    @Test
+    fun christmasEndsOnEpiphany() {
+        val t = ThemeId.CHRISTMAS
+        assertEquals(d(2027, 1, 6), t.seasonEnd(d(2026, 11, 29)))
+        assertEquals(d(2027, 1, 6), t.seasonEnd(d(2026, 12, 24)))
+        assertEquals(d(2027, 1, 6), t.seasonEnd(d(2027, 1, 6)))
+        assertEquals(d(2028, 1, 6), t.seasonEnd(d(2027, 1, 7)))
+        assertNull(ThemeId.DEFAULT.seasonEnd(d(2026, 12, 24)))
+    }
+
+    /** Text colours on the Christmas card colour meet WCAG AA (4.5:1). */
+    @Test
+    fun christmasTextContrast() {
+        val card = 0x14301f
+        for (fg in listOf(0xf7f3e6, 0xc3d1c4, 0xe8c15a, 0xc9d1d9, 0x4aa3ff, 0xff9a3c, 0xc792ea, 0x5ec8e5, 0xffd166)) {
+            assertTrue("%06x".format(fg), contrast(fg, card) >= 4.5)
+        }
+        for (fg in listOf(0xf7f3e6, 0xc3d1c4, 0xe8c15a)) assertTrue(contrast(fg, 0x0c1d16) >= 4.5)
+    }
+
+    private fun lum(rgb: Int): Double {
+        fun ch(v: Int): Double {
+            val s = v / 255.0
+            return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * ch(rgb shr 16 and 255) + 0.7152 * ch(rgb shr 8 and 255) + 0.0722 * ch(rgb and 255)
+    }
+
+    private fun contrast(a: Int, b: Int): Double {
+        val x = lum(a) + 0.05
+        val y = lum(b) + 0.05
+        return maxOf(x, y) / minOf(x, y)
+    }
+}

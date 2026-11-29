@@ -96,11 +96,17 @@ class ScaledRoot(
         maybeRebuild()
     }
 
+    /** Loads the saved theme and rebuilds the content if it changed. Called from the view ticks. */
+    fun refreshTheme() {
+        Theme.load(context)
+        maybeRebuild()
+    }
+
     private fun maybeRebuild() {
         val w = width - paddingLeft - paddingRight
         val h = height - paddingTop - paddingBottom
         if (w <= 0 || h <= 0) return
-        val k = "${w}x$h"
+        val k = "${w}x$h/${Theme.version}"
         if (k == key) return
         key = k
         post {

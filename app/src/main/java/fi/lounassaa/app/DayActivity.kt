@@ -15,8 +15,10 @@ import java.lang.ref.WeakReference
 class DayActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var screen: DayScreen? = null
+    private var root: ScaledRoot? = null
     private val tick = object : Runnable {
         override fun run() {
+            root?.refreshTheme()
             screen?.update()
             handler.postDelayed(this, 1000)
         }
@@ -26,9 +28,10 @@ class DayActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra("wake", false)) showOverLock()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Theme.load(this)
         setContentView(ScaledRoot(this, false) { ui ->
             DayScreen(this, ui) { target -> startActivity(Intent(this, target.activity())) }.also { screen = it }.root
-        })
+        }.also { root = it })
         hideSystemBars(window)
     }
 
