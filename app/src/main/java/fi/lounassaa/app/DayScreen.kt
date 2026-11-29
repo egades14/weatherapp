@@ -293,10 +293,6 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             isVerticalScrollBarEnabled = false
             addView(list)
         }, lp(MATCH_PARENT, 0, 1f))
-        col.addView(tv(13f, MUTED).apply {
-            text = "Järjestä: paina pitkään ja vedä"
-            setPadding(0, ui.px(6f), 0, 0)
-        })
         return col
     }
 
@@ -312,7 +308,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
     /** Official warnings for the place on the date row: level-coloured triangle and the warning name. */
     private fun fillWarnings(now: Long) {
-        val list = Warnings.forPlace(Warnings.all, Prefs.lat(ctx), Prefs.lon(ctx), now)
+        val list = Warnings.forPlace(Warnings.current(now), Prefs.lat(ctx), Prefs.lon(ctx), now)
         val sig = list.joinToString("|") { "${it.event}${it.level}${it.onset > now}" }
         if (sig == warnSignature) return
         warnSignature = sig
@@ -326,7 +322,13 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
                 setPadding(ui.px(6f), 0, ui.px(16f), 0)
             })
         }
-        if (list.isNotEmpty()) warnBox.addView(tv(13f, MUTED).apply { text = "Ilmatieteen laitos" })
+        if (list.size > 3) warnBox.addView(tv(18f, FG, bold = true).apply {
+            text = "+${list.size - 3}"
+            setPadding(0, 0, ui.px(16f), 0)
+        })
+        if (list.isNotEmpty()) warnBox.addView(tv(13f, MUTED).apply {
+            text = if (Warnings.simulating(now)) "simulaatio" else "Ilmatieteen laitos"
+        })
     }
 
     private fun stepDay(step: Int) {

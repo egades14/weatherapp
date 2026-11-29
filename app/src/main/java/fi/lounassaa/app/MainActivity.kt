@@ -50,6 +50,11 @@ class MainActivity : PanelActivity() {
                 Weather.maybeFetchForecast(this, force = true)
                 Weather.maybeFetchNowcast(this)
             },
+            button("Simuloi varoituksia (10 min)") {
+                Warnings.simulate(Prefs.lat(this), Prefs.lon(this))
+                Db.get(this).logEvent("varoitussimulaatio")
+                startActivity(Intent(this, DayActivity::class.java))
+            },
             button("Pysäytä seuranta") {
                 Prefs.setAutostart(this, false)
                 ScanService.stop(this)

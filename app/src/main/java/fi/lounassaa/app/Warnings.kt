@@ -31,6 +31,42 @@ object Warnings {
     @Volatile var version = 0
     @Volatile private var lastTry = 0L
 
+    // ---------- simulation (Dev page) ----------
+
+    @Volatile private var simulated: List<Warning> = emptyList()
+    @Volatile private var simulatedUntil = 0L
+
+    fun simulating(now: Long) = now < simulatedUntil && simulated.isNotEmpty()
+
+    /** Real warnings plus any simulated ones that are still running. */
+    fun current(now: Long): List<Warning> = if (simulating(now)) all + simulated else all
+
+    private val simEvents = listOf(
+        "Pakkasvaroitus", "Maastopalovaroitus", "Hellevaroitus", "Jalankulkusää", "Sadevaroitus",
+        "Raju ukonilma", "Liikennesää", "Tuulivaroitus", "UV-tiedote",
+    )
+
+    /** 2–5 random warnings over the given place for 10 minutes; some in effect now, some starting later. */
+    fun simulate(lat: Double, lon: Double, minutes: Int = 10) {
+        val now = System.currentTimeMillis()
+        val r = java.util.Random()
+        val n = 2 + r.nextInt(4)
+        val square = listOf(lat - 0.5 to lon - 1.0, lat + 0.5 to lon - 1.0, lat + 0.5 to lon + 1.0, lat - 0.5 to lon + 1.0, lat - 0.5 to lon - 1.0)
+        simulated = simEvents.shuffled(r).take(n).map { ev ->
+            val later = r.nextInt(3) == 0
+            val onset = if (later) now + (2 + r.nextInt(18)) * 3600_000L else now - 3600_000L
+            Warning(ev, WarnLevel.values()[r.nextInt(3)], onset, onset + 24 * 3600_000L, "$ev (simulaatio)", listOf(square))
+        }
+        simulatedUntil = now + minutes * 60_000L
+        version++
+    }
+
+    fun stopSimulation() {
+        simulated = emptyList()
+        simulatedUntil = 0L
+        version++
+    }
+
     private fun Element.children(name: String): List<Element> {
         val out = ArrayList<Element>()
         var n = firstChild
