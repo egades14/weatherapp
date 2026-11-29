@@ -75,9 +75,17 @@ abstract class PanelActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
+    /**
+     * Equal-width buttons side by side. Not baseline-aligned (a button whose text wraps would otherwise
+     * push the others down and get clipped); every button gets the height of the tallest one.
+     */
     protected fun row(vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
-        for (v in views) addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        isBaselineAligned = false
+        val m = ui.px(3f)
+        for (v in views) addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            setMargins(m, m, m, m)
+        })
     }
 
     protected fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
