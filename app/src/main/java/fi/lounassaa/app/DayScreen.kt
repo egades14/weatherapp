@@ -440,6 +440,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val cd = ChartData(
             start, end, now, measured, fc, yest, indoor,
             Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
+            db.pastForecast(start, now, lat, lon),
         )
         chart.data = cd
         indoorChart?.data = cd
@@ -495,6 +496,8 @@ class ChartData(
     val dark: List<Pair<Long, Long>> = emptyList(),
     /** Sunrise (true) / sunset (false). */
     val sunEvents: List<Pair<Long, Boolean>> = emptyList(),
+    /** Past hours: the forecast as it stood before each hour. */
+    val pastForecast: List<FcPoint> = emptyList(),
 )
 
 /** Hours shown on each side of "now": as much history as forecast. */
@@ -591,7 +594,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         val credit = "Ennuste: MET Norway"
         c.drawText(credit, w - ui.pxF(18f) - label.measureText(credit), ly + label.textSize / 3, label)
 
-        val temps = d.measured.map { it.second } +
+        val temps = d.measured.map { it.second } + d.pastForecast.map { it.temp } +
             d.forecast.filter { it.ts in d.start..d.end }.map { it.temp } +
             d.yesterday.map { it.temp }
         if (temps.isEmpty()) {
@@ -668,7 +671,11 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             return p
         }
         c.drawPath(pathOf(d.yesterday.map { it.ts to it.temp }, 3 * 3600_000L), yesterday)
-        c.drawPath(pathOf(d.forecast.filter { it.ts >= d.now - 3600_000L }.map { it.ts to it.temp }, 3 * 3600_000L), forecast)
+        // Forecast curve: past hours as forecast before them, then the latest forecast from the last full hour on
+        val lastPast = d.pastForecast.maxOfOrNull { it.ts } ?: Long.MIN_VALUE
+        val fcCurve = d.pastForecast.map { it.ts to it.temp } +
+            d.forecast.filter { it.ts > lastPast && it.ts >= d.now - 3600_000L }.map { it.ts to it.temp }
+        c.drawPath(pathOf(fcCurve, 3 * 3600_000L), forecast)
         c.drawPath(pathOf(d.measured, 10 * 60_000L), measured)
 
         // Sunrise / sunset markers along the top of the plot

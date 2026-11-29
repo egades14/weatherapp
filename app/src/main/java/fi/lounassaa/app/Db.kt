@@ -60,6 +60,11 @@ class Db private constructor(ctx: Context) :
     /** Forecasts are compared only within the same place (about 100 m). */
     private val samePlace = "ABS(lat - ?) < 0.001 AND ABS(lon - ?) < 0.001"
 
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        if (!db.isReadOnly) db.execSQL("CREATE INDEX IF NOT EXISTS forecast_ts ON forecast(ts)")
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createForecast(db)
         if (oldVersion < 4) createNamedays(db)
@@ -125,6 +130,24 @@ class Db private constructor(ctx: Context) :
                 )
             }
         }
+        return out
+    }
+
+    /**
+     * The forecast as it stood before each past hour: for every hour in [from, to], the value from the
+     * latest fetch made before that hour. Builds the past part of the forecast curve.
+     */
+    @Synchronized
+    fun pastForecast(from: Long, to: Long, lat: Double, lon: Double): List<FcPoint> {
+        val out = ArrayList<FcPoint>()
+        val a = lat.toString()
+        val b = lon.toString()
+        readableDatabase.rawQuery(
+            "SELECT f.ts, f.temp FROM forecast f WHERE f.ts BETWEEN ? AND ? AND ABS(f.lat - ?) < 0.001 AND ABS(f.lon - ?) < 0.001 " +
+                "AND f.fetched = (SELECT MAX(g.fetched) FROM forecast g WHERE g.ts = f.ts AND g.fetched <= f.ts " +
+                "AND ABS(g.lat - ?) < 0.001 AND ABS(g.lon - ?) < 0.001) ORDER BY f.ts",
+            arrayOf(from.toString(), to.toString(), a, b, a, b)
+        ).use { c -> while (c.moveToNext()) out.add(FcPoint(c.getLong(0), c.getDouble(1), Double.NaN, "")) }
         return out
     }
 
