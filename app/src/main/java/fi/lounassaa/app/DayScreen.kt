@@ -62,6 +62,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
     private var lastNightLabel: TextView? = null
     private lateinit var chart: ChartView
     private var indoorChart: IndoorChartView? = null
+    private var sunLine: TextView? = null
     private var loadedAt = 0L
     private var loadedVersion = -1
 
@@ -120,10 +121,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         placeLine = tv(17f, MUTED).apply { setPadding(0, ui.px(4f), 0, 0) }
         info.addView(placeLine)
         if (!compact) {
-            info.addView(tv(17f, MUTED).apply {
-                text = "Päivän pituus 3 h 45 min (−9 min) · kaamos alkaa 14.12."
-                setPadding(0, ui.px(4f), 0, 0)
-            })
+            sunLine = tv(17f, MUTED).apply { setPadding(0, ui.px(4f), 0, 0) }
+            info.addView(sunLine)
         }
         header.addView(info, lp(0, WRAP_CONTENT, 1f))
         header.addView(Button(ctx).apply {
@@ -301,7 +300,12 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         val yFetch = db.forecastFetchNear(now - 24 * 3600_000L, 3 * 3600_000L, lat, lon)
         val yest = if (yFetch > 0) db.forecast(yFetch, start, end) else emptyList()
         val indoor = Prefs.indoor(ctx)?.let { db.temps(it, start, now) } ?: emptyList()
-        val cd = ChartData(start, end, now, measured, fc, yest, indoor)
+        val zone = java.time.ZoneId.systemDefault()
+        sunLine?.text = Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone)
+        val cd = ChartData(
+            start, end, now, measured, fc, yest, indoor,
+            Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
+        )
         chart.data = cd
         indoorChart?.data = cd
 
@@ -349,6 +353,10 @@ class ChartData(
     val forecast: List<FcPoint>,
     val yesterday: List<FcPoint>,
     val indoor: List<Pair<Long, Double>> = emptyList(),
+    /** Sun below the horizon. */
+    val dark: List<Pair<Long, Long>> = emptyList(),
+    /** Sunrise (true) / sunset (false). */
+    val sunEvents: List<Pair<Long, Boolean>> = emptyList(),
 )
 
 /** Hours shown on each side of "now": as much history as forecast. */
@@ -393,6 +401,12 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         PrecipKind.SNOW to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 230, 237, 243) },
     )
     private val nowLine = Paint(grid).apply { color = Color.parseColor("#5c6873") }
+    private val darkPaint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
+    private val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#ffd166") }
+    private val sunLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#ffd166")
+        textSize = ui.pxF(14f)
+    }
     private val indoorSample = Paint(measured).apply {
         color = INDOOR
         strokeWidth = ui.pxF(3f)
@@ -451,6 +465,9 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         val tMin = minOf(-15f, (kotlin.math.floor(temps.min() / 5.0) * 5).toFloat())
         val tMax = maxOf(15f, (kotlin.math.ceil(temps.max() / 5.0) * 5).toFloat())
         fun y(t: Double) = bottom - ((t.toFloat() - tMin) / (tMax - tMin)) * (bottom - top)
+
+        // Night shading (sun below the horizon)
+        for ((a, b) in d.dark) c.drawRect(x(a), top, x(b), bottom, darkPaint)
 
         // Temperature grid
         var t = tMin
@@ -516,9 +533,19 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         c.drawPath(pathOf(d.forecast.filter { it.ts >= d.now - 3600_000L }.map { it.ts to it.temp }, 3 * 3600_000L), forecast)
         c.drawPath(pathOf(d.measured, 10 * 60_000L), measured)
 
+        // Sunrise / sunset markers along the top of the plot
+        val fmt = java.text.SimpleDateFormat("H.mm", FI)
+        for ((ts, rising) in d.sunEvents) {
+            val sx = x(ts)
+            val sy = top + ui.pxF(12f)
+            c.drawCircle(sx, sy, ui.pxF(5f), sunPaint)
+            val txt = (if (rising) "↑" else "↓") + fmt.format(java.util.Date(ts))
+            c.drawText(txt, sx + ui.pxF(8f), sy + sunLabel.textSize / 3, sunLabel)
+        }
+
         val nx = x(d.now)
         c.drawLine(nx, top, nx, axisBottom, nowLine)
-        c.drawText("nyt", nx + ui.pxF(6f), top + label.textSize, label)
+        c.drawText("nyt", nx + ui.pxF(6f), top + ui.pxF(34f), label)
     }
 }
 
