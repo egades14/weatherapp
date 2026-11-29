@@ -40,6 +40,8 @@ data class MenuResult(val date: LocalDate, val dish: String?, val ok: Boolean, v
  */
 object Lunch {
     const val CONFIG_URL = "https://raw.githubusercontent.com/egades14/weatherapp/main/config/restaurants.json"
+    /** Weekly menus collected by the scheduled task (approved via pull request). */
+    const val MENUS_URL = "https://raw.githubusercontent.com/egades14/weatherapp/main/config/menus.json"
     private const val UA = "Lounassaa/0.1 github.com/egades14/weatherapp"
     private val exec = Executors.newSingleThreadExecutor()
     private val dayNames = listOf("ma", "ti", "ke", "to", "pe", "la", "su")
@@ -47,6 +49,9 @@ object Lunch {
     @Volatile private var restaurants: List<Restaurant>? = null
     @Volatile var version = 0
     @Volatile private var lastConfigTry = 0L
+    @Volatile private var lastMenusTry = 0L
+    /** restaurant id -> date -> dish text, from menus.json; past dates are dropped. */
+    @Volatile private var weekly: Map<String, Map<LocalDate, String>>? = null
     val menus = ConcurrentHashMap<String, MenuResult>()
     private val lastMenuTry = ConcurrentHashMap<String, Long>()
 
@@ -152,6 +157,47 @@ object Lunch {
         return t
     }
 
+    fun parseMenus(json: String, today: LocalDate): Map<String, Map<LocalDate, String>> {
+        val menus = JSONObject(json).optJSONObject("menus") ?: return emptyMap()
+        val out = HashMap<String, Map<LocalDate, String>>()
+        for (id in menus.keys()) {
+            val days = menus.optJSONObject(id)?.optJSONObject("days") ?: continue
+            val m = HashMap<LocalDate, String>()
+            for (d in days.keys()) {
+                val date = try { LocalDate.parse(d) } catch (e: Exception) { continue }
+                if (date.isBefore(today)) continue
+                val text = days.optString(d).trim()
+                if (text.isNotEmpty()) m[date] = text
+            }
+            if (m.isNotEmpty()) out[id] = m
+        }
+        return out
+    }
+
+    private fun menusFile(c: Context) = File(c.filesDir, "menus.json")
+
+    private fun weekly(c: Context): Map<String, Map<LocalDate, String>> {
+        val today = LocalDate.now()
+        weekly?.let { w -> return w.mapValues { (_, m) -> m.filterKeys { !it.isBefore(today) } } }
+        val text = try { menusFile(c).takeIf { it.exists() }?.readText() } catch (e: Exception) { null }
+        val w = text?.let { try { parseMenus(it, today) } catch (e: Exception) { null } } ?: emptyMap()
+        weekly = w
+        return w
+    }
+
+    private fun fetchMenus(c: Context) {
+        try {
+            val text = get(MENUS_URL)
+            val w = parseMenus(text, LocalDate.now())
+            // Store only what is still current: old lists are not kept on the tablet.
+            menusFile(c).writeText(text)
+            weekly = w
+            version++
+        } catch (e: Exception) {
+            Db.get(c).logError("lounaslistat_haku", e.javaClass.simpleName + ": " + e.message)
+        }
+    }
+
     // ---------- config ----------
 
     private fun cacheFile(c: Context) = File(c.filesDir, "restaurants.json")
@@ -197,6 +243,13 @@ object Lunch {
         }
         val today = LocalDate.now()
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        // Weekly menus: hourly 7–15 (new lists arrive on Mondays once approved), otherwise every 6 h
+        val menusEvery = if (hour in 7..15) 3600_000L else 6 * 3600_000L
+        if (now - lastMenusTry > menusEvery) {
+            lastMenusTry = now
+            exec.execute { fetchMenus(c) }
+        }
+        menus.entries.removeIf { it.value.date.isBefore(today) }
         for (r in restaurants(c)) {
             val src = r.menu ?: continue
             if (src.type != "html" || hoursOn(r, today) == null) continue
@@ -235,14 +288,20 @@ object Lunch {
         version++
     }
 
-    /** Restaurants to show today, in the user's order, hidden ones and those without lunch left out. */
-    fun today(c: Context, date: LocalDate = LocalDate.now()): List<LunchToday> {
+    /**
+     * Restaurants with lunch on [date], in the user's order, hidden ones left out. The dish comes from
+     * the weekly menus file, or for today from the restaurant's own page.
+     */
+    fun forDate(c: Context, date: LocalDate = LocalDate.now()): List<LunchToday> {
         val byId = restaurants(c).associateBy { it.id }
+        val w = weekly(c)
+        val today = LocalDate.now()
         return Db.get(c).restaurantOrder().filter { !it.hidden }.mapNotNull { o ->
             val r = byId[o.id] ?: return@mapNotNull null
             val hours = hoursOn(r, date) ?: return@mapNotNull null
-            val m = menus[r.id]?.takeIf { it.date == date }
-            LunchToday(r, hours, m?.dish, r.menu != null && m != null && !m.ok)
+            val fromWeek = w[r.id]?.get(date)
+            val m = if (date == today) menus[r.id]?.takeIf { it.date == date } else null
+            LunchToday(r, hours, fromWeek ?: m?.dish, fromWeek == null && r.menu != null && m != null && !m.ok)
         }
     }
 

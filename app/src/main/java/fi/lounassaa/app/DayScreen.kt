@@ -36,6 +36,9 @@ private val INDOOR = Color.parseColor("#c792ea")
  * Day view layout (step 2 of the plan) with sample data, so the layout can be checked on
  * any tablet before the sensors arrive. Live sensor values replace the samples when available.
  */
+/** How far ahead the lunch panel can be paged. */
+private const val MAX_DAYS_AHEAD = 6
+
 /** Where the header buttons lead. [Screen] = the page to open. */
 enum class Screen { SETTINGS, DEV }
 
@@ -60,6 +63,12 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var indoorChart: IndoorChartView? = null
     private var sunLine: TextView? = null
     private var lunchList: ReorderList? = null
+    private var lunchTitle: TextView? = null
+    private var prevDay: TextView? = null
+    private var nextDay: TextView? = null
+    /** Days ahead of today shown in the lunch panel (0 = today). Returns to today after a minute. */
+    private var dayOffset = 0
+    private var lastNav = 0L
     private var lunchSignature = ""
     private var loadedLunchVersion = -1
     private var loadedAt = 0L
@@ -243,7 +252,28 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun lunchPanel(): View {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         card(col)
-        col.addView(tv(20f, bold = true).apply { text = "Lounas tänään" })
+        val head = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun arrow(t: String, step: Int) = tv(24f, FG, bold = true).apply {
+            text = t
+            gravity = Gravity.CENTER
+            minWidth = ui.px(44f)
+            minHeight = ui.px(40f)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2a333c"))
+                cornerRadius = ui.pxF(10f)
+            }
+            setOnClickListener { stepDay(step) }
+        }
+        prevDay = arrow("‹", -1)
+        nextDay = arrow("›", 1)
+        head.addView(prevDay)
+        head.addView(nextDay, lp(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(6f) })
+        lunchTitle = tv(20f, bold = true).apply { setPadding(ui.px(12f), 0, 0, 0) }
+        head.addView(lunchTitle, lp(0, WRAP_CONTENT, 1f))
+        col.addView(head)
         val list = ReorderList(ctx) { visibleIds -> saveOrder(visibleIds) }
         lunchList = list
         col.addView(ScrollView(ctx).apply {
@@ -267,16 +297,33 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         lunchSignature = ""
     }
 
-    private fun fillLunch(items: List<LunchToday>) {
+    private fun stepDay(step: Int) {
+        dayOffset = (dayOffset + step).coerceIn(0, MAX_DAYS_AHEAD)
+        lastNav = System.currentTimeMillis()
+        refreshLunch()
+    }
+
+    private fun refreshLunch() {
+        if (lunchList == null) return
+        val date = java.time.LocalDate.now().plusDays(dayOffset.toLong())
+        lunchTitle?.text = if (dayOffset == 0) "Lounas tänään"
+        else "Lounas ${Lunch.dayLabel(date.dayOfWeek)} ${date.dayOfMonth}.${date.monthValue}."
+        prevDay?.alpha = if (dayOffset == 0) 0.3f else 1f
+        nextDay?.alpha = if (dayOffset == MAX_DAYS_AHEAD) 0.3f else 1f
+        fillLunch(Lunch.forDate(ctx, date), date)
+    }
+
+    private fun fillLunch(items: List<LunchToday>, date: java.time.LocalDate) {
         val list = lunchList ?: return
         if (list.dragging) return
-        val sig = items.joinToString("|") { "${it.r.id}:${it.hours}:${it.dish}:${it.failed}" }
+        val sig = date.toString() + "#" + items.joinToString("|") { "${it.r.id}:${it.hours}:${it.dish}:${it.failed}" }
         if (sig == lunchSignature) return
         lunchSignature = sig
         list.removeAllViews()
         if (items.isEmpty()) {
             list.addView(tv(15f, MUTED, single = false).apply {
-                text = "Ei lounaita tänään valituissa ravintoloissa."
+                text = if (dayOffset == 0) "Ei lounaita tänään valituissa ravintoloissa."
+                else "Ei lounaita tänä päivänä valituissa ravintoloissa."
                 setPadding(0, ui.px(14f), 0, 0)
             })
             return
@@ -324,9 +371,13 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
         val nowMs = now.time
         if (nowMs - loadedAt >= 60_000L || Weather.version != loadedVersion) loadData(nowMs)
+        if (dayOffset != 0 && nowMs - lastNav > 60_000L) {
+            dayOffset = 0
+            refreshLunch()
+        }
         if (Lunch.version != loadedLunchVersion || nowMs - loadedAt < 1500L) {
             loadedLunchVersion = Lunch.version
-            if (lunchList != null) fillLunch(Lunch.today(ctx))
+            refreshLunch()
         }
     }
 

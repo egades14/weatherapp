@@ -49,3 +49,26 @@ class LunchTest {
         assertNull(Lunch.extractDay(text, LocalDate.of(2026, 12, 3)))
     }
 }
+
+class MenusTest {
+    private val json = """
+        {"schema":1,"updated":"2026-11-30T08:05:00+02:00","menus":{
+          "kalakauppa":{"source":"https://example.invalid/","days":{
+            "2026-11-27":"vanha","2026-11-30":"Kalakeitto","2026-12-01":"Lihapullat ja perunamuusi","2026-12-02":""}},
+          "jolie":{"days":{"bad-date":"x"}}
+        }}
+    """.trimIndent()
+
+    @Test
+    fun dropsPastAndEmptyDays() {
+        val m = Lunch.parseMenus(json, LocalDate.of(2026, 11, 30))
+        assertEquals(setOf("kalakauppa"), m.keys)
+        assertEquals(mapOf(LocalDate.of(2026, 11, 30) to "Kalakeitto", LocalDate.of(2026, 12, 1) to "Lihapullat ja perunamuusi"),
+            m["kalakauppa"])
+    }
+
+    @Test
+    fun repoMenusFileParses() {
+        Lunch.parseMenus(File("../config/menus.json").readText(), LocalDate.of(2026, 11, 30))
+    }
+}
