@@ -30,6 +30,9 @@ private val MUTED: Int get() = Theme.p.muted
 private val BLUE = Color.parseColor("#4aa3ff")
 private val ORANGE = Color.parseColor("#ff9a3c")
 private val INDOOR = Color.parseColor("#c792ea")
+/** Warning text colour (≥ 9:1 on every card colour). */
+private val ALERT = Color.parseColor("#ffd400")
+private const val TRACKING_OFF = "Seuranta pois päältä"
 /** Height of the Christmas garland along the top edge (reference dp). */
 private const val GARLAND_H = 24f
 
@@ -227,7 +230,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             // Santa hat tilted on the first digit of the clock
             header.clipChildren = false
             val clockFrame = android.widget.FrameLayout(ctx).apply { clipChildren = false; clipToPadding = false }
-            clockFrame.addView(clock)
+            // WRAP_CONTENT: a MATCH_PARENT TextView keeps the width of its first text and ellipsizes later ones
+            clockFrame.addView(clock, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             clockFrame.addView(SantaHatView(ctx).apply {
                 rotation = -16f
                 translationX = -ui.pxF(if (compact) 12f else 15f)
@@ -498,6 +502,24 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             list.addItem(item)
         }
     }
+    private var trackingTriedAt = 0L
+
+    /**
+     * The sensor service should run but does not (e.g. stopped by the system): restart it while a view
+     * is in front, where Android allows it, at most once a minute, and log it for debugging.
+     */
+    private fun checkTracking(now: Long) {
+        if (ScanService.running || !Prefs.autostart(ctx) || now - trackingTriedAt < 60_000L) return
+        if (!ScanService.hasPermissions(ctx)) return
+        trackingTriedAt = now
+        try {
+            ScanService.start(ctx)
+            Db.get(ctx).logError("seuranta_pysähtynyt", "käynnistetty uudelleen päivänäkymästä")
+        } catch (e: Exception) {
+            Db.get(ctx).logError("seuranta_uudelleenkäynnistys", e.javaClass.simpleName)
+        }
+    }
+
     private fun deg(v: Double) = String.format(FI, "%.1f°", v).replace('-', '−')
 
     fun update() {
@@ -505,8 +527,15 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         clock.text = SimpleDateFormat("HH.mm", FI).format(now)
         date.text = SimpleDateFormat("cccc d.M.yyyy", FI).format(now).replaceFirstChar { it.uppercase() }
 
+        checkTracking(now.time)
+        val tracking = ScanService.running
+        outDetail.setTextColor(if (tracking) MUTED else ALERT)
+        indoorDetail.setTextColor(if (tracking) MUTED else ALERT)
         val o = Prefs.outdoor(ctx)?.let { Live.latest[it] }
-        if (o != null) {
+        if (!tracking) {
+            outTemp.text = "–"
+            outDetail.text = TRACKING_OFF
+        } else if (o != null) {
             outTemp.text = deg(o.r.tempC)
             outDetail.text = "${Fmt.hum(o.r.humidity)} · ${Fmt.pres(o.r.pressureHpa)}"
         } else {
@@ -514,7 +543,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             outDetail.text = "ei mittausta"
         }
         val i = Prefs.indoor(ctx)?.let { Live.latest[it] }
-        if (i != null) {
+        if (!tracking) {
+            indoorValue.text = "–"
+            indoorDetail.text = TRACKING_OFF
+        } else if (i != null) {
             indoorValue.text = deg(i.r.tempC)
             indoorDetail.text = "${Fmt.hum(i.r.humidity)} · ${Fmt.pres(i.r.pressureHpa)}"
         } else {
