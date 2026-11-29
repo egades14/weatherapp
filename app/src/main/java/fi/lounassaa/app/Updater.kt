@@ -19,7 +19,7 @@ data class Release(val build: Long, val url: String, val sha256: String?)
  * Update check against the repository's GitHub releases, every 6 hours and from the Dev page.
  * The app does not download or install anything itself (Play Protect treats a sideloaded app that
  * installs APKs as harmful). When a newer build exists it shows a notification and a button in the
- * day view; both open the download in the browser, and Android's installer asks for confirmation.
+ * main view; both open the download in the browser, and Android's installer asks for confirmation.
  */
 object Updater {
     const val API = "https://api.github.com/repos/egades14/weatherapp/releases/latest"
@@ -119,7 +119,7 @@ object Updater {
         try {
             nm.notify(NOTIFICATION_ID, n)
         } catch (e: SecurityException) {
-            // Notifications not allowed; the day view still shows the update button
+            // Notifications not allowed; the main view still shows the update button
         }
     }
 

@@ -4,7 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.dreams.DreamService
 
-/** Interactive screensaver: the day view, touch works, "Poistu" ends it. */
+/** Interactive screensaver: the main view, touch works, "Poistu" ends it. */
 class TestDream : DreamService() {
     private val handler = Handler(Looper.getMainLooper())
     private var screen: DayScreen? = null

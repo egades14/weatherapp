@@ -30,7 +30,7 @@ class MainActivity : PanelActivity() {
     }
 
     override fun build(col: LinearLayout) {
-        col.addView(title("Dev"))
+        col.addView(header("Dev"))
         statusView = text(16f)
         col.addView(statusView)
 
@@ -38,7 +38,7 @@ class MainActivity : PanelActivity() {
         col.addView(row(
             button("Testaa yöjakso (alkaa 1 min, kestää 5 min)") {
                 Night.startTest(this)
-                toast("Päivänäkymä aukeaa. Näytön pitäisi sammua minuutin kuluttua.")
+                toast("Päänäkymä aukeaa. Näytön pitäisi sammua minuutin kuluttua.")
                 startActivity(Intent(this, DayActivity::class.java))
             },
             button("Sammuta näyttö nyt") { lockNow() },
@@ -77,7 +77,7 @@ class MainActivity : PanelActivity() {
         col.addView(logView)
     }
 
-    /** Theme list. Later a seasonal button in the day view will offer the theme of the season. */
+    /** Theme list. Later a seasonal button in the main view will offer the theme of the season. */
     private fun chooseTheme() {
         val themes = ThemeId.values()
         val labels = themes.map { t ->

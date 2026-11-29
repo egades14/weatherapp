@@ -62,6 +62,21 @@ abstract class PanelActivity : Activity() {
         setPadding(0, ui.px(24f), 0, ui.px(8f))
     }
 
+    /** Page title with the "Päänäkymään" button in the top right corner. */
+    protected fun header(t: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
+        addView(title(t), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(button("Päänäkymään") { toMain() })
+    }
+
+    /** Back to the main view, also when this page was opened from the screensaver or the night view. */
+    protected fun toMain() {
+        startActivity(android.content.Intent(this, DayActivity::class.java))
+        finish()
+    }
+
     protected fun text(size: Float = 16f, t: String = "") = TextView(this).apply {
         text = t
         ui.text(this, size)

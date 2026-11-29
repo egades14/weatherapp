@@ -42,7 +42,7 @@ class SettingsActivity : PanelActivity() {
         tagSignature = ""
         highlightSignature = ""
         restaurantSignature = ""
-        col.addView(title("Asetukset"))
+        col.addView(header("Asetukset"))
 
         // Setup
         col.addView(title("Käyttöönotto"))
@@ -83,13 +83,13 @@ class SettingsActivity : PanelActivity() {
 
         // Restaurants
         col.addView(title("Lounasravintolat"))
-        col.addView(text(15f, "Valitse näytettävät ravintolat ja niiden järjestys. Järjestystä voi muuttaa myös päivänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
+        col.addView(text(15f, "Valitse näytettävät ravintolat ja niiden järjestys. Järjestystä voi muuttaa myös päänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
         restaurantBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(restaurantBox)
 
         // Night
         col.addView(title("Yöjakso"))
-        col.addView(text(15f, "Näyttö sammuu yön alkaessa, jos näytönsäästäjä tai päivänäkymä on päällä, ja herää aamulla päivänäkymään."))
+        col.addView(text(15f, "Näyttö sammuu yön alkaessa, jos näytönsäästäjä tai päänäkymä on päällä, ja herää aamulla päänäkymään."))
         nightStartBtn = button("") { pickTime(true) }
         nightEndBtn = button("") { pickTime(false) }
         col.addView(row(nightStartBtn, nightEndBtn))
@@ -117,9 +117,6 @@ class SettingsActivity : PanelActivity() {
             highlightSignature = ""
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(addRow)
-
-        col.addView(title(" "))
-        col.addView(row(button("Takaisin päivänäkymään") { finish() }))
     }
 
     // ---------- setup ----------

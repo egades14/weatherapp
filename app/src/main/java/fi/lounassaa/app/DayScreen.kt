@@ -38,7 +38,7 @@ private const val GARLAND_H = 24f
 
 
 /**
- * Day view layout (step 2 of the plan) with sample data, so the layout can be checked on
+ * Main view layout (step 2 of the plan) with sample data, so the layout can be checked on
  * any tablet before the sensors arrive. Live sensor values replace the samples when available.
  */
 /** Top of the precipitation scale (mm/h); fixed so bar heights compare from day to day. */
@@ -120,7 +120,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
     private fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
 
-    /** Day view with a full-screen overlay for warning details on top. */
+    /** Main view with a full-screen overlay for warning details on top. */
     private fun buildRoot(): View {
         val frame = android.widget.FrameLayout(ctx)
         frame.addView(build())
@@ -526,7 +526,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         trackingTriedAt = now
         try {
             ScanService.start(ctx)
-            Db.get(ctx).logError("seuranta_pysähtynyt", "käynnistetty uudelleen päivänäkymästä")
+            Db.get(ctx).logError("seuranta_pysähtynyt", "käynnistetty uudelleen päänäkymästä")
         } catch (e: Exception) {
             Db.get(ctx).logError("seuranta_uudelleenkäynnistys", e.javaClass.simpleName)
         }

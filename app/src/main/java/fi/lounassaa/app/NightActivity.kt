@@ -12,7 +12,7 @@ import android.widget.TextView
 import java.lang.ref.WeakReference
 
 /**
- * Shown on top of the lock screen when the screen is turned on at night (double tap): the day view
+ * Shown on top of the lock screen when the screen is turned on at night (double tap): the main view
  * with a countdown label. The 30 s timeout itself runs in [Night], so it survives this view being paused.
  */
 class NightActivity : Activity() {

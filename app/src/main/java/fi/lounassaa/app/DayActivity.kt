@@ -9,7 +9,7 @@ import android.view.WindowManager
 import java.lang.ref.WeakReference
 
 /**
- * Full-screen day view. Opened from the test screen (preview) or by the morning wake, in which
+ * Full-screen main view. Opened from the test screen (preview) or by the morning wake, in which
  * case it appears on top of the lock screen so the lock screen does not flash first.
  */
 class DayActivity : Activity() {

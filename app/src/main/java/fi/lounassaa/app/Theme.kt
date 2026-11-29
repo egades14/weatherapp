@@ -69,7 +69,7 @@ object Theme {
         private set
     @Volatile var p: Palette = DEFAULT
         private set
-    /** Bumped on change; the day view rebuilds itself when it sees a new value. */
+    /** Bumped on change; the main view rebuilds itself when it sees a new value. */
     @Volatile var version = 0
         private set
 
