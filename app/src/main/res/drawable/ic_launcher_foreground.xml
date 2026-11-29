@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lounassää launcher icon: sun rising from a lunch bowl, temperature curve on the bowl. Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88">
+        <path android:pathData="M38.78,47.06 L33.55,45.36 M44.60,39.06 L41.36,34.61 M54.00,36.00 L54.00,30.50 M63.40,39.06 L66.64,34.61 M69.22,47.06 L74.45,45.36" android:strokeColor="#FFD166" android:strokeWidth="3.2" android:strokeLineCap="round" />
+        <path android:pathData="M42,52 A12,12 0 0 1 66,52 Z" android:fillColor="#FFD166" />
+        <path android:pathData="M25,54 L83,54 L83,57.5 L25,57.5 Z" android:fillColor="#FF9A3C" />
+        <path android:pathData="M27,56 L81,56 A27,22 0 0 1 27,56 Z" android:fillColor="#FF9A3C" />
+        <path android:pathData="M45,77 L63,77 L61.5,81 L46.5,81 Z" android:fillColor="#FF9A3C" />
+        <path android:pathData="M36,66 C41,62 45,70 50,66 S59,62 64,66 S69,70 72,66" android:strokeColor="#4AA3FF" android:strokeWidth="3.2" android:strokeLineCap="round" />
+    </group>
+</vector>
