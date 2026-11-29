@@ -1,27 +1,31 @@
 package fi.lounassaa.app
 
 import android.app.Activity
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.TextView
 import java.lang.ref.WeakReference
 
 /**
- * Shown on top of the lock screen when the screen is turned on at night (double tap):
- * the day view at system brightness (adaptive brightness dims it in a dark room), screen off again after 30 s without touches.
+ * Shown on top of the lock screen when the screen is turned on at night (double tap): the day view
+ * with a countdown label. The 30 s timeout itself runs in [Night], so it survives this view being paused.
  */
 class NightActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var screen: DayScreen? = null
+    private var badge: TextView? = null
 
-    private val timeout = Runnable {
-        Night.lock(this, "yönäkymä 30 s")
-        finish()
-    }
     private val tick = object : Runnable {
         override fun run() {
             screen?.update()
-            handler.postDelayed(this, 1000)
+            val left = ((Night.nightOffAt - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+            badge?.text = if (Night.nightOffAt == 0L) "Yö" else "Yö · näyttö sammuu $left s kuluttua"
+            handler.postDelayed(this, 500)
         }
     }
 
@@ -29,7 +33,22 @@ class NightActivity : Activity() {
         super.onCreate(savedInstanceState)
         showOverLock()
         setContentView(ScaledRoot(this, false) { ui ->
-            DayScreen(this, ui) { finish() }.also { screen = it }.root
+            val frame = FrameLayout(this)
+            frame.addView(DayScreen(this, ui) { finish() }.also { screen = it }.root)
+            badge = TextView(this).apply {
+                ui.text(this, 16f)
+                setTextColor(Color.parseColor("#f2f4f6"))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#cc2a333c"))
+                    cornerRadius = ui.pxF(16f)
+                }
+                setPadding(ui.px(14f), ui.px(6f), ui.px(14f), ui.px(6f))
+            }
+            frame.addView(badge, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply { topMargin = ui.px(8f) })
+            frame
         })
         hideSystemBars(window)
     }
@@ -38,15 +57,14 @@ class NightActivity : Activity() {
         super.onResume()
         Shown.nightView = WeakReference(this)
         Db.get(this).logEvent("yönäkymä")
+        if (Night.nightOffAt == 0L && Night.isNight(this)) Night.armNightTimeout(this)
         hideSystemBars(window)
         handler.post(tick)
-        handler.postDelayed(timeout, 30_000)
     }
 
     override fun onUserInteraction() {
         super.onUserInteraction()
-        handler.removeCallbacks(timeout)
-        handler.postDelayed(timeout, 30_000)
+        if (Night.isNight(this)) Night.armNightTimeout(this)
     }
 
     override fun onPause() {

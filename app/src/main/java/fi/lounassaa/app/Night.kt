@@ -34,6 +34,38 @@ object Night {
     /** Screen-on events caused by the app's own morning wake are not double taps. */
     @Volatile var ignoreScreenOnUntil = 0L
 
+    // Night timeout lives here, not in the night view: the view can be paused by the lock screen,
+    // and the screen must still go off 30 s after a night-time wake unless the user unlocks.
+    private const val NIGHT_VIEW_MS = 30_000L
+    private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile var nightOffAt = 0L
+    private var timerCtx: Context? = null
+    private val nightOff = Runnable {
+        val c = timerCtx ?: return@Runnable
+        nightOffAt = 0L
+        if (!isNight(c)) return@Runnable
+        Shown.nightView?.get()?.finish()
+        lock(c, "yönäkymä 30 s")
+    }
+
+    fun armNightTimeout(c: Context) {
+        timerCtx = c.applicationContext
+        timer.removeCallbacks(nightOff)
+        nightOffAt = System.currentTimeMillis() + NIGHT_VIEW_MS
+        timer.postDelayed(nightOff, NIGHT_VIEW_MS)
+    }
+
+    fun cancelNightTimeout() {
+        timer.removeCallbacks(nightOff)
+        nightOffAt = 0L
+    }
+
+    /** The user unlocked the tablet: they are using it, so the night timeout no longer applies. */
+    fun onUserPresent(c: Context) {
+        if (nightOffAt != 0L) Db.get(c).logEvent("yö_lukitus_avattu", "näyttö jää päälle")
+        cancelNightTimeout()
+    }
+
     fun isNightMinute(minute: Int, start: Int, end: Int): Boolean =
         if (start == end) false
         else if (start < end) minute in start until end
@@ -135,9 +167,10 @@ object Night {
 
     fun onScreenOn(c: Context) {
         if (System.currentTimeMillis() < ignoreScreenOnUntil) return
-        if (!isNight(c) || Shown.night) return
+        if (!isNight(c)) return
         Db.get(c).logEvent("yö_näyttö_päälle")
-        launch(c, NightActivity::class.java, wake = false)
+        armNightTimeout(c)
+        if (!Shown.night) launch(c, NightActivity::class.java, wake = false)
     }
 
     /** Called when the screensaver starts: at night it is not wanted, the screen goes off instead. */
@@ -169,6 +202,7 @@ class NightReceiver : BroadcastReceiver() {
                 }
                 Night.ACTION_END -> {
                     db.logEvent("aamuherätys")
+                    Night.cancelNightTimeout()
                     Night.ignoreScreenOnUntil = System.currentTimeMillis() + 60_000L
                     if (System.currentTimeMillis() >= Prefs.testNightStart(c) - 1000L) Prefs.setTestNight(c, 0L, 0L)
                     Shown.nightView?.get()?.finish()

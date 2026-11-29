@@ -78,6 +78,7 @@ class ScanService : Service() {
                     lowPower = true
                     restartScan()
                 }
+                Intent.ACTION_USER_PRESENT -> Night.onUserPresent(context)
                 Intent.ACTION_POWER_CONNECTED -> db.logEvent("power_connected")
                 Intent.ACTION_POWER_DISCONNECTED -> db.logEvent("power_disconnected")
             }
@@ -154,6 +155,7 @@ class ScanService : Service() {
             val f = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
             }
