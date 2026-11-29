@@ -261,8 +261,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val onExit
         loadedVersion = Weather.version
         val db = Db.get(ctx)
         val hhmm = SimpleDateFormat("HH.mm", FI)
-        val start = now - 24 * 3600_000L
-        val end = now + 12 * 3600_000L
+        val start = now - CHART_HOURS * 3600_000L
+        val end = now + CHART_HOURS * 3600_000L
         val mac = Prefs.outdoor(ctx)
         val measured = mac?.let { db.temps(it, start, now) } ?: emptyList()
         val lat = Prefs.lat(ctx)
@@ -311,7 +311,10 @@ class ChartData(
     val indoor: List<Pair<Long, Double>> = emptyList(),
 )
 
-/** 36 h chart: 24 h measured + 12 h forecast, yesterday's forecast faint, precipitation as bars. */
+/** Hours shown on each side of "now": as much history as forecast. */
+const val CHART_HOURS = 24L
+
+/** Chart: 24 h measured + 24 h forecast, yesterday's forecast faint, precipitation as bars, indoor strip. */
 class ChartView(ctx: Context, private val ui: Ui) : View(ctx) {
     var data: ChartData? = null
         set(v) {
