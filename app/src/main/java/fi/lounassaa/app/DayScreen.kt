@@ -630,10 +630,11 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             cal.add(Calendar.HOUR_OF_DAY, 1)
         }
 
-        // Precipitation bars in the lowest 30 % of the plot, coloured by type
+        // Precipitation bars in the two lowest temperature steps, coloured by type
         if (bars.isNotEmpty()) {
             val scale = Weather.niceMax(maxOf(1.0, bars.maxOf { it.precip }))
-            val band = (bottom - top) * 0.3f
+            // Band = the two lowest 5° steps, so 0 / half / top of the mm scale sit on temperature grid lines
+            val band = y(tMin.toDouble()) - y(tMin + 10.0)
             // Precipitation axis on the right: 0, half and top of the band
             for (f in listOf(0.0, 0.5, 1.0)) {
                 val yy = bottom - (f * band).toFloat()
