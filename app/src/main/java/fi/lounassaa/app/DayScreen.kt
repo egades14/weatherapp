@@ -306,6 +306,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         b.translationX = (tipX - b.tailX + ui.pxF(2f)).coerceIn(lo, hi)
         b.translationY = tipY - b.measuredHeight
         o.visibility = View.VISIBLE
+        // Goes away by itself after 7 seconds (unless a newer bubble replaced it)
+        o.postDelayed({ if (b.parent === o) o.visibility = View.GONE }, 7000)
     }
 
     // ---------- history ----------
@@ -761,7 +763,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }, lp(MATCH_PARENT, 0, 1f))
         if (Theme.christmas) col.addView(SleighView(ctx).apply {
             onSantaTap = { x, y -> showBubble(this, x, y) }
-            onDeerRun = { x, y -> showBubble(this, x, y, "Perhana! Petter tänne!") }
+            onDeerRun = { x, y -> showBubble(this, x, y, "Perhana!") }
             // The reindeer runs off and walks back in from outside this view
             snowViews.add(this)
         }, lp(MATCH_PARENT, ui.px(72f)).apply { topMargin = ui.px(4f) })

@@ -991,10 +991,19 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
     private class Plume(val x: Float, val y: Float, val level: Int, val start: Long)
     private val plumes = ArrayList<Plume>()
     private val paint = Paint()
-    /** Soot near the chimney, lighter grey as the smoke rises and thins. */
-    private val dark = intArrayOf(Color.parseColor("#141414"), Color.parseColor("#262829"), Color.parseColor("#3a3d40"))
-    private val mid = intArrayOf(Color.parseColor("#55595e"), Color.parseColor("#6e7378"), Color.parseColor("#888d92"))
-    private val light = intArrayOf(Color.parseColor("#a5acb3"), Color.parseColor("#c3c9ce"), Color.parseColor("#dde1e4"))
+    /** Soot near the chimney, turning gradually lighter grey as the smoke rises and thins. */
+    private val soot = Color.parseColor("#141414")
+    private val pale = Color.parseColor("#dde1e4")
+
+    private fun grey(t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        val s = k * k * (3f - 2f * k)
+        return Color.rgb(
+            (Color.red(soot) + (Color.red(pale) - Color.red(soot)) * s).toInt(),
+            (Color.green(soot) + (Color.green(pale) - Color.green(soot)) * s).toInt(),
+            (Color.blue(soot) + (Color.blue(pale) - Color.blue(soot)) * s).toInt(),
+        )
+    }
 
     init {
         isClickable = false
@@ -1027,7 +1036,7 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
                 val r = (q[5] + (q[6] - q[5]) * a) * unit
                 val cx = p.x + q[4] * unit * a
                 val cy = p.y - q[3] * unit * a
-                paint.color = mid[1]
+                paint.color = grey(0.4f)
                 paint.alpha = ((1f - a) * q[7]).toInt()
                 val steps = 20
                 for (k in 0 until steps) {
@@ -1050,9 +1059,11 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
                 val x = p.x + drift + spread * a * q[4] * unit * 0.6f + kotlin.math.sin(i * 1.3f + age * 2.2f) * unit * 8f * a
                 val y = p.y - rise
                 val r = snap((q[5] + (q[6] - q[5]) * a) * unit * (0.8f + (hsh % 7) / 15f) / 2f).coerceAtLeast(u)
-                // Young puffs are sooty, older ones lighter; a few stay dark for depth
-                val shade = if (a < 0.25f || hsh % 5 == 0) dark else if (a < 0.6f) mid else light
-                paint.color = shade[(hsh shr 4) % shade.size]
+                // Gradient with age: sooty black first, lighter grey higher up; each puff a little
+                // lighter or darker than its neighbours, and some stay darker for depth
+                val vary = ((hsh shr 4) % 21 - 10) / 60f
+                val g = (a * 1.15f + vary) * (if (hsh % 5 == 0) 0.6f else 1f)
+                paint.color = grey(g)
                 paint.alpha = ((1f - a) * (1f - a * 0.25f) * q[7]).toInt()
                 val cx = snap(x)
                 val cy = snap(y)
@@ -1185,7 +1196,8 @@ class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
         }
         val end = CHARGE + TRAVEL + HOLD + FLASH
         if (t > end) { start = 0L; return }
-        val tx = w / 2
+        // Target a little left of the centre
+        val tx = w * 0.42f
         val ty = h / 2
         // The view dims while the energy gathers, so the glow stands out
         val dim = when {
