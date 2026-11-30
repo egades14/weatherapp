@@ -282,13 +282,15 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         o.addView(b, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
         val a = IntArray(2)
         val r = IntArray(2)
+        // Measure against the parent frame: the overlay has never been laid out before it is first shown
+        val frame = (o.parent as? View) ?: o
         anchor.getLocationInWindow(a)
-        o.getLocationInWindow(r)
+        frame.getLocationInWindow(r)
         val tipX = a[0] - r[0] + ax
         val tipY = a[1] - r[1] + ay - ui.pxF(2f)
         b.measure(0, 0)
         val lo = ui.pxF(8f)
-        val hi = maxOf(lo, o.width - b.measuredWidth - ui.pxF(8f))
+        val hi = maxOf(lo, frame.width - b.measuredWidth - ui.pxF(8f))
         b.translationX = (tipX - b.tailX + ui.pxF(2f)).coerceIn(lo, hi)
         b.translationY = tipY - b.measuredHeight
         o.visibility = View.VISIBLE
