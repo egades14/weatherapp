@@ -221,6 +221,31 @@ object PixelArt {
         ".KKwwwwwwwwwwwwwwwwwwwwwwwK...",
         "..KKKKKKKKKKKKKKKKKKKKKKKK....",
     )
+    /** Second leg frame for walking and running (legs under the body). */
+    val REINDEER_B = arrayOf(
+        "...............K..K..K....",
+        "..............KbK.KbKKbK..",
+        "...............KbKKbKbK...",
+        "................KbbbbK....",
+        ".................KbbK.....",
+        "...............KKBBBKK....",
+        "..............KBKBBBBBK...",
+        "...............KBEBBBBBKK.",
+        "...............KBBBBBHHHNK",
+        "................KBBBBHHHK.",
+        "................KRRRRKKK..",
+        "...............KRGRRK.....",
+        "..KK..........KBBBBBK.....",
+        ".KWWKKKKKKKKKKBBBBBBK.....",
+        "..KWBBBBBBBBBBBBBBBBK.....",
+        "...KBBBBBBBBBBBBBBBBK.....",
+        "...KBBBBBBBBBBBBBBBK......",
+        "...KBBBHHHHHHHHHHBBK......",
+        "....KBBK.KBK..KBBKKBK.....",
+        ".....KbKKbK....KbKKbK.....",
+        ".....KbKKbK....KbKKbK.....",
+        ".....KKKKKK....KKKKKK.....",
+    )
     val REINDEER = arrayOf(
         "...............K..K..K....",
         "..............KbK.KbKKbK..",
@@ -598,41 +623,128 @@ class SantaHatView(ctx: Context) : View(ctx) {
     }
 }
 
-/** Santa in his sleigh pulled by a reindeer, for the empty bottom of the lunch panel. */
+/**
+ * Santa in his sleigh pulled by a reindeer, for the empty bottom of the lunch panel.
+ * Easter eggs: a tap on the sleigh ([onSantaTap]); a tap on the reindeer sends it running off to the
+ * right with the rein ([onDeerRun]), and five minutes later a new one walks up from the bottom edge to
+ * the sleigh and on to its place, the rein following it. Draws outside its bounds: the parents must not clip.
+ */
 class SleighView(ctx: Context) : View(ctx) {
     private val rein = Paint().apply { color = Theme.SILVER }
-    /** Easter egg: a tap on Santa's sleigh; gets the top of Santa's head in this view's coordinates. */
     var onSantaTap: ((Float, Float) -> Unit)? = null
+    var onDeerRun: ((Float, Float) -> Unit)? = null
     private var sleigh = android.graphics.RectF()
+    private var deer = android.graphics.RectF()
     private var head = android.graphics.PointF()
+
+    private enum class Deer { HERE, RUNNING, GONE, RISING, WALKING }
+    private var state = Deer.HERE
+    private var since = 0L
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private companion object {
+        const val RUN_MS = 1700L
+        const val AWAY_MS = 5 * 60_000L
+        const val RISE_MS = 2600L
+        const val WALK_MS = 2600L
+    }
+
+    private fun set(s: Deer) {
+        state = s
+        since = android.os.SystemClock.uptimeMillis()
+        postInvalidateOnAnimation()
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacksAndMessages(null)
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(c: Canvas) {
         val gap = 6
         val sw = PixelArt.width(PixelArt.SLEIGH)
-        val totalW = sw + gap + PixelArt.width(PixelArt.REINDEER)
+        val dw = PixelArt.width(PixelArt.REINDEER)
+        val totalW = sw + gap + dw
         val totalH = maxOf(PixelArt.height(PixelArt.SLEIGH), PixelArt.height(PixelArt.REINDEER))
         val px = minOf(width / totalW, height / totalH)
         if (px < 1) return
+        val f = px.toFloat()
         val x0 = ((width - totalW * px) / 2).toFloat()
         val y0 = ((height - totalH * px) / 2).toFloat()
-        val dx = x0 + (sw + gap) * px
-        // Rein from the sleigh's bow to the reindeer's collar, one art pixel thick
-        rein.strokeWidth = px.toFloat()
-        c.drawLine(x0 + 25 * px, y0 + 9.5f * px, dx + 16 * px, y0 + 10.5f * px, rein)
+        val home = x0 + (sw + gap) * px
+        val bowX = x0 + 25 * f
+        val bowY = y0 + 9.5f * f
+        rein.strokeWidth = f
+        val t = android.os.SystemClock.uptimeMillis() - since
+        val loc = IntArray(2)
+        getLocationInWindow(loc)
+        val screenW = rootView.width.toFloat()
+        val screenH = rootView.height.toFloat()
+        var deerX = home
+        var deerY = y0
+        var frameB = false
+        var reinFromSleigh = true
+        var showDeer = true
+        when (state) {
+            Deer.HERE -> {}
+            Deer.RUNNING -> {
+                val a = (t / RUN_MS.toFloat()).coerceAtMost(1f)
+                val dist = screenW - loc[0] - home + dw * f + 20 * f
+                deerX = home + dist * a * a
+                deerY = y0 - kotlin.math.abs(kotlin.math.sin(t / 70.0)).toFloat() * 2 * f
+                frameB = (t / 90) % 2 == 1L
+                reinFromSleigh = false
+                if (a >= 1f) {
+                    set(Deer.GONE)
+                    handler.postDelayed({ set(Deer.RISING) }, AWAY_MS)
+                }
+            }
+            Deer.GONE -> showDeer = false
+            Deer.RISING -> {
+                val a = (t / RISE_MS.toFloat()).coerceAtMost(1f)
+                val startY = screenH - loc[1] + 4 * f
+                deerX = x0 + 6 * f
+                deerY = startY + (y0 - startY) * a
+                frameB = (t / 180) % 2 == 1L
+                reinFromSleigh = false
+                if (a >= 1f) set(Deer.WALKING)
+            }
+            Deer.WALKING -> {
+                val a = (t / WALK_MS.toFloat()).coerceAtMost(1f)
+                deerX = x0 + 6 * f + (home - x0 - 6 * f) * a
+                frameB = (t / 180) % 2 == 1L && a < 1f
+                if (a >= 1f) set(Deer.HERE)
+            }
+        }
+        // Rein: from the sleigh's bow to the collar, or trailing behind a running reindeer
+        val collarX = deerX + 16 * f
+        val collarY = deerY + 10.5f * f
+        if (showDeer && state != Deer.RISING) {
+            if (reinFromSleigh) c.drawLine(bowX, bowY, collarX, collarY, rein)
+            else c.drawLine(collarX, collarY, collarX - 18 * f, collarY + 3 * f, rein)
+        }
         PixelArt.draw(c, PixelArt.SLEIGH, x0, y0, px)
-        PixelArt.draw(c, PixelArt.REINDEER, dx, y0, px)
+        if (showDeer) PixelArt.draw(c, if (frameB) PixelArt.REINDEER_B else PixelArt.REINDEER, deerX, deerY, px)
         sleigh.set(x0, y0, x0 + sw * px, y0 + PixelArt.height(PixelArt.SLEIGH) * px)
-        head.set(x0 + 12 * px, y0)
+        deer.set(home, y0, home + dw * px, y0 + PixelArt.height(PixelArt.REINDEER) * px)
+        head.set(x0 + 12 * f, y0)
+        if (state != Deer.HERE && state != Deer.GONE) postInvalidateOnAnimation()
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-        if (onSantaTap == null || sleigh.isEmpty) return false
-        val hit = sleigh.contains(e.x, e.y)
+        if (sleigh.isEmpty) return false
+        val onSleigh = onSantaTap != null && sleigh.contains(e.x, e.y)
+        val onDeer = state == Deer.HERE && deer.contains(e.x, e.y)
         return when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> hit
+            android.view.MotionEvent.ACTION_DOWN -> onSleigh || onDeer
             android.view.MotionEvent.ACTION_UP -> {
-                if (hit) onSantaTap?.invoke(head.x, head.y)
+                if (onDeer) {
+                    set(Deer.RUNNING)
+                    handler.postDelayed({ onDeerRun?.invoke(head.x, head.y) }, 450)
+                } else if (onSleigh) {
+                    onSantaTap?.invoke(head.x, head.y)
+                }
                 true
             }
             else -> true
@@ -966,10 +1078,14 @@ class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
     private var start = 0L
     private var full = false
     private val paint = Paint()
+    private val round = Paint().apply { isAntiAlias = false }
     private val starColors = intArrayOf(
-        Color.parseColor("#fff2a8"), Color.WHITE, Color.parseColor("#7ff6ff"), Color.parseColor("#ff7af0"),
-        Color.parseColor("#9be37a"), Color.WHITE,
+        Color.parseColor("#fff2a8"), Color.WHITE, Color.parseColor("#7ff6ff"), Color.parseColor("#c9a8ff"), Color.WHITE,
     )
+    /** Beam colours: electric blue, cyan and violet, shifting along the beam and in time. */
+    private val BLUE = Color.parseColor("#2f6bff")
+    private val CYAN = Color.parseColor("#5ff2ff")
+    private val VIOLET = Color.parseColor("#a46bff")
 
     init {
         isClickable = false
@@ -977,10 +1093,10 @@ class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
     }
 
     private companion object {
-        const val CHARGE = 1500L
-        const val TRAVEL = 420L
-        const val HOLD = 350L
-        const val FLASH = 900L
+        const val CHARGE = 3000L
+        const val TRAVEL = 900L
+        const val HOLD = 450L
+        const val FLASH = 1000L
         const val FIZZLE = 900L
     }
 
@@ -1004,6 +1120,48 @@ class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
         c.drawRect(cx - h, cy - h, cx + h, cy + h, paint)
     }
 
+    private fun circle(c: Canvas, x: Float, y: Float, r: Float, color: Int, alpha: Int, u: Float) {
+        round.color = color
+        round.alpha = alpha.coerceIn(0, 255)
+        c.drawCircle(kotlin.math.round(x / u) * u, kotlin.math.round(y / u) * u, kotlin.math.round(r / u) * u, round)
+    }
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        return Color.rgb(
+            (Color.red(a) + (Color.red(b) - Color.red(a)) * k).toInt(),
+            (Color.green(a) + (Color.green(b) - Color.green(a)) * k).toInt(),
+            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).toInt(),
+        )
+    }
+
+    /** Blue → cyan → violet → blue, smoothly, for a phase 0…1. */
+    private fun beamColor(phase: Float): Int {
+        val p = ((phase % 1f) + 1f) % 1f * 3f
+        return when {
+            p < 1f -> mix(BLUE, CYAN, p)
+            p < 2f -> mix(CYAN, VIOLET, p - 1f)
+            else -> mix(VIOLET, BLUE, p - 2f)
+        }
+    }
+
+    /** A jagged lightning bolt from (x1, y1) to (x2, y2), pixel by pixel. */
+    private fun bolt(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, seed: Int, u: Float, color: Int) {
+        var px = x1
+        var py = y1
+        val n = 7
+        for (k in 1..n) {
+            val f = k / n.toFloat()
+            val jitter = if (k == n) 0f else (((seed * 31 + k * 17) % 11) - 5) * u * 1.2f
+            val nx = x1 + (x2 - x1) * f + jitter
+            val ny = y1 + (y2 - y1) * f - jitter * 0.6f
+            val steps = (kotlin.math.hypot(nx - px, ny - py) / u).toInt().coerceAtLeast(1)
+            for (q in 0..steps) sq(c, px + (nx - px) * q / steps, py + (ny - py) * q / steps, u / 2, color, 255, u)
+            px = nx
+            py = ny
+        }
+    }
+
     override fun onDraw(c: Canvas) {
         if (start == 0L) return
         val t = android.os.SystemClock.uptimeMillis() - start
@@ -1014,7 +1172,7 @@ class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
             if (t > FIZZLE) { start = 0L; return }
             val a = t / FIZZLE.toFloat()
             // A weak flicker and a few sparks falling off
-            if ((t / 70) % 2 == 0L) sq(c, sx, sy, u * 2.5f, Color.parseColor("#b08a2e"), ((1 - a) * 220).toInt(), u)
+            if ((t / 70) % 2 == 0L) circle(c, sx, sy, u * 2.5f, Color.parseColor("#b08a2e"), ((1 - a) * 220).toInt(), u)
             for (i in 0 until 7) {
                 val ang = (-150 + i * 20).toDouble()
                 val d = a * unit * (18f + i * 3)
@@ -1029,60 +1187,100 @@ class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
         if (t > end) { start = 0L; return }
         val tx = w / 2
         val ty = h / 2
+        // The view dims while the energy gathers, so the glow stands out
+        val dim = when {
+            t < CHARGE -> (t / CHARGE.toFloat()) * 110f
+            t < CHARGE + TRAVEL + HOLD -> 110f
+            else -> 0f
+        }
+        if (dim > 0f) {
+            paint.color = Color.BLACK
+            paint.alpha = dim.toInt()
+            c.drawRect(0f, 0f, w, h, paint)
+        }
         if (t < CHARGE) {
             val a = t / CHARGE.toFloat()
-            // Sparks pulled in from a ring that tightens; the star cycles colours faster and faster
-            for (i in 0 until 18) {
-                val ang = i * 20.0 + a * 220.0
-                val d = unit * 70f * (1f - ((a * 3f + i / 18f) % 1f))
-                val x = sx + kotlin.math.cos(Math.toRadians(ang)).toFloat() * d
-                val y = sy + kotlin.math.sin(Math.toRadians(ang)).toFloat() * d
-                sq(c, x, y, u / 2, starColors[(i + (t / 90).toInt()) % starColors.size], 230, u)
+            // Two counter-rotating rings of sparks pulled in, faster and faster
+            for (ring in 0 until 2) {
+                val dir = if (ring == 0) 1 else -1
+                for (i in 0 until 20) {
+                    val ang = i * 18.0 + dir * a * a * 720.0
+                    val d = unit * (90f + ring * 40f) * (1f - ((a * (2f + ring) + i / 20f) % 1f))
+                    val x = sx + kotlin.math.cos(Math.toRadians(ang)).toFloat() * d
+                    val y = sy + kotlin.math.sin(Math.toRadians(ang)).toFloat() * d
+                    sq(c, x, y, u / 2 + u * a, starColors[(i + (t / 80).toInt()) % starColors.size], 235, u)
+                }
             }
-            val pulse = (kotlin.math.sin(a * a * 40f) + 1f) / 2f
-            sq(c, sx, sy, unit * (6f + 14f * a * pulse), Color.parseColor("#7ff6ff"), (90 + 100 * a).toInt(), u)
-            sq(c, sx, sy, unit * (4f + 6f * a), starColors[((t / (120 - 90 * a)).toInt()) % starColors.size], 255, u)
+            // Energy orbs sucked in from far away
+            for (i in 0 until 6) {
+                val k = ((a * 2.5f + i / 6f) % 1f)
+                val ang = Math.toRadians(i * 60.0 + 25.0)
+                val d = unit * 220f * (1f - k)
+                circle(c, sx + kotlin.math.cos(ang).toFloat() * d, sy + kotlin.math.sin(ang).toFloat() * d,
+                    unit * (3f + 4f * k), beamColor(i / 6f + a), (255 * k).toInt(), u)
+            }
+            // Crackling lightning in the second half
+            if (a > 0.45f && (t / 60) % 3 != 0L) {
+                val seed = (t / 60).toInt()
+                for (b in 0 until 3) {
+                    val ang = Math.toRadians(((seed * 47 + b * 120) % 360).toDouble())
+                    val d = unit * (40f + 30f * a)
+                    bolt(c, sx + kotlin.math.cos(ang).toFloat() * d, sy + kotlin.math.sin(ang).toFloat() * d, sx, sy,
+                        seed + b, u, if (b % 2 == 0) Color.WHITE else CYAN)
+                }
+            }
+            // Pulsing aura and the swelling star
+            val pulse = (kotlin.math.sin(a * a * 60f) + 1f) / 2f
+            circle(c, sx, sy, unit * (10f + 26f * a * pulse), beamColor(a * 2f), (80 + 120 * a).toInt(), u)
+            circle(c, sx, sy, unit * (6f + 12f * a), starColors[((t / (140 - 110 * a)).toInt()) % starColors.size], 255, u)
             postInvalidateOnAnimation()
             return
         }
         val bt = t - CHARGE
-        // Beam: grows from the star towards the centre, getting wider; layered cyan, light blue, white
+        // Beam: round, grows from the star towards the centre and widens; colour drifts blue–cyan–violet
         val p = (bt / TRAVEL.toFloat()).coerceIn(0f, 1f)
+        val reach = 1f - (1f - p) * (1f - p)
         val dx = tx - sx
         val dy = ty - sy
-        val len = kotlin.math.sqrt(dx * dx + dy * dy)
-        val fade = if (bt > TRAVEL + HOLD) 0f else 1f
-        if (fade > 0f) {
-            val steps = (len * p / u).toInt()
+        val len = kotlin.math.hypot(dx, dy)
+        if (bt < TRAVEL + HOLD) {
+            val steps = (len * reach / u).toInt()
             for (k in 0..steps step 2) {
                 val f = k * u / len
                 val x = sx + dx * f
                 val y = sy + dy * f
-                val width = unit * (5f + 55f * f) * (0.9f + 0.1f * kotlin.math.sin(bt / 30f + k))
-                sq(c, x, y, width, Color.parseColor("#2fa8ff"), 150, u)
-                sq(c, x, y, width * 0.7f, Color.parseColor("#7ff6ff"), 220, u)
-                sq(c, x, y, width * 0.38f, Color.WHITE, 255, u)
+                val r = unit * (6f + 60f * f) * (0.92f + 0.08f * kotlin.math.sin(bt / 40f + k * 0.3f))
+                circle(c, x, y, r, beamColor(f * 1.5f - bt / 700f), 140, u)
             }
-            // Star at full power
-            sq(c, sx, sy, unit * 14f, Color.WHITE, 255, u)
-            // Speed lines along the beam
-            for (i in 0 until 10) {
-                val f = ((bt / 200f + i / 10f) % 1f) * p
-                val off = (if (i % 2 == 0) 1 else -1) * unit * (20f + 50f * f)
-                val nx = -dy / len
-                val ny = dx / len
-                sq(c, sx + dx * f + nx * off, sy + dy * f + ny * off, u, Color.WHITE, 200, u)
+            for (k in 0..steps step 2) {
+                val f = k * u / len
+                val r = unit * (6f + 60f * f)
+                circle(c, sx + dx * f, sy + dy * f, r * 0.68f, mix(beamColor(f * 1.5f - bt / 700f), Color.WHITE, 0.5f), 230, u)
+            }
+            for (k in 0..steps step 2) {
+                val f = k * u / len
+                val r = unit * (6f + 60f * f)
+                circle(c, sx + dx * f, sy + dy * f, r * 0.36f, Color.WHITE, 255, u)
+            }
+            // Star at full power and speed lines along the beam
+            circle(c, sx, sy, unit * 16f, Color.WHITE, 255, u)
+            val nx = -dy / len
+            val ny = dx / len
+            for (i in 0 until 14) {
+                val f = ((bt / 260f + i / 14f) % 1f) * reach
+                val off = (if (i % 2 == 0) 1 else -1) * unit * (24f + 70f * f)
+                sq(c, sx + dx * f + nx * off, sy + dy * f + ny * off, u, Color.WHITE, 210, u)
             }
             if (p >= 1f) {
-                // Impact burst at the centre
+                // Impact: rings and rays at the centre
                 val b = ((bt - TRAVEL) / HOLD.toFloat()).coerceIn(0f, 1f)
                 for (i in 0 until 16) {
                     val ang = Math.toRadians(i * 22.5)
-                    val d = unit * (30f + 220f * b)
-                    sq(c, tx + kotlin.math.cos(ang).toFloat() * d, ty + kotlin.math.sin(ang).toFloat() * d,
-                        unit * (10f - 6f * b), if (i % 2 == 0) Color.WHITE else Color.parseColor("#7ff6ff"), 255, u)
+                    val d = unit * (30f + 260f * b)
+                    circle(c, tx + kotlin.math.cos(ang).toFloat() * d, ty + kotlin.math.sin(ang).toFloat() * d,
+                        unit * (12f - 8f * b), if (i % 2 == 0) Color.WHITE else CYAN, 255, u)
                 }
-                sq(c, tx, ty, unit * (60f + 120f * b), Color.WHITE, 255, u)
+                circle(c, tx, ty, unit * (70f + 160f * b), Color.WHITE, 255, u)
             }
         }
         // White flash over everything, then back

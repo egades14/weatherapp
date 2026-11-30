@@ -144,7 +144,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
     private fun snowUnit() = maxOf(2f, kotlin.math.round(ui.pxF(2f)))
 
-    /** Lets the snow caps draw past their views: no clipping on the way up to the root. */
+    /** Lets the snow caps (and the reindeer) draw past their views: no clipping on the way up to the root. */
     private fun unclipSnow(root: View) {
         for (v in snowViews) {
             var p = v.parent
@@ -287,10 +287,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     }
 
     /** Easter egg: "Ho ho ho!" above Santa; any tap removes it, and nothing under it reacts meanwhile. */
-    private fun showBubble(anchor: View, ax: Float, ay: Float) {
+    private fun showBubble(anchor: View, ax: Float, ay: Float, text: String = "Ho ho ho!") {
         val o = bubbleOverlay ?: return
         o.removeAllViews()
-        val b = SpeechBubbleView(ctx, "Ho ho ho!", ui.pxF(24f), ui.pxF(1f))
+        val b = SpeechBubbleView(ctx, text, ui.pxF(24f), ui.pxF(1f))
         o.addView(b, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
         val a = IntArray(2)
         val r = IntArray(2)
@@ -761,6 +761,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }, lp(MATCH_PARENT, 0, 1f))
         if (Theme.christmas) col.addView(SleighView(ctx).apply {
             onSantaTap = { x, y -> showBubble(this, x, y) }
+            onDeerRun = { x, y -> showBubble(this, x, y, "Perhana! Petter tänne!") }
+            // The reindeer runs off and walks back in from outside this view
+            snowViews.add(this)
         }, lp(MATCH_PARENT, ui.px(72f)).apply { topMargin = ui.px(4f) })
         return col
     }
