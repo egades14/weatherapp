@@ -730,7 +730,7 @@ fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int,
         c.restore()
     }
     // Stick arm reaching for the rake once it is up
-    if (rake > 0.85f && sink < 0.3f) {
+    if (rake > 0.85f && sink <= 0.001f) {
         val arm = Paint().apply { color = Color.parseColor("#6b4420"); alpha = snowmanAlpha }
         val ay = s.bottom - 7 * f
         c.drawRect(s.snowmanLeft + 10 * f, ay, s.snowmanLeft + 13 * f, ay + f, arm)
@@ -783,6 +783,217 @@ private val WINDOW_LIGHTS = intArrayOf(
 )
 
 /** Ornaments hanging from [top], ending at [right]; fits in [maxW] × [maxH]. */
+/**
+ * The four hanging ornaments at the top of the outdoor chart's future half. A tap: 30 % a swing,
+ * 30 % a new colour (kept), 30 % a drop on its string and back, each with a little sparkle; 10 % it pops
+ * and only the light inside is left. A popped one only flickers when tapped; after two minutes it is
+ * pulled up out of sight and comes back down mended.
+ */
+class OrnamentRow(private val ctx: Context) {
+    private companion object {
+        const val W = 36
+        const val H = 17
+        val X = intArrayOf(3, 12, 21, 30)
+        val LEN = intArrayOf(7, 3, 10, 5)
+        val STAR = arrayOf("...K...", "..KCK..", "KKCCCKK", "KCCHCCK", ".KCCCK.", ".KCKCK.", "KK...KK")
+        val BAUBLE = arrayOf("..KGK..", ".KMMMK.", "KMHMMMK", "KMMMMMK", "KMMMMSK", ".KMMSK.", "..KKK..")
+        // Colour choices (main, shade) per ornament; the star uses (body, centre)
+        val COLORS = arrayOf(
+            arrayOf("#d2283c" to "#8e1525", "#4aa3ff" to "#2f6bff", "#3f8a53" to "#2e6b3f", "#e8c15a" to "#b08a2e"),
+            arrayOf("#e8c15a" to "#fff2a8", "#c9d1d9" to "#ffffff", "#ff7a7a" to "#ffd0d0"),
+            arrayOf("#d2283c" to "#8e1525", "#a46bff" to "#6b3fc4", "#3f8a53" to "#2e6b3f", "#e8c15a" to "#b08a2e"),
+            arrayOf("#c9d1d9" to "#8c96a0", "#4aa3ff" to "#2f6bff", "#e8c15a" to "#b08a2e", "#d2283c" to "#8e1525"),
+        )
+        const val ANIM = 2200L
+        const val POP = 700L
+        const val FLICKER = 800L
+        const val BROKEN = 120_000L
+        const val UP = 1200L
+        const val DOWN = 1500L
+    }
+
+    private enum class Act { NONE, SWING, COLOR, DROP, POP, FLICKER, UP, DOWN }
+    private val act = Array(4) { Act.NONE }
+    private val since = LongArray(4)
+    private val brokenAt = LongArray(4)
+    private val color = IntArray(4)
+    private val hit = Array(4) { android.graphics.RectF() }
+    private val paint = Paint()
+    private val string = Paint().apply { color = Color.parseColor("#b08a2e") }
+
+    init {
+        val saved = Prefs.ornamentColors(ctx).split(",").mapNotNull { it.toIntOrNull() }
+        for (i in 0 until 4) color[i] = (saved.getOrNull(i) ?: 0).coerceIn(0, COLORS[i].size - 1)
+    }
+
+    private fun now() = android.os.SystemClock.uptimeMillis()
+
+    /** Handles a tap at (x, y); true if it hit an ornament. */
+    fun tap(x: Float, y: Float): Boolean {
+        val i = (0 until 4).firstOrNull { hit[it].contains(x, y) } ?: return false
+        val t = now()
+        when {
+            brokenAt[i] != 0L -> if (act[i] == Act.NONE) { act[i] = Act.FLICKER; since[i] = t }
+            act[i] != Act.NONE -> {}
+            else -> {
+                val r = Math.random()
+                act[i] = when {
+                    r < 0.30 -> Act.SWING
+                    r < 0.60 -> Act.COLOR
+                    r < 0.90 -> Act.DROP
+                    else -> Act.POP
+                }
+                since[i] = t
+                if (act[i] == Act.COLOR) {
+                    color[i] = (color[i] + 1) % COLORS[i].size
+                    Prefs.setOrnamentColors(ctx, color.joinToString(","))
+                }
+                if (act[i] == Act.POP) brokenAt[i] = t
+            }
+        }
+        return true
+    }
+
+    /** Time until something needs drawing without a tap (a popped ornament to mend), or -1. */
+    fun nextWake(): Long {
+        val t = now()
+        val waits = (0 until 4).filter { brokenAt[it] != 0L && act[it] == Act.NONE }.map { BROKEN - (t - brokenAt[it]) }
+        return waits.minOrNull()?.coerceAtLeast(0L) ?: -1L
+    }
+
+    /** Draws the row; true while something moves. */
+    fun draw(c: Canvas, right: Float, top: Float, maxW: Float, maxH: Float): Boolean {
+        val px = minOf(maxW / W, maxH / H).toInt()
+        if (px < 1) return false
+        val f = px.toFloat()
+        val left = right - W * f
+        val t = now()
+        var moving = false
+        for (i in 0 until 4) {
+            var a = act[i]
+            var dt = t - since[i]
+            // Finished animations, and the mending of a popped ornament after two minutes
+            val dur = when (a) {
+                Act.SWING, Act.COLOR, Act.DROP -> ANIM
+                Act.POP -> POP
+                Act.FLICKER -> FLICKER
+                Act.UP -> UP
+                Act.DOWN -> DOWN
+                Act.NONE -> 0L
+            }
+            if (a != Act.NONE && dt >= dur) {
+                a = when (a) {
+                    Act.UP -> Act.DOWN
+                    else -> Act.NONE
+                }
+                if (a == Act.DOWN) brokenAt[i] = 0L
+                act[i] = a
+                since[i] = t
+                dt = 0L
+            }
+            if (a == Act.NONE && brokenAt[i] != 0L && t - brokenAt[i] >= BROKEN) {
+                a = Act.UP
+                act[i] = a
+                since[i] = t
+                dt = 0L
+            }
+            if (a != Act.NONE) moving = true
+            val ax = left + X[i] * f + f / 2
+            var len = LEN[i] * f
+            var angle = 0f
+            var visible = true
+            val p = dt / when (a) { Act.UP -> UP.toFloat(); Act.DOWN -> DOWN.toFloat(); else -> ANIM.toFloat() }
+            when (a) {
+                Act.SWING -> angle = 22f * kotlin.math.sin(p * 2f * Math.PI.toFloat() * 2.5f) * (1f - p)
+                Act.DROP -> len += 22f * f * kotlin.math.sin(Math.PI.toFloat() * p)
+                Act.UP -> { len -= (len + 8 * f) * p; if (len <= 0f) visible = false }
+                Act.DOWN -> len = LEN[i] * f * p - 8 * f * (1f - p)
+                else -> {}
+            }
+            c.save()
+            c.clipRect(left - 10 * f, top, right + 10 * f, top + 60 * f)
+            if (angle != 0f) c.rotate(angle, ax, top)
+            if (len > 0f) c.drawRect(ax - f / 2, top, ax + f / 2, top + len, string)
+            val ox = ax - 3.5f * f
+            val oy = top + len
+            val broken = brokenAt[i] != 0L && a != Act.DOWN && !(a == Act.POP && dt < POP / 3)
+            if (visible) {
+                if (broken) {
+                    // Only the light that was inside is left
+                    val fl = if (a == Act.FLICKER) (if ((dt / 60) % 2 == 0L) 0.35f else 1f) else 1f
+                    paint.color = Color.parseColor("#fff2a8")
+                    paint.alpha = (90 * fl).toInt()
+                    c.drawRect(ox + 1 * f, oy + 1 * f, ox + 6 * f, oy + 6 * f, paint)
+                    paint.alpha = (255 * fl).toInt()
+                    c.drawRect(ox + 2.5f * f, oy + 2.5f * f, ox + 4.5f * f, oy + 4.5f * f, paint)
+                    paint.color = Color.parseColor("#b08a2e")
+                    paint.alpha = 255
+                    c.drawRect(ox + 2 * f, oy, ox + 5 * f, oy + f, paint)
+                } else {
+                    drawItem(c, i, ox, oy, f)
+                }
+            }
+            hit[i].set(ax - 5 * f, top, ax + 5 * f, top + (LEN[i] + 8) * f)
+            c.restore()
+            // Sparkle around it, or the shards of a pop
+            if (a == Act.SWING || a == Act.COLOR || a == Act.DROP) sparkle(c, ax, oy + 3.5f * f, f, dt)
+            if (a == Act.POP) shards(c, i, ax, oy + 3.5f * f, f, dt)
+        }
+        return moving
+    }
+
+    private fun drawItem(c: Canvas, i: Int, x: Float, y: Float, f: Float) {
+        val (m, sh) = COLORS[i][color[i]]
+        val main = Color.parseColor(m)
+        val shade = Color.parseColor(sh)
+        val shape = if (i == 1) STAR else BAUBLE
+        shape.forEachIndexed { r, row ->
+            row.forEachIndexed { q, ch ->
+                val col = when (ch) {
+                    'K' -> Color.parseColor("#1a1410")
+                    'G' -> Color.parseColor("#e8c15a")
+                    'H' -> Color.WHITE
+                    'M', 'C' -> main
+                    'S' -> shade
+                    else -> return@forEachIndexed
+                }
+                paint.color = if (i == 1 && ch == 'H') shade else col
+                paint.alpha = 255
+                c.drawRect(x + q * f, y + r * f, x + (q + 1) * f, y + (r + 1) * f, paint)
+            }
+        }
+    }
+
+    private fun sparkle(c: Canvas, cx: Float, cy: Float, f: Float, dt: Long) {
+        if (dt > 1400) return
+        for (k in 0 until 6) {
+            val ph = ((dt / 260f + k * 0.37f) % 1f)
+            val ang = Math.toRadians(k * 60.0 + 20.0)
+            val d = f * (5f + 3f * ph)
+            val x = cx + kotlin.math.cos(ang).toFloat() * d
+            val y = cy + kotlin.math.sin(ang).toFloat() * d
+            paint.color = if (k % 2 == 0) Color.WHITE else Color.parseColor("#fff2a8")
+            paint.alpha = (255 * (1f - ph)).toInt()
+            c.drawRect(x - f / 2, y - f * 1.5f, x + f / 2, y + f * 1.5f, paint)
+            c.drawRect(x - f * 1.5f, y - f / 2, x + f * 1.5f, y + f / 2, paint)
+        }
+    }
+
+    private fun shards(c: Canvas, i: Int, cx: Float, cy: Float, f: Float, dt: Long) {
+        val a = (dt / POP.toFloat()).coerceIn(0f, 1f)
+        val main = Color.parseColor(COLORS[i][color[i]].first)
+        for (k in 0 until 10) {
+            val ang = Math.toRadians(k * 36.0 + 10.0)
+            val d = f * 12f * a
+            paint.color = if (k % 3 == 0) Color.WHITE else main
+            paint.alpha = (255 * (1f - a)).toInt()
+            val x = cx + kotlin.math.cos(ang).toFloat() * d
+            val y = cy + kotlin.math.sin(ang).toFloat() * d + a * a * f * 8f
+            c.drawRect(x - f / 2, y - f / 2, x + f / 2, y + f / 2, paint)
+        }
+    }
+}
+
 fun drawOrnaments(c: Canvas, right: Float, top: Float, maxW: Float, maxH: Float) {
     val px = minOf(maxW / PixelArt.width(PixelArt.ORNAMENTS), maxH / PixelArt.height(PixelArt.ORNAMENTS)).toInt()
     if (px < 1) return
@@ -1113,6 +1324,26 @@ object SantaLines {
         "Tämäkin vielä nähtiin",
         "Mihin minä tämän lahjasäkin vien?",
         "Hyvää joulua vaan kaikille",
+        "Alan kyllä Pakkasukoksi",
+        "Huomenna taitaa olla paistia",
+        "Ei taida tästä olla joululaulua",
+        "Aion syyttää aikavyöhykkeitä",
+        "Joulun taika on hetken tauolla",
+        "Ei näin kohdella vanhaa miestä",
+        "Tähän ei auta edes piparkakku",
+        "Tästä tulee tontuille opetusvideo",
+        "Poro sai lomaa, minä en",
+        "Kenen idea oli juosta?",
+        "Kohta saan ottaa sukset",
+        "Taitaa olla aika soittaa taksi",
+        "Huomenna pidetään kehityskeskustelu",
+        "Muistakaa: tämä ei ole minun vikani",
+        "Kiltit lapset, odottakaa hetki",
+        "Kyllä tästä vielä noustaan",
+        "Kuka nyt vetää lahjasäkkiä?",
+        "Ja minulla oli niin hyvä aikataulu",
+        "Porokin tarvitsee joskus omaa aikaa",
+        "Revontulet ainakin näkyvät",
     )
     private val deck = ArrayList<String>()
 

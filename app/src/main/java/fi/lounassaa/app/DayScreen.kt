@@ -1091,8 +1091,11 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     var onChangeRange: (() -> Unit)? = null
     private val chip = android.graphics.RectF()
 
-    // Christmas easter eggs: smoke from the cabin's chimney and light in its window, the snowman's rake
+    // Christmas easter eggs: smoke from the cabin's chimney and light in its window, the snowman's rake,
+    // the hanging ornaments
     private var cabinScene: CabinScene? = null
+    private val ornaments by lazy { OrnamentRow(context) }
+    private val redraw = Runnable { invalidate() }
     /** Chimney smoke is drawn by the main view's topmost layer: (x, y in this view, level 3/2/1). */
     var onSmoke: ((Float, Float, Int) -> Unit)? = null
     private var smokeTaps = 0
@@ -1290,6 +1293,12 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (history == null && Theme.christmas && e.actionMasked == android.view.MotionEvent.ACTION_DOWN &&
+            ornaments.tap(e.x, e.y)
+        ) {
+            invalidate()
+            return true
+        }
         val scene = cabinScene
         if (history == null && Theme.christmas && scene != null) {
             val onCabin = scene.cabin.contains(e.x, e.y)
@@ -1432,7 +1441,12 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                     rakeT, windowFrame, sinkT,
                 )
             }
-            drawOrnaments(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)
+            if (ornaments.draw(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)) {
+                postInvalidateOnAnimation()
+            } else {
+                val wake = ornaments.nextWake()
+                if (wake >= 0) { removeCallbacks(redraw); postDelayed(redraw, wake + 50) }
+            }
         }
 
         // Precipitation bars in the two lowest temperature steps, coloured by type

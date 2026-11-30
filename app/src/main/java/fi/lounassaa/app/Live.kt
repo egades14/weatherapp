@@ -48,6 +48,9 @@ object Prefs {
     /** History: daily lowest and highest as two lines instead of a band (Dev setting). */
     fun historyLines(c: Context) = sp(c).getBoolean("historyLines", false)
     fun setHistoryLines(c: Context, v: Boolean) = sp(c).edit().putBoolean("historyLines", v).apply()
+    /** Christmas ornament colour choices, "0,0,0,0". */
+    fun ornamentColors(c: Context): String = sp(c).getString("ornamentColors", "") ?: ""
+    fun setOrnamentColors(c: Context, v: String) = sp(c).edit().putString("ornamentColors", v).apply()
     fun tinsel(c: Context) = sp(c).getBoolean("tinsel", false)
     fun setTinsel(c: Context, v: Boolean) = sp(c).edit().putBoolean("tinsel", v).apply()
     /** Last day (epoch day) the saved theme stays on; −1 = no end. */
