@@ -162,6 +162,22 @@ class Db private constructor(ctx: Context) :
     }
 
     @Synchronized
+    /** Readings of [mac] in [from]…[to] grouped into [bucket] ms: (bucket middle, mean, min, max). */
+    fun buckets(mac: String, from: Long, to: Long, bucket: Long): List<Bucket> {
+        val out = ArrayList<Bucket>()
+        readableDatabase.rawQuery(
+            // Bucket size written into the query as an integer, so the division stays an integer division
+            "SELECT ts / $bucket AS b, AVG(temp), MIN(temp), MAX(temp) FROM readings " +
+                "WHERE mac = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL GROUP BY b ORDER BY b",
+            arrayOf(mac, from.toString(), to.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(Bucket(c.getLong(0) * bucket + bucket / 2, c.getDouble(1), c.getDouble(2), c.getDouble(3)))
+            }
+        }
+        return out
+    }
+
     fun insertReading(ts: Long, mac: String, r: RuuviReading, rssi: Int) {
         val v = ContentValues().apply {
             put("ts", ts)

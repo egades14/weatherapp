@@ -82,3 +82,37 @@ class ParseTimeTest {
         assertNull(parseTime("abc"))
     }
 }
+
+class HistoryTest {
+    private val zone = java.time.ZoneId.of("Europe/Helsinki")
+    private val now = java.time.ZonedDateTime.of(2026, 11, 30, 18, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+    @Test
+    fun presetsEndNow() {
+        val (s, e) = History.resolve("7", now, zone)!!
+        assertEquals(now, e)
+        assertEquals(7 * 86_400_000L, e - s)
+    }
+
+    @Test
+    fun customRangeCoversWholeDaysAndStopsNow() {
+        val from = java.time.LocalDate.of(2026, 11, 1).toEpochDay()
+        val to = java.time.LocalDate.of(2026, 11, 30).toEpochDay()
+        val (s, e) = History.resolve("c:$from:$to", now, zone)!!
+        assertEquals(java.time.ZonedDateTime.of(2026, 11, 1, 0, 0, 0, 0, zone).toInstant().toEpochMilli(), s)
+        assertEquals(now, e)
+        assertEquals("1.11.–30.11.2026", History.label(s, e, zone))
+        assertNull(History.resolve("rubbish", now, zone))
+    }
+
+    @Test
+    fun ticksByLength() {
+        val week = History.ticks(now - 7 * 86_400_000L, now, zone)
+        assertEquals(7, week.size)
+        assertTrue(week.first().second.matches(Regex("(ma|ti|ke|to|pe|la|su) \\d+\\.\\d+\\.")))
+        val year = History.ticks(now - 365 * 86_400_000L, now, zone)
+        assertEquals(12, year.size)
+        assertTrue(year.any { it.second == "tammi" })
+        assertTrue(History.bucketMs(now - 7 * 86_400_000L, now) >= 60_000L)
+    }
+}

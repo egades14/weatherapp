@@ -61,6 +61,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var updateButton: Button
     private var bells: View? = null
     private var dogOverlay: View? = null
+    private var historyMode = false
+    private var historyLoadedAt = 0L
     private var bubbleOverlay: android.widget.FrameLayout? = null
     private var hat: View? = null
     private var hatFrame: android.widget.FrameLayout? = null
@@ -229,7 +231,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val idx = digits.getOrNull(n) ?: return -ui.pxF(if (compact) 10f else 12f)
         val l = clock.layout ?: return -ui.pxF(if (compact) 10f else 12f)
         // Tilted clockwise (2nd and 4th digit) the hat needs to sit further right to land on the digit
-        val tiltShift = if (n % 2 == 1) ui.pxF(if (compact) 8f else 10f) else 0f
+        val tiltShift = if (n % 2 == 1) ui.pxF(if (compact) 10f else 13f) else 0f
         return clock.left + clock.paddingLeft + l.getPrimaryHorizontal(idx) - ui.pxF(if (compact) 10f else 12f) + tiltShift
     }
 
@@ -296,6 +298,83 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         b.translationX = (tipX - b.tailX + ui.pxF(2f)).coerceIn(lo, hi)
         b.translationY = tipY - b.measuredHeight
         o.visibility = View.VISIBLE
+    }
+
+    // ---------- history ----------
+
+    private fun toggleHistory() {
+        if (historyMode) {
+            historyMode = false
+            chart.history = null
+            indoorChart?.history = null
+            return
+        }
+        if (Prefs.historyRange(ctx) == null) chooseRange { loadHistory() } else loadHistory()
+    }
+
+    /** Loads the saved range off the main thread and shows it in both charts. */
+    private fun loadHistory() {
+        val range = Prefs.historyRange(ctx) ?: return
+        historyMode = true
+        historyLoadedAt = System.currentTimeMillis()
+        val c = ctx.applicationContext
+        Thread {
+            val hd = try {
+                History.load(c, range, System.currentTimeMillis())
+            } catch (e: Exception) {
+                Db.get(c).logError("historia", e.javaClass.simpleName + ": " + e.message)
+                null
+            }
+            chart.post {
+                if (!historyMode || hd == null) return@post
+                chart.history = hd
+                indoorChart?.history = hd
+            }
+        }.start()
+    }
+
+    /** Range choice: last 7 / 30 / 365 days or two dates; saved, then [done]. */
+    private fun chooseRange(done: () -> Unit) {
+        val items = arrayOf("Viimeiset 7 päivää", "Viimeiset 30 päivää", "Viimeiset 365 päivää", "Valitse aikaväli…")
+        try {
+            android.app.AlertDialog.Builder(ctx)
+                .setTitle("Historian aikaväli")
+                .setItems(items) { _, i ->
+                    when (i) {
+                        0 -> { Prefs.setHistoryRange(ctx, "7"); done() }
+                        1 -> { Prefs.setHistoryRange(ctx, "30"); done() }
+                        2 -> { Prefs.setHistoryRange(ctx, "365"); done() }
+                        else -> pickDates(done)
+                    }
+                }
+                .setNegativeButton("Peruuta", null)
+                .show()
+        } catch (e: Exception) {
+            // No window for a dialog (screensaver): fall back to the last 7 days
+            if (Prefs.historyRange(ctx) == null) Prefs.setHistoryRange(ctx, "7")
+            done()
+        }
+    }
+
+    private fun pickDates(done: () -> Unit) {
+        val today = java.time.LocalDate.now()
+        val first = today.minusDays(7)
+        android.app.DatePickerDialog(ctx, { _, y, m, d ->
+            val from = java.time.LocalDate.of(y, m + 1, d)
+            android.app.DatePickerDialog(ctx, { _, y2, m2, d2 ->
+                var to = java.time.LocalDate.of(y2, m2 + 1, d2)
+                var a = from
+                if (to.isBefore(a)) { val t = a; a = to; to = t }
+                Prefs.setHistoryRange(ctx, "c:${a.toEpochDay()}:${to.toEpochDay()}")
+                done()
+            }, today.year, today.monthValue - 1, today.dayOfMonth).apply {
+                setTitle("Loppupäivä")
+                datePicker.maxDate = System.currentTimeMillis()
+            }.show()
+        }, first.year, first.monthValue - 1, first.dayOfMonth).apply {
+            setTitle("Alkupäivä")
+            datePicker.maxDate = System.currentTimeMillis()
+        }.show()
     }
 
     private fun showDog() {
@@ -514,6 +593,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
         // The Ulkona card's text sits highest, so less snow reaches into it and the head row is a bit lower
         card(outCard, snowInside = 6f)
+        // A tap on the Ulkona card switches both charts between the normal view and history
+        outCard.isClickable = true
+        outCard.setOnClickListener { toggleHistory() }
         val outHead = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -575,7 +657,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         indoorValue = ind.second
         indoorDetail = ind.third
 
-        chart = ChartView(ctx, ui, indoorLegend = !compact)
+        chart = ChartView(ctx, ui, indoorLegend = !compact).apply {
+            onChangeRange = { chooseRange { loadHistory() } }
+        }
         // Christmas: tinsel garlands fill the gaps between the cards (same height, so the layout stays)
         val tinsel = Theme.christmas && Theme.tinsel(ctx)
         if (tinsel) main.addView(TinselView(ctx, gold = true), lp(MATCH_PARENT, gap))
@@ -834,6 +918,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
         val nowMs = now.time
         if (nowMs - loadedAt >= 60_000L || Weather.version != loadedVersion) loadData(nowMs)
+        if (historyMode && nowMs - historyLoadedAt > 10 * 60_000L) loadHistory()
         if (Warnings.version != loadedWarnVersion || nowMs - loadedAt < 1500L) {
             loadedWarnVersion = Warnings.version
             fillWarnings(nowMs)
@@ -940,6 +1025,17 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             invalidate()
         }
 
+    /** History instead of the 24 + 24 h view, when set. */
+    var history: HistoryData? = null
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    /** The "Vaihda pvm" button in the history view. */
+    var onChangeRange: (() -> Unit)? = null
+    private val chip = android.graphics.RectF()
+
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
     private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Theme.p.grid
@@ -1013,11 +1109,72 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         p.style = Paint.Style.FILL
     }
 
+    private val bandOut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, Color.red(BLUE), Color.green(BLUE), Color.blue(BLUE)) }
+    private val chipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (Theme.christmas) Theme.BUTTON else Theme.p.chip }
+    private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = FG
+        textSize = ui.pxF(15f)
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    /** History view: outdoor mean with its low–high band, range label and "Vaihda pvm" top right. */
+    private fun drawHistory(c: Canvas, w: Float, h: Float, hd: HistoryData) {
+        val left = ui.pxF(52f)
+        val right = w - ui.pxF(64f)
+        val ly = ui.pxF(22f)
+        var lx = left
+        val legend = mutableListOf(measured to "Ulkona")
+        if (indoorLegend) legend.add(indoorSample to "Sisällä")
+        for ((p, name) in legend) {
+            c.drawLine(lx, ly, lx + ui.pxF(24f), ly, p)
+            c.drawText(name, lx + ui.pxF(31f), ly + label.textSize / 3, label)
+            lx += ui.pxF(31f) + label.measureText(name) + ui.pxF(18f)
+        }
+        val sq = ui.pxF(12f)
+        c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, bandOut)
+        val bandName = "alin–ylin"
+        c.drawText(bandName, lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
+        val title = "Historia ${hd.label}"
+        c.drawText(title, w - ui.pxF(18f) - label.measureText(title), ly + label.textSize / 3, label)
+        // "Vaihda pvm" right below the range text
+        val txt = "Vaihda pvm"
+        val cw = chipText.measureText(txt) + ui.pxF(24f)
+        chip.set(w - ui.pxF(18f) - cw, ly + ui.pxF(12f), w - ui.pxF(18f), ly + ui.pxF(44f))
+        c.drawRoundRect(chip, ui.pxF(8f), ui.pxF(8f), chipBg)
+        val fm = chipText.fontMetrics
+        c.drawText(txt, chip.left + ui.pxF(12f), chip.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+        val top = ui.pxF(78f)
+        val bottom = h - ui.pxF(32f)
+        if (bottom - top < ui.pxF(40f)) return
+        History.drawPlot(c, ui, hd, hd.outdoor, left, right, top, bottom, -15.0, 15.0, true,
+            measured, bandOut, grid, hourLine, label, darkPaint)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (history == null || chip.isEmpty) return false
+        val slop = ui.pxF(8f)
+        val hit = e.x >= chip.left - slop && e.x <= chip.right + slop && e.y >= chip.top - slop && e.y <= chip.bottom + slop
+        return when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> hit
+            android.view.MotionEvent.ACTION_UP -> {
+                if (hit) onChangeRange?.invoke()
+                true
+            }
+            else -> true
+        }
+    }
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         val r = ui.pxF(14f)
         c.drawRoundRect(0f, 0f, w, h, r, r, bg)
+        history?.let {
+            drawHistory(c, w, h, it)
+            return
+        }
+        chip.setEmpty()
         val d = data ?: return
 
         val left = ui.pxF(52f)
@@ -1228,6 +1385,14 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             invalidate()
         }
 
+    var history: HistoryData? = null
+        set(v) {
+            field = v
+            invalidate()
+        }
+    private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, Color.red(INDOOR), Color.green(INDOOR), Color.blue(INDOOR)) }
+    private val noShade = Paint().apply { color = Color.TRANSPARENT }
+
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
     private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Theme.p.grid
@@ -1252,6 +1417,15 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         val h = height.toFloat()
         val r = ui.pxF(14f)
         c.drawRoundRect(0f, 0f, w, h, r, r, bg)
+        history?.let { hd ->
+            dogRect = null
+            val bottom = h - ui.pxF(12f)
+            if (bottom - ui.pxF(14f) >= ui.pxF(20f)) {
+                History.drawPlot(c, ui, hd, hd.indoor, ui.pxF(52f), w - ui.pxF(64f), ui.pxF(14f), bottom, 15.0, 25.0, false,
+                    line, band, grid, hourLine, label, noShade)
+            }
+            return
+        }
         val d = data ?: return
 
         val left = ui.pxF(52f)
