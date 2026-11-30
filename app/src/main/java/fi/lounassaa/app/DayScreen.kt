@@ -112,7 +112,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             }
         }
 
-    private fun card(v: View) {
+    private fun card(v: View, snowInside: Float = 8f) {
         v.background = GradientDrawable().apply {
             setColor(CARD)
             cornerRadius = ui.pxF(14f)
@@ -123,8 +123,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val pv = ui.px(6f)
         v.setPadding(ph, pv, ph, pv)
         if (snowOn) {
-            // Inside the card at most 8 dp: the titles start below that
-            v.foreground = SnowCapDrawable(snowUnit(), ui.pxF(8f), ui.pxF(14f))
+            // Inside the card at most [snowInside] dp: the titles start below that
+            v.foreground = SnowCapDrawable(snowUnit(), ui.pxF(snowInside), ui.pxF(14f))
             snowViews.add(v)
         }
     }
@@ -387,10 +387,12 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        card(outCard)
+        // The Ulkona card's text sits highest, so less snow reaches into it and the head row is a bit lower
+        card(outCard, snowInside = 6f)
         val outHead = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            translationY = ui.pxF(2f)
         }
         outHead.addView(tv(16f, MUTED).apply { text = "Ulkona" }, lp(0, WRAP_CONTENT, 1f))
         outDetail = tv(16f, MUTED).apply { gravity = Gravity.END }
