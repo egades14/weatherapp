@@ -287,7 +287,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         // Christmas: bells and spruce sprigs left of the buttons when at most one warning is shown
         bells = if (Theme.christmas && ui.mode != LayoutMode.COMPACT) BellsView(ctx).apply { visibility = View.GONE } else null
         bells?.let {
-            header.addView(it, LinearLayout.LayoutParams(ui.px(140f), ui.px(72f)).apply { rightMargin = ui.px(12f) })
+            header.addView(it, LinearLayout.LayoutParams(ui.px(140f), ui.px(76f)).apply { rightMargin = ui.px(64f) })
         }
         // Shown only when GitHub has a newer build; opens the download in the browser
         updateButton = Button(ctx).apply {

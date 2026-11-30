@@ -181,7 +181,7 @@ object PixelArt {
         'S' to "#f1c6a6", 's' to "#d39478", 'B' to "#a0682f", 'b' to "#6b4420", 'H' to "#c4834a",
         'G' to "#e8c15a", 'g' to "#b08a2e", 'E' to "#000000", 'N' to "#2a1c12", 'L' to "#222222",
         'D' to "#3f8a53", 'd' to "#2e6b3f", 'Y' to "#fff2a8", 'O' to "#ffb347", 'y' to "#ffe08a",
-        'T' to "#c8843c", 't' to "#8f5a26",
+        'T' to "#c8843c", 't' to "#8f5a26", 'n' to "#3b2a12", 'L' to "#7fae7a",
     ).mapValues { Color.parseColor(it.value) }
     private val paint = Paint().apply { isAntiAlias = false }
 
@@ -365,25 +365,33 @@ object PixelArt {
     )
 
     val BELLS = arrayOf(
-        "................KK.KK................",
-        "..............KKDdKdDKK..............",
-        "............KKRRRDrDRRRKK............",
-        "..........KKDdRDRrrrRDRdDKK..........",
-        "........KKDdKDKRbDrDbRKDKdDKK........",
-        "......KKDdKDKbbDDRKRDDbbKDKdDKK......",
-        "....KKDdKDKbbDDdRK.KRdDDbbKDKdDKK....",
-        "..KKDdKDKbGGGdKRK...KRKdGGGbKDKdDKK..",
-        ".KDdKDKbbGGGGGKK.....KKGGGGGbbKDKdDK.",
-        "..KDKbbDGYGGGggK.....KGYGGGggDbbKDK..",
-        ".KKbRDDdGYGGGggK.....KGYGGGggdDDRbKK.",
-        "KbbRDRKKGYGGGggK.....KGYGGGggKKRDRbbK",
-        ".KDdKKKGYGGGGGggK...KGYGGGGGggKKKdDK.",
-        "..KK..KGYGGGGGggK...KGYGGGGGggK..KK..",
-        ".....KGYGGGGGGGggK.KGYGGGGGGGggK.....",
-        "....KGYGGGGGGGGGggKGYGGGGGGGGGggK....",
-        ".....KKKKKgggKKKKK.KKKKKgggKKKKK.....",
-        "..........KbK...........KbK..........",
-        "...........K.............K...........",
+        "....................KdddKKDDDK.................",
+        "...................KKdddKKDDDK.................",
+        "..........K.KKK...KRRRrdRRRDDDKKK.K............",
+        ".........KRKLLLK..KRdRrrRKRDDDKDDKRK...........",
+        "........KRbLRLLKKKKGRgdrKRgDDDKDRDbRK..........",
+        ".........KKbLLLKGYgGgdRKRGGDDDKDDbDDK..........",
+        ".........KLLbLLKGYGGGRK.KRGgggKDbDDDDK.........",
+        "........KLLLLbKGYGGGggK.KGGGggKbDDDDDK.........",
+        "..K.K...KLLLLKKGYGGGggKKYGGGGgKKKDDDDDK........",
+        ".KRKRKKKDLLLLKGYYGGGggKKGYGGGggKKDDDDDDK.......",
+        "..KbKKDDDLLLDKGYGGGGgK.KGYGGGggK.KLLLLLKK......",
+        "...KbDDDDDDDKGYYGGGggK.KGYGGGGggKKLLLLLLLKK....",
+        "...KDbDDDDDKGGYGGGGggK..KYYGGGggKKLLLLLLLLLK...",
+        "..KDDDDDDDKKGYYGGGGggK..KGYGGGGggKKLLLLLLLLLK..",
+        ".KKDDDDDKKKGYYGGGGgggK..KGYGGGGgggKKKLLLLLLLK..",
+        "KdddddddKKGGYGGGGGgggK..KGYGGGGGgggK.KKLLLLLK..",
+        "KdddddddggggngggGGgggK..KGYGGGGGggggKKKKKKRK...",
+        ".KddddddggnnnnnnnggggK..KGYYGGgggggggddddddRK..",
+        ".KKKdddddgnnnnnnnngggK..KGYggnnnnnnggddddddK...",
+        "KDKKKKKKKggnnWWGnnnggK..KGgnnnnnnnnngdddddK....",
+        "KDDDDK...KKgnnGnnnnngK..KgnnnnWGnnngddddKKKKKK.",
+        "KDDDDDK....KKggnnnnggK.KggnnnnWGnngKKKKKKDDDDDK",
+        ".KDDDDDK.....KKgggggK..KgggnnnnggKK....KDDDDDK.",
+        "..KDDDDRK......KKKKK....KKgggggKK.....KDDDDDK..",
+        "...KKKDK..................KKKKK......KDDDDDK...",
+        "......K...............................KKRKK....",
+        "........................................K......",
     )
 
     fun width(sprite: Array<String>) = sprite[0].length
@@ -440,7 +448,7 @@ fun drawOrnaments(c: Canvas, right: Float, top: Float, maxW: Float, maxH: Float)
     PixelArt.draw(c, PixelArt.ORNAMENTS, right - PixelArt.width(PixelArt.ORNAMENTS) * px, top, px)
 }
 
-/** Christmas bells with a red bow and spruce sprigs, in the header when there is room. */
+/** Two golden bells leaning against each other (mouths tilted into view), with a red bow, leaves and berries; in the header when there is room. */
 class BellsView(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val s = PixelArt.BELLS
