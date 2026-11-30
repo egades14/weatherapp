@@ -105,6 +105,7 @@ class ScanService : Service() {
             Weather.maybeFetchForecast(this@ScanService)
             Warnings.maybeFetch(this@ScanService, !lowPower)
             Updater.maybeCheck(this@ScanService)
+            Backup.maybeRun(this@ScanService)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)
             try {
                 Lunch.maybeRefresh(this@ScanService)

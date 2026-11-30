@@ -51,6 +51,21 @@ object Prefs {
     /** Christmas ornament colour choices, "0,0,0,0". */
     fun ornamentColors(c: Context): String = sp(c).getString("ornamentColors", "") ?: ""
     fun setOrnamentColors(c: Context, v: String) = sp(c).edit().putString("ornamentColors", v).apply()
+    // Backup to Google Drive through an Apps Script web app; address and secret only on the tablet
+    fun backupUrl(c: Context): String = sp(c).getString("backupUrl", "") ?: ""
+    fun backupKey(c: Context): String = sp(c).getString("backupKey", "") ?: ""
+    fun backupDevice(c: Context): String = sp(c).getString("backupDevice", "tabletti") ?: "tabletti"
+    fun setBackup(c: Context, url: String, key: String, device: String) =
+        sp(c).edit().putString("backupUrl", url).putString("backupKey", key).putString("backupDevice", device).apply()
+    /** Last finished day (epoch day) whose files have been sent; 0 = none yet. */
+    fun backupSentThrough(c: Context): Long = sp(c).getLong("backupSentThrough", 0L)
+    fun setBackupSentThrough(c: Context, d: Long) = sp(c).edit().putLong("backupSentThrough", d).apply()
+    fun backupDoneDay(c: Context): Long = sp(c).getLong("backupDoneDay", 0L)
+    fun setBackupDoneDay(c: Context, d: Long) = sp(c).edit().putLong("backupDoneDay", d).apply()
+    fun backupResultAt(c: Context): Long = sp(c).getLong("backupResultAt", 0L)
+    fun backupResult(c: Context): String = sp(c).getString("backupResult", "") ?: ""
+    fun setBackupResult(c: Context, at: Long, text: String) =
+        sp(c).edit().putLong("backupResultAt", at).putString("backupResult", text).apply()
     fun tinsel(c: Context) = sp(c).getBoolean("tinsel", false)
     fun setTinsel(c: Context, v: Boolean) = sp(c).edit().putBoolean("tinsel", v).apply()
     /** Last day (epoch day) the saved theme stays on; −1 = no end. */

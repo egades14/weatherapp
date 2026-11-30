@@ -111,6 +111,50 @@ class SettingsActivity : PanelActivity() {
         col.addView(namedayView)
         col.addView(smallButton("Tuo nimipäiväkalenteri tiedostosta") { pickNamedays() })
         col.addView(smallButton("Kalenteriasetukset") { calendarSettings() })
+
+        // Backup to Google Drive
+        col.addView(title("Varmuuskopio"))
+        backupView = text(16f)
+        col.addView(backupView)
+        col.addView(smallButton("Varmuuskopion asetukset") { backupSettings() })
+        col.addView(smallButton("Varmuuskopioi nyt") {
+            Backup.run(this) { msg -> runOnUiThread { toast(msg) } }
+        })
+    }
+
+    private lateinit var backupView: TextView
+
+    /** Web app address, shared secret and the device's folder name; stored on this tablet only. */
+    private fun backupSettings() {
+        val pad = ui.px(20f)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, ui.px(8f), pad, 0)
+        }
+        fun field(label: String, value: String, secret: Boolean = false): EditText {
+            box.addView(text(14f, label).apply { setPadding(0, ui.px(8f), 0, 0) })
+            return EditText(this).apply {
+                setText(value)
+                ui.text(this, 16f)
+                isSingleLine = true
+                if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                box.addView(this)
+            }
+        }
+        val url = field("Verkkosovelluksen osoite (https://script.google.com/…/exec)", Prefs.backupUrl(this))
+        val key = field("Salainen avain", Prefs.backupKey(this), secret = true)
+        val dev = field("Laitteen kansio", Prefs.backupDevice(this))
+        AlertDialog.Builder(this)
+            .setTitle("Varmuuskopion asetukset")
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Tallenna") { _, _ ->
+                Prefs.setBackup(this, url.text.toString().trim(), key.text.toString().trim(),
+                    dev.text.toString().trim().ifEmpty { "tabletti" })
+                Db.get(this).logEvent("varmuuskopio_asetettu", Prefs.backupDevice(this))
+                refresh()
+            }
+            .setNegativeButton("Peruuta", null)
+            .show()
     }
 
     // ---------- row helpers ----------
@@ -425,6 +469,15 @@ class SettingsActivity : PanelActivity() {
         namedayView.text = if (days == 0L) "Nimipäiväkalenteria ei ole tuotu."
         else "Kalenterissa $days päivää, $names nimeä. Tänään: " +
             db.namedays(Namedays.todayKey()).joinToString(", ").ifEmpty { "ei nimiä" }
+
+        backupView.text = if (!Backup.configured(this)) "Varmuuskopiointia ei ole asetettu."
+        else buildString {
+            append("Kansio: ${Prefs.backupDevice(this@SettingsActivity)}")
+            val at = Prefs.backupResultAt(this@SettingsActivity)
+            if (at > 0) append(" · viimeisin ${java.text.SimpleDateFormat("d.M. H.mm", Locale("fi", "FI")).format(java.util.Date(at))}: ${Prefs.backupResult(this@SettingsActivity)}")
+            else append(" · ei vielä varmuuskopioitu")
+            if (Backup.busy) append(" · käynnissä…")
+        }
 
         refreshTags()
         refreshRestaurants()
