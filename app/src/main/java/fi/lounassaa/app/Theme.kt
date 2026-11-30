@@ -631,16 +631,17 @@ class SnowCapDrawable(
             if (dx < r) {
                 val t = maxOf(0f, dx)
                 edge = y0 + r - kotlin.math.sqrt(maxOf(0f, r * r - (r - t) * (r - t)))
-                below += (r - dx) / u * 0.35f
+                below += (r - dx) / u * 0.45f
             }
-            val above = 1.6f + 0.9f * kotlin.math.sin(x / (18.5f * u)) + 0.5f * kotlin.math.sin(x / (6.5f * u) + 1.3f)
+            val above = 2.6f + 1.2f * kotlin.math.sin(x / (18.5f * u)) + 0.6f * kotlin.math.sin(x / (6.5f * u) + 1.3f)
             column(c, x0 + i * u, edge - above * u, edge + below * u, (i * 7) % 23 == 0)
         }
         // Drips down the sides, on the border line
-        column(c, x0 - u, y0 + r * 0.4f, y0 + r + 7 * u)
-        column(c, x0, y0 + r * 0.4f, y0 + r + 4 * u)
-        column(c, x1, y0 + r * 0.4f, y0 + r + 4 * u)
-        column(c, x1 - u, y0 + r * 0.4f, y0 + r + 1 * u)
+        column(c, x0 - u, y0 + r * 0.3f, y0 + r + 10 * u)
+        column(c, x0, y0 + r * 0.3f, y0 + r + 6 * u)
+        column(c, x0 + u, y0 + r * 0.3f, y0 + r + 2 * u)
+        column(c, x1, y0 + r * 0.3f, y0 + r + 7 * u)
+        column(c, x1 - u, y0 + r * 0.3f, y0 + r + 3 * u)
     }
 
     override fun setAlpha(alpha: Int) {}

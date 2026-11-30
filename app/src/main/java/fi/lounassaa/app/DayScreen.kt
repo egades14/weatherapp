@@ -123,8 +123,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val pv = ui.px(6f)
         v.setPadding(ph, pv, ph, pv)
         if (snowOn) {
-            // Inside the card at most 5 dp: the titles start below that
-            v.foreground = SnowCapDrawable(snowUnit(), ui.pxF(5f), ui.pxF(14f))
+            // Inside the card at most 8 dp: the titles start below that
+            v.foreground = SnowCapDrawable(snowUnit(), ui.pxF(8f), ui.pxF(14f))
             snowViews.add(v)
         }
     }
@@ -607,7 +607,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         b.setTextColor(Theme.p.fg)
         if (snow && snowOn) {
             // The button's visible shape is inset in its background (6 dp top, 4 dp sides)
-            b.foreground = SnowCapDrawable(snowUnit(), ui.pxF(4f), ui.pxF(4f), ui.pxF(6f), ui.pxF(4f))
+            b.foreground = SnowCapDrawable(snowUnit(), ui.pxF(6f), ui.pxF(4f), ui.pxF(6f), ui.pxF(4f))
             snowViews.add(b)
         }
     }
