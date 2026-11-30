@@ -34,6 +34,8 @@ private val INDOOR = Color.parseColor("#c792ea")
 private val ALERT = Color.parseColor("#ffd400")
 private const val TRACKING_OFF = "Seuranta pois päältä"
 private const val SENSOR_QUIET = "Anturi ei vastaa"
+/** Tilt of the Santa hat on the clock, degrees (counter-clockwise at the start). */
+private const val HAT_TILT = 12f
 /** Height of the Christmas garland along the top edge (reference dp). */
 private const val GARLAND_H = 24f
 
@@ -59,6 +61,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var updateButton: Button
     private var bells: View? = null
     private var dogOverlay: View? = null
+    private var bubbleOverlay: android.widget.FrameLayout? = null
+    private var hat: View? = null
+    private var hatFrame: android.widget.FrameLayout? = null
+    private var hatIndex = 0
+    private var hatAnim: android.animation.ValueAnimator? = null
     // Declared before root is built (below), since building uses them
     private val snowOn = Theme.christmas && Theme.snow(ctx)
     private val snowViews = mutableListOf<View>()
@@ -206,8 +213,85 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
                 })
             }
             frame.addView(dogOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            bubbleOverlay = android.widget.FrameLayout(ctx).apply {
+                visibility = View.GONE
+                isClickable = true
+                setOnClickListener { visibility = View.GONE }
+            }
+            frame.addView(bubbleOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         return frame
+    }
+
+    /** Left edge of the clock's n-th digit (0–3) in the clock frame, minus the hat's offset. */
+    private fun hatX(n: Int): Float {
+        val digits = clock.text.indices.filter { clock.text[it].isDigit() }
+        val idx = digits.getOrNull(n) ?: return -ui.pxF(if (compact) 10f else 12f)
+        val l = clock.layout ?: return -ui.pxF(if (compact) 10f else 12f)
+        return clock.left + clock.paddingLeft + l.getPrimaryHorizontal(idx) - ui.pxF(if (compact) 10f else 12f)
+    }
+
+    private fun hopHat() {
+        val h = hat ?: return
+        if (hatAnim?.isRunning == true) return
+        val count = clock.text.count { it.isDigit() }
+        val next = if (hatIndex + 1 >= count) 0 else hatIndex + 1
+        val x0 = h.translationX
+        val x1 = hatX(next)
+        val y0 = -ui.pxF(if (compact) 6f else 8f)
+        val r0 = h.rotation
+        val r1 = if (next % 2 == 0) -HAT_TILT else HAT_TILT
+        val hop = ui.pxF(if (next == 0) 26f else 16f)
+        puff(h)
+        hatAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(if (next == 0) 620L else 420L).apply {
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                h.translationX = x0 + (x1 - x0) * t
+                h.translationY = y0 - kotlin.math.sin(Math.PI * t).toFloat() * hop
+                h.rotation = r0 + (r1 - r0) * t
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    h.translationY = y0
+                    puff(h)
+                }
+            })
+            start()
+        }
+        hatIndex = next
+    }
+
+    /** Puff of snow under the hat's brim. */
+    private fun puff(h: View) {
+        val f = hatFrame ?: return
+        val w = ui.px(70f)
+        val hh = ui.px(44f)
+        val p = SnowPuffView(ctx, ui.pxF(1f))
+        f.addView(p, android.widget.FrameLayout.LayoutParams(w, hh, Gravity.TOP or Gravity.START))
+        p.translationX = h.translationX + h.width / 2f - w / 2f
+        p.translationY = h.translationY + h.height * 0.95f - hh * 0.7f
+        p.play()
+    }
+
+    /** Easter egg: "Ho ho ho!" above Santa; any tap removes it, and nothing under it reacts meanwhile. */
+    private fun showBubble(anchor: View, ax: Float, ay: Float) {
+        val o = bubbleOverlay ?: return
+        o.removeAllViews()
+        val b = SpeechBubbleView(ctx, "Ho ho ho!", ui.pxF(24f), ui.pxF(1f))
+        o.addView(b, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        val a = IntArray(2)
+        val r = IntArray(2)
+        anchor.getLocationInWindow(a)
+        o.getLocationInWindow(r)
+        val tipX = a[0] - r[0] + ax
+        val tipY = a[1] - r[1] + ay - ui.pxF(2f)
+        b.measure(0, 0)
+        val lo = ui.pxF(8f)
+        val hi = maxOf(lo, o.width - b.measuredWidth - ui.pxF(8f))
+        b.translationX = (tipX - b.tailX + ui.pxF(2f)).coerceIn(lo, hi)
+        b.translationY = tipY - b.measuredHeight
+        o.visibility = View.VISIBLE
     }
 
     private fun showDog() {
@@ -322,10 +406,17 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             val clockFrame = android.widget.FrameLayout(ctx).apply { clipChildren = false; clipToPadding = false }
             // WRAP_CONTENT: a MATCH_PARENT TextView keeps the width of its first text and ellipsizes later ones
             clockFrame.addView(clock, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            clockFrame.addView(SantaHatView(ctx).apply {
+            // Easter egg: a tap makes the hat hop one digit to the right (tilting the other way each
+            // time), and from the last digit back to the first, with a puff of snow
+            val hatView = SantaHatView(ctx).apply {
                 translationX = -ui.pxF(if (compact) 10f else 12f)
                 translationY = -ui.pxF(if (compact) 6f else 8f)
-            }, android.widget.FrameLayout.LayoutParams(
+                rotation = -HAT_TILT
+                setOnClickListener { hopHat() }
+            }
+            hat = hatView
+            hatFrame = clockFrame
+            clockFrame.addView(hatView, android.widget.FrameLayout.LayoutParams(
                 ui.px(if (compact) 42f else 52f), ui.px(if (compact) 33f else 41f), Gravity.TOP or Gravity.START
             ))
             header.addView(clockFrame)
@@ -544,7 +635,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             isVerticalScrollBarEnabled = false
             addView(list)
         }, lp(MATCH_PARENT, 0, 1f))
-        if (Theme.christmas) col.addView(SleighView(ctx), lp(MATCH_PARENT, ui.px(72f)).apply { topMargin = ui.px(4f) })
+        if (Theme.christmas) col.addView(SleighView(ctx).apply {
+            onSantaTap = { x, y -> showBubble(this, x, y) }
+        }, lp(MATCH_PARENT, ui.px(72f)).apply { topMargin = ui.px(4f) })
         return col
     }
 
@@ -689,7 +782,12 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
     fun update() {
         val now = Date()
-        clock.text = SimpleDateFormat("HH.mm", FI).format(now)
+        val ct = SimpleDateFormat("HH.mm", FI).format(now)
+        if (clock.text.toString() != ct) {
+            clock.text = ct
+            // Keep the hat on its digit when the digits' widths change
+            if (hatIndex > 0 && hatAnim?.isRunning != true) clock.post { hat?.translationX = hatX(hatIndex) }
+        }
         date.text = SimpleDateFormat("cccc d.M.yyyy", FI).format(now).replaceFirstChar { it.uppercase() }
 
         checkTracking(now.time)

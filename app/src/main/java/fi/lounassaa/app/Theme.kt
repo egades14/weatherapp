@@ -485,6 +485,10 @@ class SantaHatView(ctx: Context) : View(ctx) {
 /** Santa in his sleigh pulled by a reindeer, for the empty bottom of the lunch panel. */
 class SleighView(ctx: Context) : View(ctx) {
     private val rein = Paint().apply { color = Theme.SILVER }
+    /** Easter egg: a tap on Santa's sleigh; gets the top of Santa's head in this view's coordinates. */
+    var onSantaTap: ((Float, Float) -> Unit)? = null
+    private var sleigh = android.graphics.RectF()
+    private var head = android.graphics.PointF()
 
     override fun onDraw(c: Canvas) {
         val gap = 6
@@ -501,6 +505,106 @@ class SleighView(ctx: Context) : View(ctx) {
         c.drawLine(x0 + 25 * px, y0 + 9.5f * px, dx + 16 * px, y0 + 10.5f * px, rein)
         PixelArt.draw(c, PixelArt.SLEIGH, x0, y0, px)
         PixelArt.draw(c, PixelArt.REINDEER, dx, y0, px)
+        sleigh.set(x0, y0, x0 + sw * px, y0 + PixelArt.height(PixelArt.SLEIGH) * px)
+        head.set(x0 + 12 * px, y0)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (onSantaTap == null || sleigh.isEmpty) return false
+        val hit = sleigh.contains(e.x, e.y)
+        return when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> hit
+            android.view.MotionEvent.ACTION_UP -> {
+                if (hit) onSantaTap?.invoke(head.x, head.y)
+                true
+            }
+            else -> true
+        }
+    }
+}
+
+/**
+ * Speech bubble with [text]; its tail points down to its own bottom left area. Sized to the text.
+ * [tailX] tells where along the bottom the tail tip is (pixels from the left).
+ */
+class SpeechBubbleView(ctx: Context, private val text: String, textPx: Float, private val unit: Float) : View(ctx) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#f7f3e6") }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#1a1410")
+        style = Paint.Style.STROKE
+        strokeWidth = unit * 2.5f
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#8e1525")
+        textSize = textPx
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    private val pad = unit * 16f
+    val tail = unit * 14f
+    val tailX get() = pad + unit * 10f
+    val bubbleW = ink.measureText(text) + 2 * pad
+    val bubbleH = textPx * 1.25f + 2 * pad * 0.75f
+
+    override fun onMeasure(w: Int, h: Int) {
+        setMeasuredDimension((bubbleW + edge.strokeWidth * 2).toInt(), (bubbleH + tail + edge.strokeWidth * 2).toInt())
+    }
+
+    override fun onDraw(c: Canvas) {
+        val o = edge.strokeWidth
+        val r = unit * 14f
+        val path = Path().apply {
+            addRoundRect(android.graphics.RectF(o, o, o + bubbleW, o + bubbleH), r, r, Path.Direction.CW)
+            val tx = o + tailX
+            moveTo(tx + unit * 8f, o + bubbleH - 1)
+            lineTo(tx - unit * 2f, o + bubbleH + tail)
+            lineTo(tx + unit * 20f, o + bubbleH - 1)
+            close()
+        }
+        path.fillType = Path.FillType.WINDING
+        c.drawPath(path, fill)
+        c.drawPath(path, edge)
+        // Cover the stroke where the tail joins the bubble
+        c.drawRect(o + tailX + unit * 8f, o + bubbleH - o * 1.5f, o + tailX + unit * 19f, o + bubbleH + o * 0.5f, fill)
+        val fm = ink.fontMetrics
+        c.drawText(text, o + pad, o + bubbleH / 2 - (fm.ascent + fm.descent) / 2, ink)
+    }
+}
+
+/** A short puff of pixel snow around its centre; removes itself when done. */
+class SnowPuffView(ctx: Context, private val unit: Float) : View(ctx) {
+    private val paint = Paint()
+    private val colors = intArrayOf(Color.parseColor("#f7f3e6"), Color.WHITE, Color.parseColor("#c9d6e0"))
+    private var t = 0f
+    private val n = 14
+
+    fun play() {
+        val a = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(520)
+        a.interpolator = android.view.animation.DecelerateInterpolator()
+        a.addUpdateListener { t = it.animatedValue as Float; invalidate() }
+        a.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                (parent as? android.view.ViewGroup)?.removeView(this@SnowPuffView)
+            }
+        })
+        a.start()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val cx = width / 2f
+        val cy = height * 0.7f
+        val u = maxOf(2f, kotlin.math.round(unit * 2f))
+        for (i in 0 until n) {
+            // Fan out sideways and up, a little down
+            val ang = Math.toRadians(200.0 + i * (140.0 / (n - 1))).toFloat()
+            val dist = (0.55f + (i * 37 % 10) / 22f) * width * 0.45f * t
+            val x = cx + kotlin.math.cos(ang) * dist
+            val y = cy + kotlin.math.sin(ang) * dist * 0.6f + t * t * unit * 10f
+            paint.color = colors[i % colors.size]
+            paint.alpha = ((1f - t) * 255).toInt()
+            c.drawRect(x - u / 2, y - u / 2, x + u / 2, y + u / 2, paint)
+        }
     }
 }
 
