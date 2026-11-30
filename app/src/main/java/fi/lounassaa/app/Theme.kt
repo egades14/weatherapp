@@ -22,6 +22,8 @@ data class Palette(
     val chip: Int,
     val grid: Int,
     val nowLine: Int,
+    /** Full-height hour lines (00, 06, 12, 18), a little lighter than [grid]. */
+    val hourLine: Int,
 )
 
 enum class ThemeId(val label: String, val from: MonthDay?, val to: MonthDay?) {
@@ -50,6 +52,7 @@ object Theme {
         bg = Color.parseColor("#0f1418"), card = Color.parseColor("#1a2128"),
         fg = Color.parseColor("#f2f4f6"), muted = Color.parseColor("#93a0ab"),
         chip = Color.parseColor("#2a333c"), grid = Color.parseColor("#2a333c"), nowLine = Color.parseColor("#5c6873"),
+        hourLine = Color.parseColor("#36414b"),
     )
 
     // Spruce green night: fg 12.9:1, muted 9.0:1, gold 8.3:1, silver 9.2:1 on the card colour
@@ -57,6 +60,7 @@ object Theme {
         bg = Color.parseColor("#0c1d16"), card = Color.parseColor("#14301f"),
         fg = Color.parseColor("#f7f3e6"), muted = Color.parseColor("#c3d1c4"),
         chip = Color.parseColor("#1f4a31"), grid = Color.parseColor("#2b4a37"), nowLine = Color.parseColor("#7f9c88"),
+        hourLine = Color.parseColor("#3b6349"),
     )
 
     val GOLD = Color.parseColor("#e8c15a")

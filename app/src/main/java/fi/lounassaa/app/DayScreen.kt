@@ -744,6 +744,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         PrecipKind.SNOW to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 230, 237, 243) },
     )
     private val nowLine = Paint(grid).apply { color = if (Theme.christmas) Theme.NOW_RED else Theme.p.nowLine }
+    private val hourLine = Paint(grid).apply { color = Theme.p.hourLine }
     private val darkPaint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
     /** Sunrise yellow, sunset deep orange-red (≥ 5:1 on every card colour). */
     private val risePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -846,12 +847,6 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         for ((a, b) in d.dark) c.drawRect(x(a), top, x(b), bottom, darkPaint)
         if (Theme.christmas) {
             Snow.draw(c, left, top, right, bottom, ui.pxF(1f))
-            // Pixel decorations behind the curves: cabin and snowman at the bottom of the past half,
-            // ornaments hanging at the top of the future half (below the sunrise/sunset row)
-            val nx = x(d.now)
-            val plotH = bottom - top
-            drawCabinScene(c, left + ui.pxF(10f), bottom - ui.pxF(2f), (nx - left) * 0.5f, plotH * 0.3f)
-            drawOrnaments(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)
         }
 
         // Temperature grid
@@ -873,12 +868,22 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             val ts = cal.timeInMillis
             if (ts >= d.start && cal.get(Calendar.HOUR_OF_DAY) % 6 == 0) {
                 val xx = x(ts)
+                c.drawLine(xx, top, xx, axisBottom, hourLine)
                 c.drawLine(xx, axisBottom, xx, axisBottom + ui.pxF(5f), grid)
                 c.drawLine(xx, top - ui.pxF(5f), xx, top, grid)
                 val s = String.format(FI, "%02d", cal.get(Calendar.HOUR_OF_DAY))
                 c.drawText(s, xx - label.measureText(s) / 2, axisBottom + ui.pxF(22f), label)
             }
             cal.add(Calendar.HOUR_OF_DAY, 1)
+        }
+
+        // Christmas pixel decorations over the grid but behind the curves: cabin and snowman at the bottom
+        // of the past half, ornaments hanging at the top of the future half (below the sunrise/sunset row)
+        if (Theme.christmas) {
+            val nx = x(d.now)
+            val plotH = bottom - top
+            drawCabinScene(c, left + ui.pxF(10f), bottom - ui.pxF(2f), (nx - left) * 0.5f, plotH * 0.3f)
+            drawOrnaments(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)
         }
 
         // Precipitation bars in the two lowest temperature steps, coloured by type
@@ -997,6 +1002,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         strokeCap = Paint.Cap.ROUND
     }
     private val nowLine = Paint(grid).apply { color = if (Theme.christmas) Theme.NOW_RED else Theme.p.nowLine }
+    private val hourLine = Paint(grid).apply { color = Theme.p.hourLine }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
@@ -1033,6 +1039,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             val ts = cal.timeInMillis
             if (ts >= d.start && cal.get(Calendar.HOUR_OF_DAY) % 6 == 0) {
                 val xx = x(ts)
+                c.drawLine(xx, top, xx, bottom, hourLine)
                 c.drawLine(xx, bottom, xx, bottom + ui.pxF(5f), grid)
                 c.drawLine(xx, top - ui.pxF(5f), xx, top, grid)
             }
