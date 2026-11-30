@@ -305,7 +305,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         b.measure(0, 0)
         val lo = ui.pxF(8f)
         val hi = maxOf(lo, frame.width - b.measuredWidth - ui.pxF(8f))
-        b.translationX = (tipX - b.tailX + ui.pxF(2f)).coerceIn(lo, hi)
+        b.translationX = (tipX - b.tailX - ui.pxF(2.5f)).coerceIn(lo, hi)
         b.translationY = tipY - b.measuredHeight
         o.visibility = View.VISIBLE
         // Goes away by itself after 7 seconds (unless a newer bubble replaced it)
@@ -1134,6 +1134,25 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         }
     }
 
+    /** Snowman: 0 standing, 1 sunk; between while moving. 1 % of taps it sinks; the next tap brings it back. */
+    private var sinkT = 0f
+    private var sunk = false
+    private var sinkAnim: android.animation.ValueAnimator? = null
+
+    private fun snowmanTap() {
+        if (sinkAnim?.isRunning == true) return
+        if (!sunk && Math.random() >= 0.01) {
+            toggleRake()
+            return
+        }
+        sunk = !sunk
+        sinkAnim = android.animation.ValueAnimator.ofFloat(sinkT, if (sunk) 1f else 0f).setDuration(if (sunk) 1600 else 1200).apply {
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            addUpdateListener { sinkT = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
     private fun toggleRake() {
         rakeAnim?.cancel()
         rakeUp = !rakeUp
@@ -1278,7 +1297,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             return when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> onCabin || onSnowman
                 android.view.MotionEvent.ACTION_UP -> {
-                    if (onCabin) smoke() else if (onSnowman) toggleRake()
+                    if (onCabin) smoke() else if (onSnowman) snowmanTap()
                     true
                 }
                 else -> true
@@ -1410,7 +1429,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                     c, scene,
                     if (crosses(scene.cabin)) 90 else 255,
                     if (crosses(scene.snowman)) 90 else 255,
-                    rakeT, windowFrame,
+                    rakeT, windowFrame, sinkT,
                 )
             }
             drawOrnaments(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)
@@ -1514,6 +1533,8 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
     var onTreeTap: ((Float, Float) -> Unit)? = null
     private var dogRect: android.graphics.RectF? = null
     private var tree: TreeScene? = null
+    private val gifts = GiftPile()
+    private val remake = Runnable { invalidate() }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
@@ -1522,11 +1543,20 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         val slop = ui.pxF(8f)
         fun inside(r: android.graphics.RectF) = e.x >= r.left - slop && e.x <= r.right + slop && e.y >= r.top - slop && e.y <= r.bottom + slop
         val onDog = inside(sc.dog)
-        val onTree = inside(sc.tree)
+        val onGifts = sc.gifts.contains(e.x, e.y)
+        val onTree = !onGifts && inside(sc.tree)
         return when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> onDog || onTree
+            android.view.MotionEvent.ACTION_DOWN -> onDog || onTree || onGifts
             android.view.MotionEvent.ACTION_UP -> {
-                if (onDog) onDogTap?.invoke() else if (onTree) onTreeTap?.invoke(sc.starX, sc.starY)
+                if (onDog) onDogTap?.invoke()
+                else if (onGifts) {
+                    if (gifts.burn()) {
+                        invalidate()
+                        // Wake up to remake the presents five minutes after the last one burned
+                        removeCallbacks(remake)
+                        postDelayed(remake, 5 * 60_000L + 500)
+                    }
+                } else if (onTree) onTreeTap?.invoke(sc.starX, sc.starY)
                 true
             }
             else -> true
@@ -1624,7 +1654,8 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Christmas: tree and presents in the empty future half
         if (Theme.christmas) {
             val edge = w - ui.pxF(16f)
-            tree = PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f)
+            tree = PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f, gifts)
+            if (gifts.active()) postInvalidateOnAnimation()
             dogRect = tree?.dog
         }
 

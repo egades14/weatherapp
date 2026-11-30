@@ -472,7 +472,7 @@ object PixelArt {
      * and ending at [right]; fits in [maxW] × [maxH]. The dog is drawn at 3/4 of the tree's pixel
      * size, so it is about as tall as the tree and easy to make out.
      */
-    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float): TreeScene? {
+    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float, gifts: GiftPile? = null): TreeScene? {
         val treeW = width(TREE) + 1 + width(GIFTS)
         val unitsW = treeW + 3 + width(DOG) * 0.75f
         val unitsH = maxOf(height(TREE).toFloat(), height(DOG) * 0.75f)
@@ -481,21 +481,179 @@ object PixelArt {
         val dogPx = maxOf(1, kotlin.math.round(px * 0.75f).toInt())
         val x = right - treeW * px
         draw(c, TREE, x, bottom - height(TREE) * px, px)
-        draw(c, GIFTS, x + (width(TREE) + 1) * px, bottom - height(GIFTS) * px, px)
+        val gx = x + (width(TREE) + 1) * px
+        if (gifts == null) draw(c, GIFTS, gx, bottom - height(GIFTS) * px, px)
         val dx = x - 3 * px - width(DOG) * dogPx
         val dy = bottom - height(DOG) * dogPx
         draw(c, DOG, dx, dy, dogPx)
         val treeTop = bottom - height(TREE) * px
-        return TreeScene(
+        val scene = TreeScene(
             android.graphics.RectF(dx, dy, dx + width(DOG) * dogPx, bottom),
             android.graphics.RectF(x, treeTop, x + width(TREE) * px, bottom),
             x + 8.5f * px, treeTop + 1.5f * px, px,
+            android.graphics.RectF(gx, bottom - height(GIFTS) * px, gx + width(GIFTS) * px, bottom),
         )
+        gifts?.draw(c, scene)
+        return scene
     }
 }
 
 /** Where the dog and the tree were drawn, and the star on top of the tree. */
-class TreeScene(val dog: android.graphics.RectF, val tree: android.graphics.RectF, val starX: Float, val starY: Float, val px: Int)
+class TreeScene(
+    val dog: android.graphics.RectF, val tree: android.graphics.RectF, val starX: Float, val starY: Float, val px: Int,
+    val gifts: android.graphics.RectF,
+)
+
+/**
+ * The three presents under the tree. A tap burns a random remaining one to ashes; five minutes after the
+ * last one burned, the star shines with a holy light and makes them all anew.
+ */
+class GiftPile {
+    private val state = IntArray(3)            // 0 there, 1 burning, 2 ashes, 3 coming back
+    private val since = LongArray(3)
+    private var restoreAt = 0L
+    var lastBurn = 0L
+        private set
+    private val paint = Paint()
+
+    private companion object {
+        const val BURN = 1800L
+        const val HALO = 1300L
+        const val REMAKE = 1700L
+        const val WAIT = 5 * 60_000L
+        // Sprites and their places in the pile (art pixels from the pile's left, rows from its top)
+        val SPRITES = arrayOf(
+            arrayOf("KKKKKK", "KRRGRK", "KRRGRK", "KGGGGK", "KRRGRK", "KKKKKK"),
+            arrayOf(".KK.KK.", ".KGKGK.", "KKKGKKK", "KWWGWWK", "KWWGWWK", "KGGGGGK", "KWWGWWK", "KWWGWWK", "KWWGWWK", "KKKKKKK"),
+            arrayOf("KKKKKK", "KRRRGK", "KRRRGK", "KGGGGK", "KRRRGK", "KKKKKK"),
+        )
+        val COL = intArrayOf(0, 5, 11)
+        val ROW = intArrayOf(4, 0, 4)
+        val FIRE = intArrayOf(Color.parseColor("#fff2a8"), Color.parseColor("#ffb347"), Color.parseColor("#ff7043"), Color.parseColor("#d2283c"))
+    }
+
+    private fun now() = android.os.SystemClock.uptimeMillis()
+
+    /** Burns one of the remaining presents; false if none is left or something is going on. */
+    fun burn(): Boolean {
+        val t = now()
+        if (restoreAt != 0L || state.any { it == 1 }) return false
+        val left = (0 until 3).filter { state[it] == 0 }
+        if (left.isEmpty()) return false
+        val i = left.random()
+        state[i] = 1
+        since[i] = t
+        lastBurn = t
+        return true
+    }
+
+    /** True while something moves (the view keeps redrawing), or while waiting to remake the presents. */
+    fun active(): Boolean = state.any { it == 1 || it == 3 } || restoreAt != 0L
+
+    fun waiting(): Boolean = state.any { it == 2 }
+
+    fun draw(c: Canvas, s: TreeScene) {
+        val t = now()
+        val px = s.px
+        val f = px.toFloat()
+        val ox = s.gifts.left
+        val oy = s.gifts.top
+        for (i in 0 until 3) if (state[i] == 1 && t - since[i] >= BURN) state[i] = 2
+        if (restoreAt == 0L && lastBurn != 0L && state.none { it == 1 } && state.any { it == 2 } && t - lastBurn >= WAIT) {
+            restoreAt = t
+        }
+        // Remake: halo around the star first, then light comes down and the presents appear
+        var remake = -1f
+        if (restoreAt != 0L) {
+            val rt = t - restoreAt
+            val halo = (rt / HALO.toFloat()).coerceAtMost(1f)
+            val fade = if (rt > HALO + REMAKE) 1f - ((rt - HALO - REMAKE) / 500f).coerceIn(0f, 1f) else 1f
+            for (k in 0 until 10) {
+                val ang = Math.toRadians(k * 36.0 + rt / 12.0)
+                val len = f * (4f + 6f * halo) * (if (k % 2 == 0) 1.3f else 0.8f)
+                paint.color = if (k % 2 == 0) Color.parseColor("#fff2a8") else Color.WHITE
+                paint.alpha = (200 * halo * fade).toInt()
+                paint.strokeWidth = f * 0.6f
+                c.drawLine(s.starX, s.starY, s.starX + kotlin.math.cos(ang).toFloat() * len, s.starY + kotlin.math.sin(ang).toFloat() * len, paint)
+            }
+            paint.color = Color.parseColor("#fff2a8")
+            paint.alpha = (90 * halo * fade).toInt()
+            c.drawCircle(s.starX, s.starY, f * (3f + 2f * kotlin.math.sin(rt / 120f)), paint)
+            if (rt >= HALO) {
+                remake = ((rt - HALO) / REMAKE.toFloat()).coerceAtMost(1f)
+                for (i in 0 until 3) if (state[i] == 2) { state[i] = 3; since[i] = t }
+            }
+            if (rt > HALO + REMAKE + 500) {
+                for (i in 0 until 3) if (state[i] == 3) state[i] = 0
+                restoreAt = 0L
+                lastBurn = 0L
+            }
+        }
+        for (i in 0 until 3) {
+            val sp = SPRITES[i]
+            val x = ox + COL[i] * f
+            val y = oy + ROW[i] * f
+            val w = sp[0].length * f
+            val h = sp.size * f
+            val base = oy + 10 * f
+            when (state[i]) {
+                0 -> PixelArt.draw(c, sp, x, y, px)
+                1 -> {
+                    val a = ((t - since[i]) / BURN.toFloat()).coerceIn(0f, 1f)
+                    // The present chars and sinks while flames rise from it
+                    val keep = 1f - a
+                    c.save()
+                    c.clipRect(x, base - h * keep, x + w, base)
+                    PixelArt.draw(c, sp, x, y + h * a, px, (255 * (1f - a * 0.6f)).toInt())
+                    paint.color = Color.BLACK
+                    paint.alpha = (170 * a).toInt()
+                    c.drawRect(x + f, y + h * a, x + w - f, base - f, paint)
+                    c.restore()
+                    for (k in 0 until 16) {
+                        val life = ((t / 90f + k * 0.37f) % 1f)
+                        val fx = x + f + ((k * 7) % (sp[0].length - 1).coerceAtLeast(1)) * f
+                        val fy = base - h * keep - life * f * (4f + (k % 3) * 2f)
+                        paint.color = FIRE[(k + (t / 80).toInt()) % FIRE.size]
+                        paint.alpha = ((1f - life) * 255 * (1f - a * 0.5f)).toInt()
+                        c.drawRect(fx, fy, fx + f, fy + f, paint)
+                    }
+                    if (a > 0.6f) ashes(c, x, base, sp[0].length, f, ((a - 0.6f) / 0.4f * 255).toInt())
+                }
+                2 -> ashes(c, x, base, sp[0].length, f, 255)
+                3 -> {
+                    val a = remake.coerceIn(0f, 1f)
+                    ashes(c, x, base, sp[0].length, f, (255 * (1f - a)).toInt())
+                    // Column of light from the star, then the present fades in with sparkles
+                    paint.color = Color.parseColor("#fff2a8")
+                    paint.alpha = (120 * kotlin.math.sin(Math.PI * a)).toInt()
+                    paint.strokeWidth = f
+                    c.drawLine(s.starX, s.starY, x + w / 2, y, paint)
+                    PixelArt.draw(c, sp, x, y, px, (255 * a).toInt())
+                    for (k in 0 until 6) {
+                        val ph = ((t / 150f + k * 0.29f) % 1f)
+                        paint.color = Color.WHITE
+                        paint.alpha = ((1f - ph) * 255 * (1f - a * 0.7f)).toInt()
+                        val sx2 = x + ((k * 5) % sp[0].length) * f
+                        val sy2 = y + h - ph * (h + 2 * f)
+                        c.drawRect(sx2, sy2, sx2 + f, sy2 + f, paint)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun ashes(c: Canvas, x: Float, base: Float, cols: Int, f: Float, alpha: Int) {
+        if (alpha <= 0) return
+        for (q in 0 until cols) {
+            val hgt = if (q == 0 || q == cols - 1) 1 else 2
+            for (r in 0 until hgt) {
+                paint.color = if ((q * 3 + r) % 4 == 0) Color.parseColor("#3a3d40") else if (r == 1) Color.parseColor("#8a9096") else Color.parseColor("#6e7378")
+                paint.alpha = alpha.coerceIn(0, 255)
+                c.drawRect(x + q * f, base - (r + 1) * f, x + (q + 1) * f, base - r * f, paint)
+            }
+        }
+    }
+}
 
 /** Where the cabin and the snowman are drawn (screen coordinates). */
 class CabinScene(val px: Int, val left: Float, val bottom: Float) {
@@ -530,7 +688,7 @@ private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
  * where a temperature line crosses them; [rake] 0…1 raises the snowman's rake out of the snow;
  * [windowFrame] ≥ 0 makes the light in the window dance (frame number; negative: still).
  */
-fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int) {
+fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int, sink: Float = 0f) {
     val px = s.px
     val f = px.toFloat()
     PixelArt.draw(c, PixelArt.CABIN, s.left, s.bottom - PixelArt.height(PixelArt.CABIN) * px, px, cabinAlpha)
@@ -545,9 +703,16 @@ fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int,
         PixelArt.draw(c, PixelArt.RAKE, rx, y, px, snowmanAlpha)
         c.restore()
     }
-    PixelArt.draw(c, PixelArt.SNOWMAN, s.snowmanLeft, s.bottom - PixelArt.height(PixelArt.SNOWMAN) * px, px, snowmanAlpha)
+    // Snowman (sinks into the snow when [sink] > 0; the part below the ground is hidden)
+    if (sink < 1f) {
+        val sh = PixelArt.height(PixelArt.SNOWMAN) * px
+        c.save()
+        c.clipRect(s.snowmanLeft - f, s.bottom - sh - 4 * f, s.snowmanLeft + 13 * f, s.bottom - f)
+        PixelArt.draw(c, PixelArt.SNOWMAN, s.snowmanLeft, s.bottom - sh + sink * sh, px, snowmanAlpha)
+        c.restore()
+    }
     // Stick arm reaching for the rake once it is up
-    if (rake > 0.85f) {
+    if (rake > 0.85f && sink < 0.3f) {
         val arm = Paint().apply { color = Color.parseColor("#6b4420"); alpha = snowmanAlpha }
         val ay = s.bottom - 7 * f
         c.drawRect(s.snowmanLeft + 10 * f, ay, s.snowmanLeft + 13 * f, ay + f, arm)
@@ -556,13 +721,15 @@ fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int,
     // Smooth snow bank along the ground, rising gently against the cabin walls and the snowman; the
     // height changes by at most one art pixel per column and tapers to nothing at both ends
     val cols = ((s.snowman.right - s.left) / f).toInt() + 4
-    val walls = floatArrayOf(5f, 28f, 31f, 43f)
+    // Mounds only against the cabin walls; by the snowman they would blend into it
+    val walls = floatArrayOf(5f, 28f)
     var prev = 0
     snowPaint.alpha = maxOf(cabinAlpha, snowmanAlpha)
     snowShade.alpha = snowPaint.alpha
     for (i in -3 until cols) {
         val fi = i.toFloat()
         var hv = 1.5f + 0.6f * kotlin.math.sin(fi / 4.7f) + 0.35f * kotlin.math.sin(fi / 2.3f + 1.1f)
+        if (fi > 30f) hv = minOf(hv, 1.4f)
         for (wcol in walls) hv += 1.6f * kotlin.math.exp(-(fi - wcol) * (fi - wcol) / 5f)
         val edge = minOf(i + 3, cols - 1 - i).toFloat()
         hv = minOf(hv, edge * 0.8f + 0.5f)
@@ -638,13 +805,15 @@ class SleighView(ctx: Context) : View(ctx) {
     private var deer = android.graphics.RectF()
     private var head = android.graphics.PointF()
 
-    private enum class Deer { HERE, RUNNING, GONE, RISING, WALKING }
+    private enum class Deer { HERE, RUNNING, TOP, GONE, RISING, WALKING }
     private var state = Deer.HERE
     private var since = 0L
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private companion object {
         const val RUN_MS = 1700L
+        /** Along the top of the screen, right to left, over the buttons. */
+        const val TOP_MS = 3200L
         const val AWAY_MS = 5 * 60_000L
         // An unhurried trot back
         const val RISE_MS = 4800L
@@ -688,6 +857,8 @@ class SleighView(ctx: Context) : View(ctx) {
         var frameB = false
         var reinFromSleigh = true
         var showDeer = true
+        var mirror = false
+        var tilt = 0f
         when (state) {
             Deer.HERE -> {}
             Deer.RUNNING -> {
@@ -696,6 +867,21 @@ class SleighView(ctx: Context) : View(ctx) {
                 deerX = home + dist * a * a
                 deerY = y0 - kotlin.math.abs(kotlin.math.sin(t / 70.0)).toFloat() * 2 * f
                 frameB = (t / 90) % 2 == 1L
+                tilt = if (frameB) -5f else 4f
+                reinFromSleigh = false
+                if (a >= 1f) set(Deer.TOP)
+            }
+            Deer.TOP -> {
+                // Gallop from beyond the right edge to beyond the left along the top, bounding up and down
+                val a = (t / TOP_MS.toFloat()).coerceAtMost(1f)
+                val fromX = screenW - loc[0] + 10 * f
+                val toX = -loc[0] - dw * f - 30 * f
+                deerX = fromX + (toX - fromX) * a
+                val topY = -loc[1] + 34 * f
+                deerY = topY - kotlin.math.abs(kotlin.math.sin(t / 110.0)).toFloat() * 6 * f
+                frameB = (t / 110) % 2 == 1L
+                tilt = (kotlin.math.cos(t / 110.0) * 7).toFloat()
+                mirror = true
                 reinFromSleigh = false
                 if (a >= 1f) {
                     set(Deer.GONE)
@@ -723,20 +909,45 @@ class SleighView(ctx: Context) : View(ctx) {
                 }
             }
         }
-        // Rein: from the sleigh's bow to the collar, or trailing behind a running reindeer
-        val collarX = deerX + 16 * f
-        val collarY = deerY + 10.5f * f
-        if (showDeer && state != Deer.RISING) {
-            if (reinFromSleigh) c.drawLine(bowX, bowY, collarX, collarY, rein)
-            else c.drawLine(collarX, collarY, collarX - 18 * f, collarY + 3 * f, rein)
+        // Snow under and around the sleigh and the reindeer's place
+        val ground = y0 + totalH * f
+        val cols = ((home + dw * f - x0) / f).toInt() + 8
+        for (i in -4 until cols) {
+            val fi = i.toFloat()
+            var hv = 1.4f + 0.5f * kotlin.math.sin(fi / 5.1f) + 0.3f * kotlin.math.sin(fi / 2.2f + 0.8f)
+            hv = minOf(hv, (minOf(i + 4, cols - 1 - i)) * 0.7f + 0.3f)
+            val hgt = kotlin.math.round(hv).toInt()
+            if (hgt <= 0) continue
+            val x = x0 + i * f
+            c.drawRect(x, ground - hgt * f, x + f, ground, snowPaint)
+            c.drawRect(x, ground, x + f, ground + f, snowShade)
         }
         PixelArt.draw(c, PixelArt.SLEIGH, x0, y0, px)
-        if (showDeer) PixelArt.draw(c, if (frameB) PixelArt.REINDEER_B else PixelArt.REINDEER, deerX, deerY, px)
+        if (showDeer) {
+            val dh = PixelArt.height(PixelArt.REINDEER) * f
+            val cx = deerX + dw * f / 2
+            val cy = deerY + dh / 2
+            if (reinFromSleigh && state != Deer.RISING) {
+                c.drawLine(bowX, bowY, deerX + 16 * f, deerY + 10.5f * f, rein)
+            }
+            c.save()
+            if (mirror) c.scale(-1f, 1f, cx, cy)
+            if (tilt != 0f) c.rotate(tilt, cx, cy + dh / 3)
+            // Rein trailing behind a running reindeer
+            if (!reinFromSleigh && state != Deer.RISING) {
+                c.drawLine(deerX + 16 * f, deerY + 10.5f * f, deerX - 4 * f, deerY + 14f * f, rein)
+            }
+            PixelArt.draw(c, if (frameB) PixelArt.REINDEER_B else PixelArt.REINDEER, deerX, deerY, px)
+            c.restore()
+        }
         sleigh.set(x0, y0, x0 + sw * px, y0 + PixelArt.height(PixelArt.SLEIGH) * px)
         deer.set(home, y0, home + dw * px, y0 + PixelArt.height(PixelArt.REINDEER) * px)
         head.set(x0 + 12 * f, y0)
         if (state != Deer.HERE && state != Deer.GONE) postInvalidateOnAnimation()
     }
+
+    private val snowPaint = Paint().apply { color = Color.parseColor("#f7f3e6") }
+    private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
 
     /** Small bob of a trot, one art pixel, in step with the legs. */
     private fun trot(t: Long, f: Float) = if ((t / STEP_MS) % 2 == 1L) f else 0f
@@ -783,18 +994,16 @@ class SpeechBubbleView(
     }
     private val pad = unit * 16f
     val tail = unit * 14f
-    val tailX get() = pad + unit * 10f
-    /** Text wrapped to at most [maxTextWidth]; the bubble is as narrow as the longest line. */
-    private val layout: android.text.StaticLayout = run {
-        val want = kotlin.math.ceil(ink.measureText(text)).toInt()
-        val wrap = minOf(want, maxTextWidth.toInt()).coerceAtLeast(1)
-        android.text.StaticLayout.Builder.obtain(text, 0, text.length, ink, wrap)
-            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, 1.05f)
-            .build()
-    }
-    private val textW = (0 until layout.lineCount).maxOf { layout.getLineWidth(it) }
+    /** Always the same width; only the height follows the text, so the tail stays in one place. */
+    private val layout: android.text.StaticLayout = android.text.StaticLayout.Builder
+        .obtain(text, 0, text.length, ink, maxTextWidth.toInt().coerceAtLeast(1))
+        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+        .setLineSpacing(0f, 1.05f)
+        .build()
+    private val textW = layout.width.toFloat()
     val bubbleW = textW + 2 * pad
+    /** Tail near the right end: the bubble opens to the left of Santa, where there is room. */
+    val tailX get() = bubbleW - pad - unit * 22f
     val bubbleH = layout.height + 2 * pad * 0.75f
 
     override fun onMeasure(w: Int, h: Int) {
@@ -807,16 +1016,16 @@ class SpeechBubbleView(
         val path = Path().apply {
             addRoundRect(android.graphics.RectF(o, o, o + bubbleW, o + bubbleH), r, r, Path.Direction.CW)
             val tx = o + tailX
-            moveTo(tx + unit * 8f, o + bubbleH - 1)
-            lineTo(tx - unit * 2f, o + bubbleH + tail)
-            lineTo(tx + unit * 20f, o + bubbleH - 1)
+            moveTo(tx - unit * 6f, o + bubbleH - 1)
+            lineTo(tx, o + bubbleH + tail)
+            lineTo(tx + unit * 12f, o + bubbleH - 1)
             close()
         }
         path.fillType = Path.FillType.WINDING
         c.drawPath(path, fill)
         c.drawPath(path, edge)
         // Cover the stroke where the tail joins the bubble
-        c.drawRect(o + tailX + unit * 8f, o + bubbleH - o * 1.5f, o + tailX + unit * 19f, o + bubbleH + o * 0.5f, fill)
+        c.drawRect(o + tailX - unit * 4f, o + bubbleH - o * 1.5f, o + tailX + unit * 10f, o + bubbleH + o * 0.5f, fill)
         c.save()
         c.translate(o + pad + (textW - layout.width) / 2f, o + pad * 0.75f)
         layout.draw(c)
