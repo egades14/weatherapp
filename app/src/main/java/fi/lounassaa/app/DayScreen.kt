@@ -110,8 +110,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         v.background = GradientDrawable().apply {
             setColor(CARD)
             cornerRadius = ui.pxF(14f)
-            // Christmas: thin gold edge
-            if (Theme.christmas) setStroke(ui.px(1f), (Theme.GOLD and 0xffffff) or (0x70 shl 24))
+            // Christmas: red edge
+            if (Theme.christmas) setStroke(ui.px(2f), Theme.RED)
         }
         val ph = ui.px(16f)
         val pv = ui.px(6f)
@@ -235,11 +235,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             // WRAP_CONTENT: a MATCH_PARENT TextView keeps the width of its first text and ellipsizes later ones
             clockFrame.addView(clock, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             clockFrame.addView(SantaHatView(ctx).apply {
-                rotation = -16f
-                translationX = -ui.pxF(if (compact) 12f else 15f)
-                translationY = -ui.pxF(if (compact) 8f else 10f)
+                translationX = -ui.pxF(if (compact) 10f else 12f)
+                translationY = -ui.pxF(if (compact) 6f else 8f)
             }, android.widget.FrameLayout.LayoutParams(
-                ui.px(if (compact) 40f else 50f), ui.px(if (compact) 34f else 42f), Gravity.TOP or Gravity.START
+                ui.px(if (compact) 42f else 52f), ui.px(if (compact) 33f else 41f), Gravity.TOP or Gravity.START
             ))
             header.addView(clockFrame)
         } else {
@@ -278,6 +277,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minHeight = ui.px(56f)
             visibility = View.GONE
             setOnClickListener { Updater.download(ctx) }
+            christmasButton(this)
         }
         header.addView(updateButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = ui.px(8f) })
         header.addView(Button(ctx).apply {
@@ -287,6 +287,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minHeight = ui.px(56f)
             minWidth = ui.px(120f)
             setOnClickListener { open(Screen.SETTINGS) }
+            christmasButton(this)
         })
         // Developer page; to be hidden later
         header.addView(Button(ctx).apply {
@@ -297,6 +298,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minWidth = ui.px(72f)
             alpha = 0.6f
             setOnClickListener { open(Screen.DEV) }
+            christmasButton(this)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(8f) })
         col.addView(header)
 
@@ -409,7 +411,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minWidth = ui.px(44f)
             minHeight = ui.px(40f)
             background = GradientDrawable().apply {
-                setColor(Theme.p.chip)
+                setColor(if (Theme.christmas) Theme.BUTTON else Theme.p.chip)
                 cornerRadius = ui.pxF(10f)
             }
             setOnClickListener { stepDay(step) }
@@ -514,6 +516,13 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             list.addItem(item)
         }
     }
+    /** Christmas: red button with cream text (6.7:1). */
+    private fun christmasButton(b: Button) {
+        if (!Theme.christmas) return
+        b.backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.BUTTON)
+        b.setTextColor(Theme.p.fg)
+    }
+
     private var trackingTriedAt = 0L
 
     /**
@@ -959,6 +968,11 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         }
         val nx = x(d.now)
         c.drawLine(nx, top, nx, bottom, nowLine)
+        // Christmas: tree and presents in the empty future half
+        if (Theme.christmas) {
+            val edge = w - ui.pxF(16f)
+            PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.6f, (bottom - top) * 0.95f)
+        }
 
         if (vals.isEmpty()) {
             val msg = "Ei sisämittauksia"

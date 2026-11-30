@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.view.View
 import java.time.LocalDate
 import java.time.MonthDay
@@ -64,6 +63,8 @@ object Theme {
     val SILVER = Color.parseColor("#c9d1d9")
     val RED = Color.parseColor("#d2283c")
     val SPRUCE = Color.parseColor("#2e6b3f")
+    /** Button red: cream text 6.7:1. */
+    val BUTTON = Color.parseColor("#a51d2f")
 
     @Volatile var id: ThemeId = ThemeId.DEFAULT
         private set
@@ -108,6 +109,17 @@ object Theme {
 
 /** Spruce garland along the top edge of the screen with red, gold and silver baubles. */
 class GarlandView(ctx: Context) : View(ctx) {
+    private val bowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.RED }
+    private val bowDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8e1525") }
+
+    private fun bow(c: Canvas, x: Float, y: Float, s: Float) {
+        c.drawPath(Path().apply { moveTo(x, y); lineTo(x - 1.6f * s, y - 0.9f * s); lineTo(x - 1.6f * s, y + 0.9f * s); close() }, bowPaint)
+        c.drawPath(Path().apply { moveTo(x, y); lineTo(x + 1.6f * s, y - 0.9f * s); lineTo(x + 1.6f * s, y + 0.9f * s); close() }, bowPaint)
+        c.drawPath(Path().apply { moveTo(x - 0.3f * s, y); lineTo(x - 0.9f * s, y + 2f * s); lineTo(x - 0.2f * s, y + 1.8f * s); close() }, bowDark)
+        c.drawPath(Path().apply { moveTo(x + 0.3f * s, y); lineTo(x + 0.9f * s, y + 2f * s); lineTo(x + 0.2f * s, y + 1.8f * s); close() }, bowDark)
+        c.drawCircle(x, y, 0.45f * s, bowDark)
+    }
+
     private val branch = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -142,111 +154,177 @@ class GarlandView(ctx: Context) : View(ctx) {
             ball.color = colors[i % colors.size]
             c.drawCircle(bx, h - r - 1f, r, ball)
             c.drawCircle(bx - r * 0.35f, h - r * 1.35f - 1f, r * 0.28f, shine)
-            c.drawCircle(x0, h * 0.14f, h * 0.09f, string)
+            // Red bow where two swags meet
+            bow(c, x0, h * 0.16f, h * 0.17f)
         }
+        bow(c, w, h * 0.16f, h * 0.17f)
     }
 }
 
-/** A Santa hat, drawn tilted on the clock. */
-class SantaHatView(ctx: Context) : View(ctx) {
-    private val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.RED }
-    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#f7f3e6") }
+/**
+ * Pixel art in the style of 16-bit console games: original sprites, one character per pixel,
+ * drawn with whole screen pixels per art pixel so the edges stay sharp.
+ */
+object PixelArt {
+    private val PALETTE = mapOf(
+        'K' to "#1a1410", 'R' to "#d2283c", 'r' to "#8e1525", 'W' to "#f7f3e6", 'w' to "#b9c2cc",
+        'S' to "#f1c6a6", 's' to "#d39478", 'B' to "#a0682f", 'b' to "#6b4420", 'H' to "#c4834a",
+        'G' to "#e8c15a", 'g' to "#b08a2e", 'E' to "#000000", 'N' to "#2a1c12", 'L' to "#222222",
+        'D' to "#3f8a53", 'd' to "#2e6b3f", 'Y' to "#fff2a8",
+    ).mapValues { Color.parseColor(it.value) }
+    private val paint = Paint().apply { isAntiAlias = false }
 
-    override fun onDraw(c: Canvas) {
-        val s = minOf(width / 48f, height / 40f)
-        c.save()
-        c.scale(s, s)
-        val cone = Path().apply {
-            moveTo(6f, 30f)
-            quadTo(14f, 6f, 30f, 6f)
-            quadTo(42f, 7f, 44f, 20f)
-            lineTo(40f, 21f)
-            quadTo(36f, 14f, 30f, 14f)
-            lineTo(38f, 30f)
-            close()
+    val SLEIGH = arrayOf(
+        "...........KKKK...............",
+        "..........KRRRRK..............",
+        ".........KRRRRRRKKK...........",
+        "........KRRRRRrrKWWK..........",
+        ".......KWWWWWWWKKWWK..........",
+        "......KWWWWWWWWWK.KK..........",
+        "......KSSKSSSKSSK.......KKK...",
+        "......KSSSSsSSSSK......KRRRK..",
+        ".....KWWWSSSSSWWWK....KRRRRK..",
+        ".....KWWWWWWWWWWWK.KKKKRRRK...",
+        "....KRWWWWWWWWWWRKKBBBBKRRK...",
+        "...KRRRWWWWWWWRRRKBbBBBKRRK...",
+        "...KRRRRRLLLRRRRKKKbBBKRRRK...",
+        "KK.KRRRRRLGLRRRRRKKKKKRRRK....",
+        "KRKKGGGGGGGGGGGGGGGGGGGRRK....",
+        "KRRRRRRRRGRRRRRRRRGRRRRRK.....",
+        ".KRRRRRRGRGRRRRRRGRGRRRRK.....",
+        "..KrrrrrrrrrrrrrrrrrrrrK......",
+        "...KKKKKKKKKKKKKKKKKKKK.......",
+        "....KwK......KwK...KwK........",
+        ".KKwwwwwwwwwwwwwwwwwwwwwwwK...",
+        "..KKKKKKKKKKKKKKKKKKKKKKKK....",
+    )
+    val REINDEER = arrayOf(
+        "...............K..K..K....",
+        "..............KbK.KbKKbK..",
+        "...............KbKKbKbK...",
+        "................KbbbbK....",
+        ".................KbbK.....",
+        "...............KKBBBKK....",
+        "..............KBKBBBBBK...",
+        "...............KBEBBBBBKK.",
+        "...............KBBBBBHHHNK",
+        "................KBBBBHHHK.",
+        "................KRRRRKKK..",
+        "...............KRGRRK.....",
+        "..KK..........KBBBBBK.....",
+        ".KWWKKKKKKKKKKBBBBBBK.....",
+        "..KWBBBBBBBBBBBBBBBBK.....",
+        "...KBBBBBBBBBBBBBBBBK.....",
+        "...KBBBBBBBBBBBBBBBK......",
+        "...KBBBHHHHHHHHHHBBK......",
+        "....KBBK.KBK..KBBKKBK.....",
+        "....KbK..KbK...KbK.KbK....",
+        "...KbK...KbK....KbK.KbK...",
+        "...KK....KKK....KK...KK...",
+    )
+    val TREE = arrayOf(
+        "........Y........",
+        ".......YYY.......",
+        "........Y........",
+        ".......KDK.......",
+        "......KDRDK......",
+        ".....KDGDDDK.....",
+        "....KddddwddK....",
+        ".....KDDDDDK.....",
+        "....KDRDDwDDK....",
+        "...KDDDDDDGDDK...",
+        "..KddddwddddddK..",
+        "...KDDDDDDDDDK...",
+        "..KDDGDDDDDRDDK..",
+        ".KDDDDDDRDDDDGDK.",
+        "KdddwddddddYddddK",
+        "......KbbbK......",
+        "......KbbbK......",
+        "......KKKKK......",
+    )
+    val GIFTS = arrayOf(
+        "......KK.KK.......",
+        "......KGKGK.......",
+        ".....KKKGKKK......",
+        ".....KWWGWWK......",
+        "KKKKKKWWGWWKKKKKK.",
+        "KRRGRKGGGGGKRRRGK.",
+        "KRRGRKWWGWWKRRRGK.",
+        "KGGGGKWWGWWKGGGGK.",
+        "KRRGRKWWGWWKRRRGK.",
+        "KKKKKKKKKKKKKKKKK.",
+    )
+    val HAT = arrayOf(
+        "...........KK.",
+        "..........KWWK",
+        "......KKKKKWWK",
+        ".....KRRRRRKK.",
+        "....KRRRRRrK..",
+        "...KRRRRRRrK..",
+        "..KRRRRRRRRrK.",
+        ".KRRRRRRRRRrK.",
+        "KWWWWWWWWWWWWK",
+        "KWwWWwWWWwWWWK",
+        ".KKKKKKKKKKKK.",
+    )
+
+    fun width(sprite: Array<String>) = sprite[0].length
+    fun height(sprite: Array<String>) = sprite.size
+
+    /** Draws [sprite] with its top left corner at (x, y), [px] screen pixels per art pixel. */
+    fun draw(c: Canvas, sprite: Array<String>, x: Float, y: Float, px: Int) {
+        val x0 = kotlin.math.round(x)
+        val y0 = kotlin.math.round(y)
+        sprite.forEachIndexed { row, line ->
+            line.forEachIndexed { col, ch ->
+                val color = PALETTE[ch] ?: return@forEachIndexed
+                paint.color = color
+                c.drawRect(x0 + col * px.toFloat(), y0 + row * px.toFloat(),
+                    x0 + (col + 1) * px.toFloat(), y0 + (row + 1) * px.toFloat(), paint)
+            }
         }
-        c.drawPath(cone, red)
-        c.drawRoundRect(RectF(2f, 27f, 42f, 36f), 4.5f, 4.5f, white)
-        c.drawCircle(43f, 22f, 4.5f, white)
-        c.restore()
+    }
+
+    /** Christmas tree with presents, standing on [bottom] and ending at [right]; fits in [maxW] × [maxH]. */
+    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float) {
+        val w = width(TREE) + 1 + width(GIFTS)
+        val h = height(TREE)
+        val px = minOf(maxW / w, maxH / h).toInt()
+        if (px < 1) return
+        val x = right - w * px
+        val y = bottom - h * px
+        draw(c, TREE, x, y, px)
+        draw(c, GIFTS, x + (width(TREE) + 1) * px, bottom - height(GIFTS) * px, px)
+    }
+}
+
+/** A Santa hat on the clock. */
+class SantaHatView(ctx: Context) : View(ctx) {
+    override fun onDraw(c: Canvas) {
+        val px = minOf(width / PixelArt.width(PixelArt.HAT), height / PixelArt.height(PixelArt.HAT))
+        if (px >= 1) PixelArt.draw(c, PixelArt.HAT, 0f, 0f, px)
     }
 }
 
 /** Santa in his sleigh pulled by a reindeer, for the empty bottom of the lunch panel. */
 class SleighView(ctx: Context) : View(ctx) {
-    private val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.GOLD }
-    private val goldLine = Paint(gold).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val silver = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Theme.SILVER
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.RED }
-    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#f7f3e6") }
-    private val skin = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#f1c6a6") }
-    private val sack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8b5a2b") }
-    private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3b2a1a") }
+    private val rein = Paint().apply { color = Theme.SILVER }
 
     override fun onDraw(c: Canvas) {
-        // Drawing units: 300 × 100
-        val s = minOf(width / 300f, height / 100f)
-        c.save()
-        c.translate((width - 300f * s) / 2f, (height - 100f * s) / 2f)
-        c.scale(s, s)
-
-        // Reins
-        silver.strokeWidth = 1.5f
-        c.drawLine(114f, 60f, 230f, 57f, silver)
-
-        // Reindeer, galloping right
-        goldLine.strokeWidth = 4.5f
-        c.drawLine(228f, 68f, 238f, 90f, goldLine)
-        c.drawLine(220f, 68f, 214f, 90f, goldLine)
-        c.drawLine(184f, 68f, 172f, 88f, goldLine)
-        c.drawLine(192f, 68f, 198f, 90f, goldLine)
-        c.drawOval(RectF(170f, 48f, 236f, 72f), gold)
-        c.drawOval(RectF(166f, 47f, 177f, 56f), gold)
-        c.drawPath(Path().apply {
-            moveTo(224f, 56f); lineTo(238f, 30f); lineTo(248f, 34f); lineTo(236f, 60f); close()
-        }, gold)
-        c.drawOval(RectF(236f, 24f, 258f, 38f), gold)
-        c.drawOval(RectF(250f, 29f, 266f, 38f), gold)
-        c.drawCircle(265f, 33f, 2.6f, dark)
-        c.drawCircle(248f, 29f, 1.6f, dark)
-        c.drawPath(Path().apply { moveTo(240f, 26f); lineTo(234f, 20f); lineTo(244f, 23f); close() }, gold)
-        goldLine.strokeWidth = 2.5f
-        c.drawLine(243f, 25f, 234f, 8f, goldLine)
-        c.drawLine(238f, 16f, 229f, 12f, goldLine)
-        c.drawLine(236f, 11f, 241f, 4f, goldLine)
-        c.drawLine(249f, 25f, 256f, 8f, goldLine)
-        c.drawLine(253f, 16f, 261f, 12f, goldLine)
-
-        // Santa and the sack of presents behind the sleigh's side
-        c.drawCircle(90f, 40f, 11f, sack)
-        c.drawCircle(57f, 44f, 15f, red)
-        c.drawCircle(60f, 21f, 8.5f, skin)
-        c.drawCircle(57f, 20.5f, 1.3f, dark)
-        c.drawCircle(63.5f, 20.5f, 1.3f, dark)
-        c.drawCircle(60.5f, 30f, 7.5f, white)
-        c.drawPath(Path().apply { moveTo(51f, 16f); lineTo(69f, 16f); lineTo(65f, 1f); close() }, red)
-        c.drawRect(50f, 14f, 70f, 18f, white)
-        c.drawCircle(65f, 2f, 3f, white)
-
-        // Sleigh
-        silver.strokeWidth = 3f
-        c.drawPath(Path().apply { moveTo(14f, 82f); lineTo(106f, 82f); quadTo(120f, 82f, 120f, 70f) }, silver)
-        c.drawLine(36f, 70f, 36f, 82f, silver)
-        c.drawLine(88f, 70f, 88f, 82f, silver)
-        c.drawPath(Path().apply {
-            moveTo(22f, 46f); lineTo(100f, 46f); quadTo(118f, 46f, 116f, 30f)
-            quadTo(126f, 44f, 108f, 70f); lineTo(30f, 70f); quadTo(20f, 70f, 22f, 46f); close()
-        }, red)
-        goldLine.strokeWidth = 2f
-        c.drawLine(24f, 47f, 104f, 47f, goldLine)
-        c.restore()
+        val gap = 6
+        val sw = PixelArt.width(PixelArt.SLEIGH)
+        val totalW = sw + gap + PixelArt.width(PixelArt.REINDEER)
+        val totalH = maxOf(PixelArt.height(PixelArt.SLEIGH), PixelArt.height(PixelArt.REINDEER))
+        val px = minOf(width / totalW, height / totalH)
+        if (px < 1) return
+        val x0 = ((width - totalW * px) / 2).toFloat()
+        val y0 = ((height - totalH * px) / 2).toFloat()
+        val dx = x0 + (sw + gap) * px
+        // Rein from the sleigh's bow to the reindeer's collar, one art pixel thick
+        rein.strokeWidth = px.toFloat()
+        c.drawLine(x0 + 25 * px, y0 + 9.5f * px, dx + 16 * px, y0 + 10.5f * px, rein)
+        PixelArt.draw(c, PixelArt.SLEIGH, x0, y0, px)
+        PixelArt.draw(c, PixelArt.REINDEER, dx, y0, px)
     }
 }
 
