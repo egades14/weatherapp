@@ -124,9 +124,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun buildRoot(): View {
         val frame = android.widget.FrameLayout(ctx)
         frame.addView(build())
-        if (Theme.christmas) frame.addView(GarlandView(ctx), android.widget.FrameLayout.LayoutParams(
-            MATCH_PARENT, ui.px(GARLAND_H), Gravity.TOP
-        ))
+        if (Theme.christmas) {
+            frame.addView(GarlandView(ctx), android.widget.FrameLayout.LayoutParams(
+                MATCH_PARENT, ui.px(GARLAND_H), Gravity.TOP
+            ))
+            frame.addView(CandyCaneView(ctx), android.widget.FrameLayout.LayoutParams(
+                MATCH_PARENT, ui.px(8f), Gravity.BOTTOM
+            ))
+        }
         overlay = android.widget.FrameLayout(ctx).apply {
             setBackgroundColor(Color.argb(170, 0, 0, 0))
             visibility = View.GONE
@@ -386,10 +391,13 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         indoorDetail = ind.third
 
         chart = ChartView(ctx, ui, indoorLegend = !compact)
-        main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { topMargin = gap })
+        // Christmas: tinsel garlands fill the gaps between the cards (same height, so the layout stays)
+        if (Theme.christmas) main.addView(TinselView(ctx, gold = true), lp(MATCH_PARENT, gap))
+        main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { if (!Theme.christmas) topMargin = gap })
         if (!compact) {
             indoorChart = IndoorChartView(ctx, ui)
-            main.addView(indoorChart, lp(MATCH_PARENT, 0, 0.3f).apply { topMargin = gap })
+            if (Theme.christmas) main.addView(TinselView(ctx, gold = false), lp(MATCH_PARENT, gap))
+            main.addView(indoorChart, lp(MATCH_PARENT, 0, 0.3f).apply { if (!Theme.christmas) topMargin = gap })
         }
 
         when (ui.mode) {
@@ -725,7 +733,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         PrecipKind.SLEET to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(210, 127, 156, 245) },
         PrecipKind.SNOW to Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(220, 230, 237, 243) },
     )
-    private val nowLine = Paint(grid).apply { color = Theme.p.nowLine }
+    private val nowLine = Paint(grid).apply { color = if (Theme.christmas) Theme.NOW_RED else Theme.p.nowLine }
     private val darkPaint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
     /** Sunrise yellow, sunset deep orange-red (≥ 5:1 on every card colour). */
     private val risePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -978,7 +986,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
     }
-    private val nowLine = Paint(grid).apply { color = Theme.p.nowLine }
+    private val nowLine = Paint(grid).apply { color = if (Theme.christmas) Theme.NOW_RED else Theme.p.nowLine }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
@@ -1025,7 +1033,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Christmas: tree and presents in the empty future half
         if (Theme.christmas) {
             val edge = w - ui.pxF(16f)
-            PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.6f, (bottom - top) * 0.95f)
+            PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f)
         }
 
         if (vals.isEmpty()) {

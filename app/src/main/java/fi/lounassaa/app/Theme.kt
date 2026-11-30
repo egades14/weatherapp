@@ -63,6 +63,8 @@ object Theme {
     val SILVER = Color.parseColor("#c9d1d9")
     val RED = Color.parseColor("#d2283c")
     val SPRUCE = Color.parseColor("#2e6b3f")
+    /** "Now" line in the charts: 3.6:1 on the card colour (non-text contrast ≥ 3:1). */
+    val NOW_RED = Color.parseColor("#e8414f")
     /** Button red: cream text 6.7:1. */
     val BUTTON = Color.parseColor("#a51d2f")
 
@@ -171,6 +173,7 @@ object PixelArt {
         'S' to "#f1c6a6", 's' to "#d39478", 'B' to "#a0682f", 'b' to "#6b4420", 'H' to "#c4834a",
         'G' to "#e8c15a", 'g' to "#b08a2e", 'E' to "#000000", 'N' to "#2a1c12", 'L' to "#222222",
         'D' to "#3f8a53", 'd' to "#2e6b3f", 'Y' to "#fff2a8", 'O' to "#ffb347", 'y' to "#ffe08a",
+        'T' to "#c8843c", 't' to "#8f5a26",
     ).mapValues { Color.parseColor(it.value) }
     private val paint = Paint().apply { isAntiAlias = false }
 
@@ -324,6 +327,35 @@ object PixelArt {
         "....................KKK.............",
     )
 
+    val DOG = arrayOf(
+        ".................KKKKKRRRRRKK.....",
+        "................KWWrRRRRRRRRRK....",
+        "................KWWKKRRRRRRRRK....",
+        ".................KKKWWWWWWWWWWK...",
+        "....K...............KTTTTTTTTK....",
+        "...KWK..............KttTTWTTTK....",
+        "...KWK.............KKttTTWETTKKKK.",
+        "....KWK...........KWWttTTWTTTWWNNK",
+        "....KWK...........KWWttTTWWWWWWWNK",
+        ".....KWK..........KWWWWWWWWWWWWWK.",
+        ".....KWKKKKKKKKKKKKWWWWWWWWWWwwwK.",
+        "......KWWWTTTTTWWWWWWWWWWKKKKKKK..",
+        "......KWWWTTTTTWWWWWWWWWWK........",
+        "......KWWWTTTTTWWWWWWWWKK.........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        ".......KWWwWWwwwwwWWwWWK..........",
+        ".......KWWKWWKKKKKWWKWWK..........",
+        ".......KWWKWWK...KWWKWWK..........",
+        ".......KWWKWWK...KWWKWWK..........",
+        ".......KWWWWWWK..KWWWWWWK.........",
+        "........KKKKKK....KKKKKK..........",
+        "..................................",
+    )
+
     fun width(sprite: Array<String>) = sprite[0].length
     fun height(sprite: Array<String>) = sprite.size
 
@@ -341,16 +373,22 @@ object PixelArt {
         }
     }
 
-    /** Christmas tree with presents, standing on [bottom] and ending at [right]; fits in [maxW] × [maxH]. */
+    /**
+     * Parson Russell terrier in a Santa hat, then a Christmas tree with presents, standing on [bottom]
+     * and ending at [right]; fits in [maxW] × [maxH]. The dog is drawn at 3/4 of the tree's pixel
+     * size, so it is about as tall as the tree and easy to make out.
+     */
     fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float) {
-        val w = width(TREE) + 1 + width(GIFTS)
-        val h = height(TREE)
-        val px = minOf(maxW / w, maxH / h).toInt()
-        if (px < 1) return
-        val x = right - w * px
-        val y = bottom - h * px
-        draw(c, TREE, x, y, px)
+        val treeW = width(TREE) + 1 + width(GIFTS)
+        val unitsW = treeW + 3 + width(DOG) * 0.75f
+        val unitsH = maxOf(height(TREE).toFloat(), height(DOG) * 0.75f)
+        val px = minOf(maxW / unitsW, maxH / unitsH).toInt()
+        if (px < 2) return
+        val dogPx = maxOf(1, kotlin.math.round(px * 0.75f).toInt())
+        val x = right - treeW * px
+        draw(c, TREE, x, bottom - height(TREE) * px, px)
         draw(c, GIFTS, x + (width(TREE) + 1) * px, bottom - height(GIFTS) * px, px)
+        draw(c, DOG, x - 3 * px - width(DOG) * dogPx, bottom - height(DOG) * dogPx, dogPx)
     }
 }
 
@@ -426,6 +464,52 @@ object Snow {
                 val dy = (Math.sin(ang) * r).toFloat()
                 c.drawLine(cx - dx, cy - dy, cx + dx, cy + dy, paint)
             }
+        }
+    }
+}
+
+/** Tinsel garland (gold or silver) in the gap between two cards. */
+class TinselView(ctx: Context, gold: Boolean) : View(ctx) {
+    private val colors = (if (gold) listOf("#e8c15a", "#fff2a8", "#b08a2e", "#e8c15a", "#ffffff")
+        else listOf("#c9d1d9", "#ffffff", "#8c96a0", "#c9d1d9", "#e6ecf2")).map { Color.parseColor(it) }
+    private val paint = Paint()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val u = maxOf(2f, kotlin.math.round(h / 7f))
+        val swags = maxOf(3, (w / (h * 9f)).toInt())
+        var x = 0f
+        var i = 0
+        while (x < w) {
+            val cy = h / 2 + kotlin.math.sin(x / w * Math.PI.toFloat() * 2 * swags) * h * 0.12f
+            for (k in -2..2) {
+                val hash = ((i * 73856093) xor ((k + 5) * 19349663)) and 0xffff
+                if (kotlin.math.abs(k) == 2 && hash % 3 == 0) continue
+                paint.color = colors[hash % colors.size]
+                val yy = cy - u / 2 + k * u * 0.8f + ((hash shr 4) % 3 - 1) * u * 0.4f
+                c.drawRect(x, yy, x + u, yy + u, paint)
+            }
+            x += u
+            i++
+        }
+    }
+}
+
+/** Red and white candy-cane stripe along the bottom edge of the screen. */
+class CandyCaneView(ctx: Context) : View(ctx) {
+    private val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.RED }
+
+    override fun onDraw(c: Canvas) {
+        val h = height.toFloat()
+        c.drawColor(Color.parseColor("#f7f3e6"))
+        val step = h * 2.2f
+        var x = -h
+        while (x < width + h) {
+            c.drawPath(Path().apply {
+                moveTo(x, h); lineTo(x + h, 0f); lineTo(x + h + step / 2, 0f); lineTo(x + step / 2, h); close()
+            }, red)
+            x += step
         }
     }
 }
