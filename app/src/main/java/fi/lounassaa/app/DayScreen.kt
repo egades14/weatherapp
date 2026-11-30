@@ -60,6 +60,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var outTemp: TextView
     private lateinit var updateButton: Button
     private var bells: View? = null
+    private var smokeOverlay: SmokeOverlayView? = null
     private var dogOverlay: View? = null
     private var historyMode = false
     private var historyLoadedAt = 0L
@@ -168,6 +169,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             frame.addView(CandyCaneView(ctx), android.widget.FrameLayout.LayoutParams(
                 MATCH_PARENT, ui.px(8f), Gravity.BOTTOM
             ))
+            // Chimney smoke on top of the cards (but under the pop-up windows)
+            smokeOverlay = SmokeOverlayView(ctx, ui.pxF(1f))
+            frame.addView(smokeOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         overlay = android.widget.FrameLayout(ctx).apply {
             setBackgroundColor(Color.argb(170, 0, 0, 0))
@@ -375,6 +379,15 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             setTitle("Alkupäivä")
             datePicker.maxDate = System.currentTimeMillis()
         }.show()
+    }
+
+    private fun smokeAt(from: View, x: Float, y: Float, level: Int) {
+        val o = smokeOverlay ?: return
+        val a = IntArray(2)
+        val r = IntArray(2)
+        from.getLocationInWindow(a)
+        o.getLocationInWindow(r)
+        o.puff(a[0] - r[0] + x, a[1] - r[1] + y, level)
     }
 
     private fun showDog() {
@@ -659,6 +672,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
         chart = ChartView(ctx, ui, indoorLegend = !compact).apply {
             onChangeRange = { chooseRange { loadHistory() } }
+            onSmoke = { x, y, level -> smokeAt(this, x, y, level) }
         }
         // Christmas: tinsel garlands fill the gaps between the cards (same height, so the layout stays)
         val tinsel = Theme.christmas && Theme.tinsel(ctx)
@@ -1048,21 +1062,44 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     var onChangeRange: (() -> Unit)? = null
     private val chip = android.graphics.RectF()
 
-    // Christmas easter eggs: smoke from the cabin's chimney, the snowman's rake
+    // Christmas easter eggs: smoke from the cabin's chimney and light in its window, the snowman's rake
     private var cabinScene: CabinScene? = null
-    private var smokeT = -1f
+    /** Chimney smoke is drawn by the main view's topmost layer: (x, y in this view, level 3/2/1). */
+    var onSmoke: ((Float, Float, Int) -> Unit)? = null
+    private var smokeTaps = 0
+    private var lastSmokeTap = 0L
+    private var windowFrame = -1
     private var rakeT = 0f
     private var rakeUp = false
-    private var smokeAnim: android.animation.ValueAnimator? = null
+    private var windowAnim: android.animation.ValueAnimator? = null
     private var rakeAnim: android.animation.ValueAnimator? = null
 
+    /**
+     * First tap a big plume, second a medium one, then small breaths; after ten minutes without taps
+     * it starts again from the big one. The window light dances meanwhile.
+     */
     private fun smoke() {
-        smokeAnim?.cancel()
-        smokeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(3800).apply {
+        val scene = cabinScene ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastSmokeTap > 10 * 60_000L) smokeTaps = 0
+        lastSmokeTap = now
+        smokeTaps++
+        val level = when (smokeTaps) {
+            1 -> 3
+            2 -> 2
+            else -> 1
+        }
+        onSmoke?.invoke(scene.chimneyX, scene.chimneyY, level)
+        windowAnim?.cancel()
+        val frames = if (level == 1) 14 else 36
+        windowAnim = android.animation.ValueAnimator.ofInt(0, frames).setDuration(frames * 110L).apply {
             interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener { smokeT = it.animatedValue as Float; invalidate() }
+            addUpdateListener {
+                val f = it.animatedValue as Int
+                if (f != windowFrame) { windowFrame = f; invalidate() }
+            }
             addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) { smokeT = -1f; invalidate() }
+                override fun onAnimationEnd(animation: android.animation.Animator) { windowFrame = -1; invalidate() }
             })
             start()
         }
@@ -1344,7 +1381,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                     c, scene,
                     if (crosses(scene.cabin)) 90 else 255,
                     if (crosses(scene.snowman)) 90 else 255,
-                    rakeT, smokeT,
+                    rakeT, windowFrame,
                 )
             }
             drawOrnaments(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)

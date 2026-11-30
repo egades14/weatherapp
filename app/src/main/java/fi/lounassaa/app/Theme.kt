@@ -491,14 +491,13 @@ class CabinScene(val px: Int, val left: Float, val bottom: Float) {
 
 private val snowPaint = Paint().apply { color = Color.parseColor("#f7f3e6") }
 private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
-private val smokePaint = Paint()
 
 /**
  * Cabin and snowman with snow drifts around them. [cabinAlpha] / [snowmanAlpha] make them see-through
  * where a temperature line crosses them; [rake] 0…1 raises the snowman's rake out of the snow;
- * [smoke] 0…1 is the progress of the chimney smoke (negative: none).
+ * [windowFrame] ≥ 0 makes the light in the window dance (frame number; negative: still).
  */
-fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, smoke: Float) {
+fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int) {
     val px = s.px
     val f = px.toFloat()
     PixelArt.draw(c, PixelArt.CABIN, s.left, s.bottom - PixelArt.height(PixelArt.CABIN) * px, px, cabinAlpha)
@@ -521,40 +520,49 @@ fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int,
         c.drawRect(s.snowmanLeft + 10 * f, ay, s.snowmanLeft + 13 * f, ay + f, arm)
         c.drawRect(s.snowmanLeft + 9 * f, ay + f, s.snowmanLeft + 10 * f, ay + 2 * f, arm)
     }
-    // Snow drifts along the ground and against the walls
-    val heights = intArrayOf(1, 2, 2, 3, 2, 1, 1, 2, 1, 1, 2, 3, 3, 2, 1, 1, 1, 2, 2, 1, 1, 2, 3, 2, 2, 1, 1, 1, 2, 1)
-    val cols = ((s.snowman.right - s.left) / f).toInt() + 3
-    for (i in -2 until cols) {
-        val hgt = heights[((i + 2) * 7) % heights.size]
+    // Smooth snow bank along the ground, rising gently against the cabin walls and the snowman; the
+    // height changes by at most one art pixel per column and tapers to nothing at both ends
+    val cols = ((s.snowman.right - s.left) / f).toInt() + 4
+    val walls = floatArrayOf(5f, 28f, 31f, 43f)
+    var prev = 0
+    snowPaint.alpha = maxOf(cabinAlpha, snowmanAlpha)
+    snowShade.alpha = snowPaint.alpha
+    for (i in -3 until cols) {
+        val fi = i.toFloat()
+        var hv = 1.5f + 0.6f * kotlin.math.sin(fi / 4.7f) + 0.35f * kotlin.math.sin(fi / 2.3f + 1.1f)
+        for (wcol in walls) hv += 1.6f * kotlin.math.exp(-(fi - wcol) * (fi - wcol) / 5f)
+        val edge = minOf(i + 3, cols - 1 - i).toFloat()
+        hv = minOf(hv, edge * 0.8f + 0.5f)
+        var hgt = kotlin.math.round(hv).toInt().coerceAtLeast(0)
+        hgt = hgt.coerceIn(prev - 1, prev + 1)
+        prev = hgt
+        if (hgt == 0) continue
         val x = s.left + i * f
-        snowPaint.alpha = maxOf(cabinAlpha, snowmanAlpha)
-        snowShade.alpha = snowPaint.alpha
         c.drawRect(x, s.bottom - hgt * f, x + f, s.bottom - f, snowPaint)
         c.drawRect(x, s.bottom - f, x + f, s.bottom, snowShade)
     }
-    for ((cx, hgt) in listOf(4 to 4, 5 to 3, 28 to 3, 29 to 4)) {
-        c.drawRect(s.left + cx * f, s.bottom - hgt * f, s.left + (cx + 1) * f, s.bottom - f, snowPaint)
-    }
-    // Chimney smoke: puffs rising and drifting, growing and fading
-    if (smoke >= 0f) {
-        val total = 2.4f
-        val t = smoke * (total + 1.4f)
-        for (i in 0 until 48) {
-            val birth = i * (total / 48)
-            val age = t - birth
-            if (age <= 0f || age >= 1.4f) continue
-            val life = age / 1.4f
-            val x = s.chimneyX + kotlin.math.sin(i * 1.7f + age * 4f) * f * 2.5f + age * f * 9f
-            val y = s.chimneyY - f - age * f * 26f
-            val size = kotlin.math.round(f * (1.5f + life * 2.5f))
-            smokePaint.color = if (i % 3 == 0) Color.parseColor("#e6e9ec") else Color.parseColor("#b8bec4")
-            smokePaint.alpha = ((1f - life) * 210).toInt()
-            val sx = kotlin.math.round(x / f) * f
-            val sy = kotlin.math.round(y / f) * f
-            c.drawRect(sx - size / 2, sy - size / 2, sx + size / 2, sy + size / 2, smokePaint)
+    // Light dancing in the window: warm flicker with now and then a coloured flash
+    if (windowFrame >= 0) {
+        val wx = s.left + 11 * f
+        val wy = s.bottom - 6 * f
+        glowPaint.color = Color.parseColor("#ffd27a")
+        glowPaint.alpha = 60 + (windowFrame * 37 % 5) * 15
+        c.drawRect(wx - 2 * f, wy - 2 * f, wx + 5 * f, wy + 5 * f, glowPaint)
+        for (r in 0 until 3) for (q in 0 until 3) {
+            val hsh = (windowFrame * 73 + r * 19 + q * 31) * 2654435761L.toInt() ushr 16
+            glowPaint.color = WINDOW_LIGHTS[hsh % WINDOW_LIGHTS.size]
+            glowPaint.alpha = 255
+            c.drawRect(wx + q * f, wy + r * f, wx + (q + 1) * f, wy + (r + 1) * f, glowPaint)
         }
     }
 }
+
+private val glowPaint = Paint()
+private val WINDOW_LIGHTS = intArrayOf(
+    Color.parseColor("#fff2a8"), Color.parseColor("#ffe08a"), Color.parseColor("#ffb347"),
+    Color.parseColor("#ffffff"), Color.parseColor("#ffd27a"), Color.parseColor("#ffb347"),
+    Color.parseColor("#ff7a7a"), Color.parseColor("#8fd0ff"), Color.parseColor("#9be37a"),
+)
 
 /** Ornaments hanging from [top], ending at [right]; fits in [maxW] × [maxH]. */
 fun drawOrnaments(c: Canvas, right: Float, top: Float, maxW: Float, maxH: Float) {
@@ -852,4 +860,66 @@ class SnowCapDrawable(
     override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+/**
+ * Chimney smoke over the whole main view (topmost, does not take touches). Each [puff] starts a plume
+ * of chunky pixel clouds that rise, drift right, grow and fade. Levels: 3 large (spreads over the cards
+ * above), 2 medium, 1 a small breath.
+ */
+class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
+    private class Plume(val x: Float, val y: Float, val level: Int, val start: Long)
+    private val plumes = ArrayList<Plume>()
+    private val paint = Paint()
+    private val greys = intArrayOf(Color.parseColor("#d9dde1"), Color.parseColor("#b8bec4"), Color.parseColor("#eceff1"), Color.parseColor("#a5acb3"))
+
+    init {
+        isClickable = false
+        isFocusable = false
+    }
+
+    fun puff(x: Float, y: Float, level: Int) {
+        plumes += Plume(x, y, level, android.os.SystemClock.uptimeMillis())
+        postInvalidateOnAnimation()
+    }
+
+    // count, emission s, life s, rise dp, drift dp, start size dp, end size dp, alpha
+    private fun params(level: Int) = when (level) {
+        3 -> floatArrayOf(110f, 3.2f, 5.0f, 430f, 360f, 10f, 70f, 225f)
+        2 -> floatArrayOf(45f, 2.0f, 3.8f, 250f, 190f, 8f, 40f, 210f)
+        else -> floatArrayOf(9f, 0.6f, 2.0f, 70f, 40f, 6f, 16f, 190f)
+    }
+
+    override fun onDraw(c: Canvas) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val u = maxOf(2f, kotlin.math.round(unit * 2f))
+        fun snap(v: Float) = kotlin.math.round(v / u) * u
+        plumes.removeAll { p -> val q = params(p.level); now - p.start > ((q[1] + q[2]) * 1000).toLong() }
+        for (p in plumes) {
+            val q = params(p.level)
+            val n = q[0].toInt()
+            val t = (now - p.start) / 1000f
+            for (i in 0 until n) {
+                val age = t - i * q[1] / n
+                if (age <= 0f || age >= q[2]) continue
+                val a = age / q[2]
+                val hsh = ((i * 2654435761L) ushr 8).toInt() and 0xffff
+                val spread = ((hsh % 100) / 100f - 0.5f)
+                val rise = q[3] * unit * (1f - (1f - a) * (1f - a))
+                val drift = q[4] * unit * a * (0.6f + (hsh shr 8) % 50 / 60f)
+                val x = p.x + drift + spread * a * q[4] * unit * 0.5f + kotlin.math.sin(i * 1.3f + age * 2.2f) * unit * 6f * a
+                val y = p.y - rise
+                val r = snap((q[5] + (q[6] - q[5]) * a) * unit * (0.8f + (hsh % 7) / 15f) / 2f).coerceAtLeast(u)
+                paint.color = greys[i % greys.size]
+                paint.alpha = ((1f - a) * (1f - a * 0.3f) * q[7]).toInt()
+                val cx = snap(x)
+                val cy = snap(y)
+                // Chunky rounded cloud: a wide and a tall rectangle
+                c.drawRect(cx - r, cy - snap(r * 0.6f), cx + r, cy + snap(r * 0.6f), paint)
+                c.drawRect(cx - snap(r * 0.6f), cy - r, cx + snap(r * 0.6f), cy - snap(r * 0.6f), paint)
+                c.drawRect(cx - snap(r * 0.6f), cy + snap(r * 0.6f), cx + snap(r * 0.6f), cy + r, paint)
+            }
+        }
+        if (plumes.isNotEmpty()) postInvalidateOnAnimation()
+    }
 }
