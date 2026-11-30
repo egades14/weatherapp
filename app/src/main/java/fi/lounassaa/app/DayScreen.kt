@@ -910,24 +910,39 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         c.drawPath(pathOf(fcCurve, 3 * 3600_000L), forecast)
         c.drawPath(pathOf(d.measured, 10 * 60_000L), measured)
 
-        // Sunrise / sunset markers along the top of the plot. The marker sits exactly at the moment.
-        // Winter (21.12. ± 91 days): sunrise time left of the marker, sunset time right of it, so the
-        // labels point away from the short day. Summer: the other way round, away from the short night.
+        // Sunrise / sunset markers along the top of the plot: icon and time side by side, starting right at
+        // the edge of the night shading (the moment), on one side of it. Winter (21.12. ± 91 days): sunrise
+        // on the left of the moment, sunset on the right, so the labels point away from the short day.
+        // Summer: the other way round. They may extend past the plot into the card's margins; if one would
+        // leave the card, it goes on the other side.
         val fmt = java.text.SimpleDateFormat("H.mm", FI)
         val zone = java.time.ZoneId.systemDefault()
+        val iconHalf = ui.pxF(10f)
+        val pad = ui.pxF(3f)
+        val gap = ui.pxF(4f)
+        val edge = ui.pxF(4f)
         for ((ts, rising) in d.sunEvents) {
             val sx = x(ts)
             val sy = top + ui.pxF(12f)
-            val r = ui.pxF(9f)
-            val sunLabel = if (rising) risePaint else setPaint
-            drawSunIcon(c, sx, sy, rising, sunLabel)
+            val paint = if (rising) risePaint else setPaint
             val txt = fmt.format(java.util.Date(ts))
-            val tw = sunLabel.measureText(txt)
+            val tw = paint.measureText(txt)
+            val groupW = pad + 2 * iconHalf + gap + tw
             val winter = Sun.isWinterHalf(java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate())
-            val labelLeft = if (winter) rising else !rising
-            val gap = ui.pxF(5f)
-            val tx = (if (labelLeft) sx - r - gap - tw else sx + r + gap).coerceIn(left, right - tw)
-            c.drawText(txt, tx, sy + sunLabel.textSize / 3, sunLabel)
+            var onLeft = if (winter) rising else !rising
+            if (onLeft && sx - groupW < edge) onLeft = false
+            else if (!onLeft && sx + groupW > w - edge) onLeft = true
+            if (onLeft) {
+                // [time][icon]| moment
+                val cx = sx - pad - iconHalf
+                drawSunIcon(c, cx, sy, rising, paint)
+                c.drawText(txt, cx - iconHalf - gap - tw, sy + paint.textSize / 3, paint)
+            } else {
+                // moment |[icon][time]
+                val cx = sx + pad + iconHalf
+                drawSunIcon(c, cx, sy, rising, paint)
+                c.drawText(txt, cx + iconHalf + gap, sy + paint.textSize / 3, paint)
+            }
         }
 
         val nx = x(d.now)
