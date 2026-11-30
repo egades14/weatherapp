@@ -57,6 +57,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var outTemp: TextView
     private lateinit var updateButton: Button
     private var bells: View? = null
+    private var dogOverlay: View? = null
     // Declared before root is built (below), since building uses them
     private val snowOn = Theme.christmas && Theme.snow(ctx)
     private val snowViews = mutableListOf<View>()
@@ -183,7 +184,33 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             ui.px(minOf(720f, ui.refWidth - 80f)), WRAP_CONTENT, Gravity.CENTER
         ).apply { topMargin = ui.px(40f); bottomMargin = ui.px(40f) })
         frame.addView(overlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (Theme.christmas) {
+            // Easter egg: the pixelated photo of the dog, as large as fits; any tap closes it
+            dogOverlay = android.widget.FrameLayout(ctx).apply {
+                setBackgroundColor(Color.argb(220, 0, 0, 0))
+                visibility = View.GONE
+                isClickable = true
+                setOnClickListener { visibility = View.GONE }
+                val bmp = android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.easter_dog)
+                val img = android.widget.ImageView(ctx).apply {
+                    setImageDrawable(android.graphics.drawable.BitmapDrawable(ctx.resources, bmp).apply {
+                        isFilterBitmap = false // sharp pixels
+                    })
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    adjustViewBounds = true
+                }
+                addView(img, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER).apply {
+                    val m = ui.px(12f)
+                    setMargins(m, m, m, m)
+                })
+            }
+            frame.addView(dogOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
         return frame
+    }
+
+    private fun showDog() {
+        dogOverlay?.visibility = View.VISIBLE
     }
 
     private fun hideWarnings() {
@@ -427,7 +454,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         if (tinsel) main.addView(TinselView(ctx, gold = true), lp(MATCH_PARENT, gap))
         main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { if (!tinsel) topMargin = gap })
         if (!compact) {
-            indoorChart = IndoorChartView(ctx, ui)
+            indoorChart = IndoorChartView(ctx, ui).apply { onDogTap = { showDog() } }
             if (tinsel) main.addView(TinselView(ctx, gold = false), lp(MATCH_PARENT, gap))
             main.addView(indoorChart, lp(MATCH_PARENT, 0, 0.3f).apply { if (!tinsel) topMargin = gap })
         }
@@ -1008,6 +1035,26 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
  * so the hours line up; fixed range +15…+25 °C, widened in 5° steps when needed.
  */
 class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
+    /** Easter egg: a tap on the Christmas dog. */
+    var onDogTap: (() -> Unit)? = null
+    private var dogRect: android.graphics.RectF? = null
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        val r = dogRect ?: return false
+        if (!Theme.christmas || onDogTap == null) return false
+        val slop = ui.pxF(8f)
+        val hit = e.x >= r.left - slop && e.x <= r.right + slop && e.y >= r.top - slop && e.y <= r.bottom + slop
+        return when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> hit
+            android.view.MotionEvent.ACTION_UP -> {
+                if (hit) onDogTap?.invoke()
+                true
+            }
+            else -> true
+        }
+    }
+
     var data: ChartData? = null
         set(v) {
             field = v
@@ -1079,7 +1126,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Christmas: tree and presents in the empty future half
         if (Theme.christmas) {
             val edge = w - ui.pxF(16f)
-            PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f)
+            dogRect = PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f)
         }
 
         if (vals.isEmpty()) {

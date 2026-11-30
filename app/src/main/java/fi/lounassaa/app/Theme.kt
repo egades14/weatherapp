@@ -428,17 +428,20 @@ object PixelArt {
      * and ending at [right]; fits in [maxW] × [maxH]. The dog is drawn at 3/4 of the tree's pixel
      * size, so it is about as tall as the tree and easy to make out.
      */
-    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float) {
+    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float): android.graphics.RectF? {
         val treeW = width(TREE) + 1 + width(GIFTS)
         val unitsW = treeW + 3 + width(DOG) * 0.75f
         val unitsH = maxOf(height(TREE).toFloat(), height(DOG) * 0.75f)
         val px = minOf(maxW / unitsW, maxH / unitsH).toInt()
-        if (px < 2) return
+        if (px < 2) return null
         val dogPx = maxOf(1, kotlin.math.round(px * 0.75f).toInt())
         val x = right - treeW * px
         draw(c, TREE, x, bottom - height(TREE) * px, px)
         draw(c, GIFTS, x + (width(TREE) + 1) * px, bottom - height(GIFTS) * px, px)
-        draw(c, DOG, x - 3 * px - width(DOG) * dogPx, bottom - height(DOG) * dogPx, dogPx)
+        val dx = x - 3 * px - width(DOG) * dogPx
+        val dy = bottom - height(DOG) * dogPx
+        draw(c, DOG, dx, dy, dogPx)
+        return android.graphics.RectF(dx, dy, dx + width(DOG) * dogPx, bottom)
     }
 }
 
