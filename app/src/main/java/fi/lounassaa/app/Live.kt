@@ -28,6 +28,9 @@ object Prefs {
         .apply()
     fun highlightsRaw(c: Context): String = sp(c).getString("highlights", "") ?: ""
     fun setHighlightsRaw(c: Context, v: String) = sp(c).edit().putString("highlights", v).apply()
+    /** Night mode on (default). Off: no screen-off at night and no morning wake-up. */
+    fun nightEnabled(c: Context): Boolean = sp(c).getBoolean("nightEnabled", true)
+    fun setNightEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("nightEnabled", v).apply()
     fun nightStart(c: Context): Int = sp(c).getInt("nightStart", 23 * 60)
     fun nightEnd(c: Context): Int = sp(c).getInt("nightEnd", 6 * 60 + 30)
     fun setNightStart(c: Context, m: Int) = sp(c).edit().putInt("nightStart", m).apply()

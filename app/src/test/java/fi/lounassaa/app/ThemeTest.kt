@@ -55,3 +55,15 @@ class ThemeTest {
         return maxOf(x, y) / minOf(x, y)
     }
 }
+
+class HealthTest {
+    @Test
+    fun batteryLimitDependsOnTemperature() {
+        assertTrue(Health.lowBattery(2.45, 5.0))
+        assertFalse(Health.lowBattery(2.55, 5.0))
+        assertFalse(Health.lowBattery(2.45, -5.0))
+        assertTrue(Health.lowBattery(2.25, -5.0))
+        assertFalse(Health.lowBattery(2.1, -25.0))
+        assertTrue(Health.lowBattery(1.95, -25.0))
+    }
+}

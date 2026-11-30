@@ -73,6 +73,7 @@ object Night {
 
     fun isNight(c: Context, now: Long = System.currentTimeMillis()): Boolean {
         if (now >= Prefs.testNightStart(c) && now < Prefs.testNightEnd(c)) return true
+        if (!Prefs.nightEnabled(c)) return false
         val cal = Calendar.getInstance().apply { timeInMillis = now }
         val m = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         return isNightMinute(m, Prefs.nightStart(c), Prefs.nightEnd(c))
@@ -118,8 +119,14 @@ object Night {
     /** (Re)schedules the next regular start and end, and the test period if one is pending. */
     fun scheduleAll(c: Context) {
         val now = System.currentTimeMillis()
-        setExact(c, next(Prefs.nightStart(c), now), pi(c, ACTION_START, 10), wake = false)
-        setExact(c, next(Prefs.nightEnd(c), now), pi(c, ACTION_END, 11), wake = true)
+        if (Prefs.nightEnabled(c)) {
+            setExact(c, next(Prefs.nightStart(c), now), pi(c, ACTION_START, 10), wake = false)
+            setExact(c, next(Prefs.nightEnd(c), now), pi(c, ACTION_END, 11), wake = true)
+        } else {
+            val am = c.getSystemService(AlarmManager::class.java)
+            am.cancel(pi(c, ACTION_START, 10))
+            am.cancel(pi(c, ACTION_END, 11))
+        }
         val ts = Prefs.testNightStart(c)
         val te = Prefs.testNightEnd(c)
         if (ts > now) setExact(c, ts, pi(c, ACTION_START, 12), wake = false)
@@ -201,6 +208,8 @@ class NightReceiver : BroadcastReceiver() {
                     }
                 }
                 Night.ACTION_END -> {
+                    val test = Prefs.testNightEnd(c) != 0L && System.currentTimeMillis() >= Prefs.testNightStart(c) - 1000L
+                    if (!Prefs.nightEnabled(c) && !test) return
                     db.logEvent("aamuherätys")
                     Night.cancelNightTimeout()
                     Night.ignoreScreenOnUntil = System.currentTimeMillis() + 60_000L

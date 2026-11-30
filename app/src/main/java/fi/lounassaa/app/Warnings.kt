@@ -37,6 +37,8 @@ object Warnings {
     private val exec = Executors.newSingleThreadExecutor()
     @Volatile var all: List<Warning> = emptyList()
     @Volatile var version = 0
+    /** Last successful fetch of the feed; 0 = not yet. */
+    @Volatile var lastOk = 0L
     @Volatile private var lastTry = 0L
 
     // ---------- simulation (Dev page) ----------
@@ -183,6 +185,7 @@ object Warnings {
                     conn.disconnect()
                 }
                 all = parseFeed(bytes)
+                lastOk = System.currentTimeMillis()
                 version++
             } catch (e: Exception) {
                 Db.get(c).logError("varoitukset_haku", e.javaClass.simpleName + ": " + e.message)

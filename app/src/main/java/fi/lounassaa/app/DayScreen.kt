@@ -33,6 +33,7 @@ private val INDOOR = Color.parseColor("#c792ea")
 /** Warning text colour (≥ 9:1 on every card colour). */
 private val ALERT = Color.parseColor("#ffd400")
 private const val TRACKING_OFF = "Seuranta pois päältä"
+private const val SENSOR_QUIET = "Anturi ei vastaa"
 /** Height of the Christmas garland along the top edge (reference dp). */
 private const val GARLAND_H = 24f
 
@@ -223,12 +224,41 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val lat = Prefs.lat(ctx)
         val lon = Prefs.lon(ctx)
         val list = Warnings.forPlace(Warnings.current(now), lat, lon, now)
-        if (list.isEmpty()) return
+        val notices = Health.notices(ctx, now)
+        if (list.isEmpty() && notices.isEmpty()) return
         val fmt = SimpleDateFormat("ccc d.M. 'klo' H.mm", FI)
         overlayList.removeAllViews()
+        if (notices.isNotEmpty()) {
+            overlayList.addView(tv(22f, bold = true).apply {
+                text = "Laitteen tila"
+                setPadding(0, 0, 0, ui.px(8f))
+            })
+            for (n in notices) {
+                val head = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, ui.px(12f), 0, ui.px(4f))
+                }
+                head.addView(NoticeIcon(ctx), lp(ui.px(24f), ui.px(24f)))
+                head.addView(tv(19f, bold = true, single = false).apply {
+                    text = n.text
+                    setPadding(ui.px(10f), 0, 0, 0)
+                }, lp(0, WRAP_CONTENT, 1f))
+                overlayList.addView(head)
+                overlayList.addView(tv(16f, FG, single = false).apply { text = n.detail })
+            }
+        }
+        if (list.isEmpty()) {
+            overlayList.addView(tv(13f, MUTED, single = false).apply {
+                text = "Napauta sulkeaksesi"
+                setPadding(0, ui.px(18f), 0, 0)
+            })
+            overlay.visibility = View.VISIBLE
+            return
+        }
         overlayList.addView(tv(22f, bold = true).apply {
-            text = "Varoitukset · ${Prefs.placeName(ctx)}"
-            setPadding(0, 0, 0, ui.px(8f))
+            text = "Säävaroitukset · ${Prefs.placeName(ctx)}"
+            setPadding(0, if (notices.isEmpty()) 0 else ui.px(24f), 0, ui.px(8f))
         })
         for (w in list) {
             val head = LinearLayout(ctx).apply {
@@ -529,13 +559,36 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     }
 
     /** Official warnings for the place on the date row: level-coloured triangle and the warning name. */
+    /**
+     * Warning row: device notices (sensors, tracking, stale data) first. While there are any, weather
+     * warnings are not listed but a short note says that they exist; a tap shows everything.
+     */
     private fun fillWarnings(now: Long) {
         val list = Warnings.forPlace(Warnings.current(now), Prefs.lat(ctx), Prefs.lon(ctx), now)
-        val sig = list.joinToString("|") { "${it.event}${it.level}${it.onset > now}" }
+        val notices = Health.notices(ctx, now)
+        val sig = notices.joinToString("|") { it.text } + "#" +
+            list.joinToString("|") { "${it.event}${it.level}${it.onset > now}" }
         if (sig == warnSignature) return
         warnSignature = sig
-        warningCount = list.size
+        warningCount = list.size + notices.size
         warnBox.removeAllViews()
+        if (notices.isNotEmpty()) {
+            for (n in notices.take(2)) {
+                warnBox.addView(NoticeIcon(ctx), lp(ui.px(22f), ui.px(22f)))
+                warnBox.addView(tv(18f, FG, bold = true).apply {
+                    text = n.text
+                    setPadding(ui.px(6f), 0, ui.px(16f), 0)
+                })
+            }
+            if (notices.size > 2) warnBox.addView(tv(18f, FG, bold = true).apply {
+                text = "+${notices.size - 2}"
+                setPadding(0, 0, ui.px(16f), 0)
+            })
+            if (list.isNotEmpty()) warnBox.addView(tv(13f, MUTED).apply {
+                text = "+ säävaroituksia (${list.size})"
+            })
+            return
+        }
         val day = SimpleDateFormat("ccc H.mm", FI)
         for (w in list.take(3)) {
             warnBox.addView(WarnIcon(ctx, w.level), lp(ui.px(24f), ui.px(22f)))
@@ -646,9 +699,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         outDetail.setTextColor(if (tracking) MUTED else ALERT)
         indoorDetail.setTextColor(if (tracking) MUTED else ALERT)
         val o = Prefs.outdoor(ctx)?.let { Live.latest[it] }
+        val oStale = o != null && now.time - o.ts > Health.SENSOR_STALE_MS
+        if (oStale) outDetail.setTextColor(ALERT)
         if (!tracking) {
             outTemp.text = "–"
             outDetail.text = TRACKING_OFF
+        } else if (o != null && oStale) {
+            outTemp.text = "–"
+            outDetail.text = SENSOR_QUIET
         } else if (o != null) {
             outTemp.text = deg(o.r.tempC)
             outDetail.text = "${Fmt.hum(o.r.humidity)} · ${Fmt.pres(o.r.pressureHpa)}"
@@ -657,9 +715,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             outDetail.text = "ei mittausta"
         }
         val i = Prefs.indoor(ctx)?.let { Live.latest[it] }
+        val iStale = i != null && now.time - i.ts > Health.SENSOR_STALE_MS
+        if (iStale) indoorDetail.setTextColor(ALERT)
         if (!tracking) {
             indoorValue.text = "–"
             indoorDetail.text = TRACKING_OFF
+        } else if (i != null && iStale) {
+            indoorValue.text = "–"
+            indoorDetail.text = SENSOR_QUIET
         } else if (i != null) {
             indoorValue.text = deg(i.r.tempC)
             indoorDetail.text = "${Fmt.hum(i.r.humidity)} · ${Fmt.pres(i.r.pressureHpa)}"
@@ -1148,6 +1211,23 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
 }
 
 /** Warning triangle in the awareness level colour (drawn here, no third-party artwork). */
+/** Device notice icon: a yellow circle with "!" (weather warnings use triangles). */
+class NoticeIcon(ctx: Context) : View(ctx) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#ffd400") }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    override fun onDraw(c: Canvas) {
+        val r = minOf(width, height) / 2f
+        c.drawCircle(width / 2f, height / 2f, r, fill)
+        mark.textSize = r * 1.4f
+        c.drawText("!", width / 2f, height / 2f + r * 0.5f, mark)
+    }
+}
+
 class WarnIcon(ctx: Context, level: WarnLevel) : View(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = when (level) {

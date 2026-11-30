@@ -10,7 +10,11 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.ViewGroup
+import android.content.pm.PackageManager
+import android.os.PowerManager
+import android.view.Gravity
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,38 +30,37 @@ class SettingsActivity : PanelActivity() {
     private lateinit var placeView: TextView
     private lateinit var placeResults: LinearLayout
     private lateinit var tagsBox: LinearLayout
-    private lateinit var nightStartBtn: Button
-    private lateinit var nightEndBtn: Button
     private lateinit var namedayView: TextView
-    private lateinit var highlightBox: LinearLayout
     private var tagSignature = ""
-    private var highlightSignature = ""
     private lateinit var restaurantBox: LinearLayout
     private var restaurantSignature = ""
 
     private val admin by lazy { ComponentName(this, AdminReceiver::class.java) }
     private val dpm by lazy { getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager }
 
+    private lateinit var permCheck: CheckBox
+    private lateinit var trackCheck: CheckBox
+    private lateinit var dreamCheck: CheckBox
+    private lateinit var nightCheck: CheckBox
+    private lateinit var nightTimes: TextView
+    private lateinit var nightChange: TextView
+
+    /** Permission walk-through in progress: each step is asked once per walk. */
+    private var permFlow = false
+    private val permAsked = HashSet<String>()
+
     override fun build(col: LinearLayout) {
         tagSignature = ""
-        highlightSignature = ""
         restaurantSignature = ""
         col.addView(header("Asetukset"))
 
-        // Setup
+        // Setup: one checkbox-style line each
         col.addView(title("Käyttöönotto"))
         setupView = text(16f)
         col.addView(setupView)
-        col.addView(row(
-            button("Bluetooth-luvat") { requestPerms() },
-            button("Akun poikkeus") { batteryExemption() },
-            button("Käynnistä seuranta") { startTracking() },
-        ))
-        col.addView(row(
-            button("Näytön sammutus yöksi") { enableAdmin() },
-            button("Näyttö lukitusnäytön päällä") { overlayPermission() },
-            button("Näytönsäästäjä") { openDreamSettings() },
-        ))
+        permCheck = checkRow(col, "Myönnä luvat (Bluetooth, ilmoitukset, akku, näytön sammutus, lukitusnäyttö)") { startPermissions() }
+        trackCheck = checkRow(col, "Käynnistä Bluetooth-seuranta") { toggleTracking() }
+        dreamCheck = checkRow(col, "Aseta näytönsäästäjä") { openDreamSettings() }
 
         // Place
         col.addView(title("Paikka"))
@@ -83,45 +86,87 @@ class SettingsActivity : PanelActivity() {
 
         // Restaurants
         col.addView(title("Lounasravintolat"))
-        col.addView(text(15f, "Valitse näytettävät ravintolat ja niiden järjestys. Järjestystä voi muuttaa myös päänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
+        col.addView(text(15f, "Valitse lounaslistalla näytettävät ravintolat. Järjestystä voi muuttaa päänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
         restaurantBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(restaurantBox)
 
-        // Night
-        col.addView(title("Yöjakso"))
+        // Night mode
+        col.addView(title("Yötila"))
         col.addView(text(15f, "Näyttö sammuu yön alkaessa, jos näytönsäästäjä tai päänäkymä on päällä, ja herää aamulla päänäkymään."))
-        nightStartBtn = button("") { pickTime(true) }
-        nightEndBtn = button("") { pickTime(false) }
-        col.addView(row(nightStartBtn, nightEndBtn))
+        nightCheck = checkRow(col, "Yötila on päällä") {
+            val on = !Prefs.nightEnabled(this)
+            Prefs.setNightEnabled(this, on)
+            Db.get(this).logEvent("yötila", if (on) "päällä" else "pois")
+            Night.scheduleAll(this)
+            refresh()
+        }
+        nightTimes = text(17f).apply { setPadding(0, ui.px(8f), 0, ui.px(4f)) }
+        col.addView(nightTimes)
+        nightChange = linkRow(col, "Vaihda yön alkamis- ja loppumisaika") { pickNight() }
 
-        // Name days
-        col.addView(title("Nimipäivät"))
+        // Calendar
+        col.addView(title("Kalenteri"))
         namedayView = text(16f)
         col.addView(namedayView)
-        col.addView(row(button("Tuo nimipäiväkalenteri tiedostosta") { pickNamedays() }))
-        col.addView(text(15f, "Korostettavat nimet näytetään lihavoituna ja emojien välissä. Ne tallentuvat vain tähän tablettiin."))
-        highlightBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(highlightBox)
-        val nameIn = EditText(this).apply { hint = "Nimi"; ui.text(this, 17f); isSingleLine = true }
-        val emojiIn = EditText(this).apply { setText("🌸"); ui.text(this, 17f); isSingleLine = true }
-        val addRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        addRow.addView(nameIn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f))
-        addRow.addView(emojiIn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addRow.addView(button("Lisää") {
-            val n = nameIn.text.toString().trim()
-            if (n.isEmpty()) return@button
-            val e = emojiIn.text.toString().trim().ifEmpty { "🌸" }
-            val list = Namedays.highlights(this).filter { !it.name.equals(n, true) } + Namedays.Highlight(n, e)
-            Namedays.setHighlights(this, list)
-            nameIn.setText("")
-            highlightSignature = ""
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        col.addView(addRow)
+        col.addView(smallButton("Tuo nimipäiväkalenteri tiedostosta") { pickNamedays() })
+        col.addView(smallButton("Kalenteriasetukset") { calendarSettings() })
+    }
+
+    // ---------- row helpers ----------
+
+    /** A full-width line with a checkbox; a tap anywhere on it runs [onClick]. The box shows the state. */
+    private fun checkRow(col: LinearLayout, label: String, onClick: () -> Unit): CheckBox {
+        val box = CheckBox(this).apply {
+            isClickable = false
+            isFocusable = false
+        }
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = ui.px(52f)
+            isClickable = true
+            background = ripple()
+            setOnClickListener { onClick() }
+            addView(box)
+            addView(text(17f, label).apply { setPadding(ui.px(8f), ui.px(6f), 0, ui.px(6f)) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        col.addView(line)
+        return box
+    }
+
+    /** A tappable line that leads somewhere, marked with ›. */
+    private fun linkRow(col: LinearLayout, label: String, onClick: () -> Unit): TextView {
+        val t = text(17f, "$label  ›").apply {
+            setTextColor(android.graphics.Color.parseColor("#4aa3ff"))
+            minHeight = ui.px(48f)
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            background = ripple()
+            setOnClickListener { onClick() }
+        }
+        col.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return t
+    }
+
+    /** A compact button at the left edge; all of them the same width. */
+    private fun smallButton(label: String, onClick: () -> Unit): Button = button(label, onClick).apply {
+        ui.text(this, 15f)
+        minHeight = ui.px(44f)
+        layoutParams = LinearLayout.LayoutParams(ui.px(320f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = ui.px(4f)
+        }
+    }
+
+    private fun ripple(): android.graphics.drawable.Drawable? {
+        val tv = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+        return if (tv.resourceId != 0) getDrawable(tv.resourceId) else null
     }
 
     // ---------- setup ----------
 
-    private fun requestPerms() {
+    private fun runtimePermsMissing(): Array<String> {
         val perms = ArrayList<String>()
         if (Build.VERSION.SDK_INT >= 31) {
             perms += Manifest.permission.BLUETOOTH_SCAN
@@ -130,7 +175,45 @@ class SettingsActivity : PanelActivity() {
             perms += Manifest.permission.ACCESS_FINE_LOCATION
         }
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
-        requestPermissions(perms.toTypedArray(), 1)
+        return perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toTypedArray()
+    }
+
+    private fun batteryExempt(): Boolean =
+        (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+
+    private fun allPermissions(): Boolean =
+        runtimePermsMissing().isEmpty() && batteryExempt() && dpm.isAdminActive(admin) && Night.canShowOverLock(this)
+
+    /** Walks through the missing permissions one after another, each asked once. */
+    private fun startPermissions() {
+        permFlow = true
+        permAsked.clear()
+        nextPermission()
+    }
+
+    private fun nextPermission() {
+        if (!permFlow) return
+        val missing = runtimePermsMissing()
+        when {
+            missing.isNotEmpty() && permAsked.add("runtime") -> requestPermissions(missing, 1)
+            !batteryExempt() && permAsked.add("battery") -> batteryExemption()
+            !dpm.isAdminActive(admin) && permAsked.add("admin") -> enableAdmin()
+            !Night.canShowOverLock(this) && permAsked.add("overlay") -> overlayPermission()
+            else -> {
+                permFlow = false
+                toast(if (allPermissions()) "Kaikki luvat kunnossa" else "Osa luvista puuttuu vielä")
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        handler.postDelayed({ nextPermission() }, 300)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (permFlow) handler.postDelayed({ nextPermission() }, 500)
     }
 
     private fun batteryExemption() {
@@ -141,9 +224,15 @@ class SettingsActivity : PanelActivity() {
         }
     }
 
-    private fun startTracking() {
+    private fun toggleTracking() {
+        if (ScanService.running) {
+            Prefs.setAutostart(this, false)
+            ScanService.stop(this)
+            Db.get(this).logEvent("seuranta", "pysäytetty asetuksista")
+            return
+        }
         if (!ScanService.hasPermissions(this)) {
-            toast("Myönnä ensin Bluetooth-luvat")
+            toast("Myönnä ensin luvat")
             return
         }
         Prefs.setAutostart(this, true)
@@ -151,10 +240,6 @@ class SettingsActivity : PanelActivity() {
     }
 
     private fun enableAdmin() {
-        if (dpm.isAdminActive(admin)) {
-            toast("Jo käytössä")
-            return
-        }
         startActivity(
             Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                 .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
@@ -172,6 +257,14 @@ class SettingsActivity : PanelActivity() {
         } catch (e: Exception) {
             startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
         }
+    }
+
+    /** Whether this app's screensaver is the selected one; false when the setting cannot be read. */
+    private fun dreamSelected(): Boolean = try {
+        val v = Settings.Secure.getString(contentResolver, "screensaver_components") ?: ""
+        v.contains(packageName)
+    } catch (e: Exception) {
+        false
     }
 
     // ---------- place ----------
@@ -203,13 +296,19 @@ class SettingsActivity : PanelActivity() {
 
     // ---------- night ----------
 
-    private fun pickTime(start: Boolean) {
-        val cur = if (start) Prefs.nightStart(this) else Prefs.nightEnd(this)
+    /** Start first, then end. */
+    private fun pickNight() {
+        val start = Prefs.nightStart(this)
         TimePickerDialog(this, { _, h, m ->
-            if (start) Prefs.setNightStart(this, h * 60 + m) else Prefs.setNightEnd(this, h * 60 + m)
-            Db.get(this).logEvent("yöjakso_muutettu", "${Night.hhmm(Prefs.nightStart(this))}–${Night.hhmm(Prefs.nightEnd(this))}")
-            Night.scheduleAll(this)
-        }, cur / 60, cur % 60, true).show()
+            Prefs.setNightStart(this, h * 60 + m)
+            val end = Prefs.nightEnd(this)
+            TimePickerDialog(this, { _, h2, m2 ->
+                Prefs.setNightEnd(this, h2 * 60 + m2)
+                Db.get(this).logEvent("yöjakso_muutettu", "${Night.hhmm(Prefs.nightStart(this))}–${Night.hhmm(Prefs.nightEnd(this))}")
+                Night.scheduleAll(this)
+                refresh()
+            }, end / 60, end % 60, true).apply { setTitle("Yö päättyy") }.show()
+        }, start / 60, start % 60, true).apply { setTitle("Yö alkaa") }.show()
     }
 
     // ---------- name days ----------
@@ -267,14 +366,24 @@ class SettingsActivity : PanelActivity() {
         val ok = { b: Boolean -> if (b) "kunnossa" else "PUUTTUU" }
         setupView.text = buildString {
             append("Bluetooth-luvat: ${ok(ScanService.hasPermissions(this@SettingsActivity))}\n")
-            append("Seuranta: ${if (ScanService.running) "käynnissä" else "PYSÄYTETTY"}\n")
+            append("Bluetooth-seuranta: ${if (ScanService.running) "käynnissä" else "PYSÄYTETTY"}\n")
             append("Näytön sammutus yöksi: ${ok(dpm.isAdminActive(admin))}\n")
             append("Näyttö lukitusnäytön päällä: ${ok(Night.canShowOverLock(this@SettingsActivity))}")
         }
+        permCheck.isChecked = allPermissions()
+        trackCheck.isChecked = ScanService.running
+        dreamCheck.isChecked = dreamSelected()
         placeView.text = "Ennusteen ja aurinkoaikojen paikka: ${Prefs.placeName(this)} (" +
             String.format(Locale("fi", "FI"), "%.4f° N, %.4f° E", Prefs.lat(this), Prefs.lon(this)) + ")"
-        nightStartBtn.text = "Yö alkaa ${Night.hhmm(Prefs.nightStart(this))}"
-        nightEndBtn.text = "Herätys ${Night.hhmm(Prefs.nightEnd(this))}"
+
+        val nightOn = Prefs.nightEnabled(this)
+        nightCheck.isChecked = nightOn
+        val times = "${Night.hhmm(Prefs.nightStart(this))} – ${Night.hhmm(Prefs.nightEnd(this))}"
+        nightTimes.text = android.text.SpannableString("Yö on kello $times").apply {
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), length - times.length, length, 0)
+        }
+        nightTimes.alpha = if (nightOn) 1f else 0.5f
+        nightChange.alpha = if (nightOn) 1f else 0.5f
 
         val db = Db.get(this)
         val (days, names) = db.namedayCounts()
@@ -282,11 +391,11 @@ class SettingsActivity : PanelActivity() {
         else "Kalenterissa $days päivää, $names nimeä. Tänään: " +
             db.namedays(Namedays.todayKey()).joinToString(", ").ifEmpty { "ei nimiä" }
 
-        refreshHighlights()
         refreshTags()
         refreshRestaurants()
     }
 
+    /** One line per restaurant: a tap on the box or the name shows or hides it on the lunch list. */
     private fun refreshRestaurants() {
         val db = Db.get(this)
         val byId = Lunch.restaurants(this).associateBy { it.id }
@@ -296,7 +405,7 @@ class SettingsActivity : PanelActivity() {
         restaurantSignature = sig
         restaurantBox.removeAllViews()
         val today = java.time.LocalDate.now()
-        order.forEachIndexed { i, o ->
+        for (o in order) {
             val r = byId.getValue(o.id)
             val flags = listOfNotNull(
                 if (o.isNew) "UUSI" else null,
@@ -304,47 +413,92 @@ class SettingsActivity : PanelActivity() {
                 r.note.ifBlank { null },
                 if (Lunch.hoursOn(r, today) == null) "ei lounasta tänään" else null,
             ).joinToString(" · ")
-            val label = text(16f, "${if (o.hidden) "☐" else "☑"}  ${r.name} (${r.village})" + if (flags.isNotEmpty()) "\n     $flags" else "")
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            line.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 4f))
-            line.addView(button(if (o.hidden) "Näytä" else "Piilota") {
-                db.setRestaurantHidden(o.id, !o.hidden)
-                Lunch.version++
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
-            line.addView(button("↑") { move(order.map { it.id }, i, -1) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f))
-            line.addView(button("↓") { move(order.map { it.id }, i, 1) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f))
-            restaurantBox.addView(line)
+            val box = CheckBox(this).apply {
+                isChecked = !o.hidden
+                isClickable = false
+                isFocusable = false
+            }
+            val label = text(17f, "${r.name} (${r.village})").apply {
+                if (flags.isNotEmpty()) {
+                    val sp = android.text.SpannableStringBuilder(text).append("\n")
+                    val st = sp.length
+                    sp.append(flags)
+                    sp.setSpan(android.text.style.RelativeSizeSpan(0.85f), st, sp.length, 0)
+                    sp.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.parseColor("#93a0ab")), st, sp.length, 0)
+                    text = sp
+                }
+                setPadding(ui.px(8f), ui.px(8f), 0, ui.px(8f))
+            }
+            restaurantBox.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = ui.px(52f)
+                isClickable = true
+                background = ripple()
+                setOnClickListener {
+                    db.setRestaurantHidden(o.id, !o.hidden)
+                    Lunch.version++
+                    refreshRestaurants()
+                }
+                addView(box)
+                addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
         }
     }
 
-    private fun move(ids: List<String>, i: Int, d: Int) {
-        val j = i + d
-        if (j !in ids.indices) return
-        val m = ids.toMutableList()
-        m[i] = ids[j]
-        m[j] = ids[i]
-        Db.get(this).setRestaurantOrder(m)
-        Lunch.version++
-    }
-
-    private fun refreshHighlights() {
-        val list = Namedays.highlights(this)
-        val sig = list.joinToString("|") { it.name + it.emoji }
-        if (sig == highlightSignature) return
-        highlightSignature = sig
-        highlightBox.removeAllViews()
-        if (list.isEmpty()) highlightBox.addView(text(15f, "Ei korostettavia nimiä."))
-        for (h in list) {
-            highlightBox.addView(row(
-                text(17f, "${h.emoji} ${h.name} ${h.emoji}"),
-                button("Poista") {
-                    Namedays.setHighlights(this, Namedays.highlights(this).filter { it != h })
-                    highlightSignature = ""
-                },
-            ))
+    /** Highlighted names in their own window, with adding below the list. */
+    private fun calendarSettings() {
+        val pad = ui.px(20f)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, ui.px(8f), pad, 0)
         }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun fill() {
+            list.removeAllViews()
+            val hl = Namedays.highlights(this)
+            if (hl.isEmpty()) list.addView(text(16f, "Ei korostettavia nimiä."))
+            for (h in hl) {
+                list.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(text(18f, "${h.emoji} ${h.name} ${h.emoji}"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(button("Poista") {
+                        Namedays.setHighlights(this@SettingsActivity, Namedays.highlights(this@SettingsActivity).filter { it != h })
+                        fill()
+                    })
+                })
+            }
+        }
+        content.addView(text(18f, "Korostettavat nimet").apply {
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, 0, 0, ui.px(6f))
+        })
+        content.addView(list)
+        val nameIn = EditText(this).apply { hint = "Nimi"; ui.text(this, 17f); isSingleLine = true }
+        val emojiIn = EditText(this).apply { setText("🌸"); ui.text(this, 17f); isSingleLine = true }
+        val addRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, ui.px(12f), 0, 0)
+        }
+        addRow.addView(nameIn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f))
+        addRow.addView(emojiIn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addRow.addView(button("Lisää") {
+            val n = nameIn.text.toString().trim()
+            if (n.isEmpty()) return@button
+            val e = emojiIn.text.toString().trim().ifEmpty { "🌸" }
+            Namedays.setHighlights(this, Namedays.highlights(this).filter { !it.name.equals(n, true) } + Namedays.Highlight(n, e))
+            nameIn.setText("")
+            fill()
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        content.addView(addRow)
+        fill()
+        AlertDialog.Builder(this)
+            .setTitle("Kalenteriasetukset")
+            .setView(android.widget.ScrollView(this).apply { addView(content) })
+            .setPositiveButton("Valmis", null)
+            .show()
     }
 
     private fun refreshTags() {

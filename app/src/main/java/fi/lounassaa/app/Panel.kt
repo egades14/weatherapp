@@ -62,13 +62,13 @@ abstract class PanelActivity : Activity() {
         setPadding(0, ui.px(24f), 0, ui.px(8f))
     }
 
-    /** Page title with the "Päänäkymään" button in the top right corner. */
+    /** Page title with the "Takaisin" button in the top right corner; it always opens the main view. */
     protected fun header(t: String) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = android.view.Gravity.CENTER_VERTICAL
         isBaselineAligned = false
         addView(title(t), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(button("Päänäkymään") { toMain() })
+        addView(button("Takaisin") { toMain() })
     }
 
     /** Back to the main view, also when this page was opened from the screensaver or the night view. */

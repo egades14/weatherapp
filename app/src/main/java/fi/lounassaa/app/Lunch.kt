@@ -202,6 +202,9 @@ object Lunch {
 
     private fun cacheFile(c: Context) = File(c.filesDir, "restaurants.json")
 
+    /** When the restaurant data was last fetched successfully; 0 = never (only the bundled copy). */
+    fun lastConfigOk(c: Context): Long = cacheFile(c).let { if (it.exists()) it.lastModified() else 0L }
+
     fun restaurants(c: Context): List<Restaurant> {
         restaurants?.let { return it }
         val text = try {
