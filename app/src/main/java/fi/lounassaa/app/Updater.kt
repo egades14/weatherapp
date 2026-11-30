@@ -110,7 +110,7 @@ object Updater {
         val build = available
         if (build == 0L) return
         if (downloading == build) {
-            android.widget.Toast.makeText(c, "Build $build latautuu jo, katso ilmoitukset", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(c, "Build $build latautuu jo", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         val req = DownloadManager.Request(Uri.parse(DOWNLOAD))
@@ -126,15 +126,58 @@ object Updater {
             req.setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, name)
         }
         try {
-            c.getSystemService(DownloadManager::class.java).enqueue(req)
+            val id = c.getSystemService(DownloadManager::class.java).enqueue(req)
+            c.getSharedPreferences("lounassaa", Context.MODE_PRIVATE).edit()
+                .putLong("updateDownloadId", id).putLong("updateDownloadBuild", build).apply()
             downloading = build
             cancelNotification(c)
             Db.get(c).logEvent("päivitys", "ladataan build $build")
-            android.widget.Toast.makeText(c, "Ladataan build $build. Asenna napauttamalla latausilmoitusta.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(c, "Ladataan build $build. Lataukset aukeavat, kun lataus on valmis: asenna napauttamalla tiedostoa.", android.widget.Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Db.get(c).logError("päivitys", "lataus: ${e.javaClass.simpleName}")
             // Fallback: the browser
             c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /**
+     * Our download finished: open the Downloads view, where tapping the APK starts Android's installer
+     * (with the file manager as the installing app, so this app needs no install permission).
+     * A notification does the same if the view cannot be opened right now.
+     */
+    fun downloadComplete(c: Context, id: Long) {
+        val sp = c.getSharedPreferences("lounassaa", Context.MODE_PRIVATE)
+        if (id != sp.getLong("updateDownloadId", -1L)) return
+        val build = sp.getLong("updateDownloadBuild", 0L)
+        downloading = 0L
+        val dm = c.getSystemService(DownloadManager::class.java)
+        val ok = dm.query(DownloadManager.Query().setFilterById(id)).use { cur ->
+            cur.moveToFirst() && cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
+        }
+        val db = Db.get(c)
+        if (!ok) {
+            db.logError("päivitys", "lataus epäonnistui (build $build)")
+            return
+        }
+        db.logEvent("päivitys", "build $build ladattu")
+        val view = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Päivitykset", NotificationManager.IMPORTANCE_DEFAULT))
+        val n = Notification.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Päivitys ladattu")
+            .setContentText("Avaa Lataukset ja asenna napauttamalla lounassaa-build-$build.apk")
+            .setContentIntent(PendingIntent.getActivity(c, 4, view, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(NOTIFICATION_ID, n)
+        } catch (e: SecurityException) {
+        }
+        try {
+            c.startActivity(view)
+        } catch (e: Exception) {
+            db.logError("päivitys", "Latauksia ei voitu avata: ${e.javaClass.simpleName}")
         }
     }
 
@@ -183,5 +226,13 @@ object Updater {
 class DownloadUpdateReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         Updater.download(c)
+    }
+}
+
+/** Android's download manager reports a finished download. */
+class DownloadDoneReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+        if (id >= 0) Updater.downloadComplete(c, id)
     }
 }

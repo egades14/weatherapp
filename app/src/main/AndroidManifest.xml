@@ -76,6 +76,15 @@
             android:name=".DownloadUpdateReceiver"
             android:exported="false" />
 
+        <!-- Sent by the system download manager (another app), so exported -->
+        <receiver
+            android:name=".DownloadDoneReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".ScanService"
             android:exported="false"
