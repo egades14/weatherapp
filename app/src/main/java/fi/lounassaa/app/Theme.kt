@@ -447,7 +447,7 @@ object PixelArt {
      * and ending at [right]; fits in [maxW] × [maxH]. The dog is drawn at 3/4 of the tree's pixel
      * size, so it is about as tall as the tree and easy to make out.
      */
-    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float): android.graphics.RectF? {
+    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float): TreeScene? {
         val treeW = width(TREE) + 1 + width(GIFTS)
         val unitsW = treeW + 3 + width(DOG) * 0.75f
         val unitsH = maxOf(height(TREE).toFloat(), height(DOG) * 0.75f)
@@ -460,9 +460,17 @@ object PixelArt {
         val dx = x - 3 * px - width(DOG) * dogPx
         val dy = bottom - height(DOG) * dogPx
         draw(c, DOG, dx, dy, dogPx)
-        return android.graphics.RectF(dx, dy, dx + width(DOG) * dogPx, bottom)
+        val treeTop = bottom - height(TREE) * px
+        return TreeScene(
+            android.graphics.RectF(dx, dy, dx + width(DOG) * dogPx, bottom),
+            android.graphics.RectF(x, treeTop, x + width(TREE) * px, bottom),
+            x + 8.5f * px, treeTop + 1.5f * px, px,
+        )
     }
 }
+
+/** Where the dog and the tree were drawn, and the star on top of the tree. */
+class TreeScene(val dog: android.graphics.RectF, val tree: android.graphics.RectF, val starX: Float, val starY: Float, val px: Int)
 
 /** Where the cabin and the snowman are drawn (screen coordinates). */
 class CabinScene(val px: Int, val left: Float, val bottom: Float) {
@@ -871,7 +879,10 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
     private class Plume(val x: Float, val y: Float, val level: Int, val start: Long)
     private val plumes = ArrayList<Plume>()
     private val paint = Paint()
-    private val greys = intArrayOf(Color.parseColor("#d9dde1"), Color.parseColor("#b8bec4"), Color.parseColor("#eceff1"), Color.parseColor("#a5acb3"))
+    /** Soot near the chimney, lighter grey as the smoke rises and thins. */
+    private val dark = intArrayOf(Color.parseColor("#141414"), Color.parseColor("#262829"), Color.parseColor("#3a3d40"))
+    private val mid = intArrayOf(Color.parseColor("#55595e"), Color.parseColor("#6e7378"), Color.parseColor("#888d92"))
+    private val light = intArrayOf(Color.parseColor("#a5acb3"), Color.parseColor("#c3c9ce"), Color.parseColor("#dde1e4"))
 
     init {
         isClickable = false
@@ -885,9 +896,9 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
 
     // count, emission s, life s, rise dp, drift dp, start size dp, end size dp, alpha
     private fun params(level: Int) = when (level) {
-        3 -> floatArrayOf(110f, 3.2f, 5.0f, 430f, 360f, 10f, 70f, 225f)
-        2 -> floatArrayOf(45f, 2.0f, 3.8f, 250f, 190f, 8f, 40f, 210f)
-        else -> floatArrayOf(9f, 0.6f, 2.0f, 70f, 40f, 6f, 16f, 190f)
+        3 -> floatArrayOf(240f, 3.6f, 5.4f, 450f, 380f, 16f, 110f, 240f)
+        2 -> floatArrayOf(110f, 2.4f, 4.2f, 280f, 220f, 12f, 70f, 230f)
+        else -> floatArrayOf(1f, 0f, 0.9f, 40f, 12f, 6f, 22f, 220f)
     }
 
     override fun onDraw(c: Canvas) {
@@ -897,8 +908,25 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
         plumes.removeAll { p -> val q = params(p.level); now - p.start > ((q[1] + q[2]) * 1000).toLong() }
         for (p in plumes) {
             val q = params(p.level)
-            val n = q[0].toInt()
             val t = (now - p.start) / 1000f
+            if (p.level == 1) {
+                // One small smoke ring that rises a little, widens and is gone
+                val a = (t / q[2]).coerceIn(0f, 1f)
+                val r = (q[5] + (q[6] - q[5]) * a) * unit
+                val cx = p.x + q[4] * unit * a
+                val cy = p.y - q[3] * unit * a
+                paint.color = mid[1]
+                paint.alpha = ((1f - a) * q[7]).toInt()
+                val steps = 20
+                for (k in 0 until steps) {
+                    val ang = (k * 2 * Math.PI / steps).toFloat()
+                    val x = snap(cx + kotlin.math.cos(ang) * r)
+                    val y = snap(cy + kotlin.math.sin(ang) * r * 0.55f)
+                    c.drawRect(x - u / 2, y - u / 2, x + u / 2, y + u / 2, paint)
+                }
+                continue
+            }
+            val n = q[0].toInt()
             for (i in 0 until n) {
                 val age = t - i * q[1] / n
                 if (age <= 0f || age >= q[2]) continue
@@ -907,11 +935,13 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
                 val spread = ((hsh % 100) / 100f - 0.5f)
                 val rise = q[3] * unit * (1f - (1f - a) * (1f - a))
                 val drift = q[4] * unit * a * (0.6f + (hsh shr 8) % 50 / 60f)
-                val x = p.x + drift + spread * a * q[4] * unit * 0.5f + kotlin.math.sin(i * 1.3f + age * 2.2f) * unit * 6f * a
+                val x = p.x + drift + spread * a * q[4] * unit * 0.6f + kotlin.math.sin(i * 1.3f + age * 2.2f) * unit * 8f * a
                 val y = p.y - rise
                 val r = snap((q[5] + (q[6] - q[5]) * a) * unit * (0.8f + (hsh % 7) / 15f) / 2f).coerceAtLeast(u)
-                paint.color = greys[i % greys.size]
-                paint.alpha = ((1f - a) * (1f - a * 0.3f) * q[7]).toInt()
+                // Young puffs are sooty, older ones lighter; a few stay dark for depth
+                val shade = if (a < 0.25f || hsh % 5 == 0) dark else if (a < 0.6f) mid else light
+                paint.color = shade[(hsh shr 4) % shade.size]
+                paint.alpha = ((1f - a) * (1f - a * 0.25f) * q[7]).toInt()
                 val cx = snap(x)
                 val cy = snap(y)
                 // Chunky rounded cloud: a wide and a tall rectangle
@@ -921,5 +951,148 @@ class SmokeOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
             }
         }
         if (plumes.isNotEmpty()) postInvalidateOnAnimation()
+    }
+}
+
+/**
+ * The Christmas star's energy beam over the whole main view (topmost, does not take touches).
+ * [charge]: the star gathers energy (sparks pulled in, colours cycling), then fires a pixel beam that
+ * widens on its way to the centre of the screen; on impact a burst and a white flash.
+ * [fizzle]: no energy left, the star sputters and gives a few sparks.
+ */
+class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
+    private var sx = 0f
+    private var sy = 0f
+    private var start = 0L
+    private var full = false
+    private val paint = Paint()
+    private val starColors = intArrayOf(
+        Color.parseColor("#fff2a8"), Color.WHITE, Color.parseColor("#7ff6ff"), Color.parseColor("#ff7af0"),
+        Color.parseColor("#9be37a"), Color.WHITE,
+    )
+
+    init {
+        isClickable = false
+        isFocusable = false
+    }
+
+    private companion object {
+        const val CHARGE = 1500L
+        const val TRAVEL = 420L
+        const val HOLD = 350L
+        const val FLASH = 900L
+        const val FIZZLE = 900L
+    }
+
+    fun charge(x: Float, y: Float) = begin(x, y, true)
+    fun fizzle(x: Float, y: Float) = begin(x, y, false)
+
+    private fun begin(x: Float, y: Float, f: Boolean) {
+        sx = x
+        sy = y
+        full = f
+        start = android.os.SystemClock.uptimeMillis()
+        postInvalidateOnAnimation()
+    }
+
+    private fun sq(c: Canvas, x: Float, y: Float, half: Float, color: Int, alpha: Int, u: Float) {
+        val cx = kotlin.math.round(x / u) * u
+        val cy = kotlin.math.round(y / u) * u
+        val h = maxOf(u / 2, kotlin.math.round(half / u) * u)
+        paint.color = color
+        paint.alpha = alpha.coerceIn(0, 255)
+        c.drawRect(cx - h, cy - h, cx + h, cy + h, paint)
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (start == 0L) return
+        val t = android.os.SystemClock.uptimeMillis() - start
+        val u = maxOf(2f, kotlin.math.round(unit * 2f))
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (!full) {
+            if (t > FIZZLE) { start = 0L; return }
+            val a = t / FIZZLE.toFloat()
+            // A weak flicker and a few sparks falling off
+            if ((t / 70) % 2 == 0L) sq(c, sx, sy, u * 2.5f, Color.parseColor("#b08a2e"), ((1 - a) * 220).toInt(), u)
+            for (i in 0 until 7) {
+                val ang = (-150 + i * 20).toDouble()
+                val d = a * unit * (18f + i * 3)
+                val x = sx + kotlin.math.cos(Math.toRadians(ang)).toFloat() * d
+                val y = sy + kotlin.math.sin(Math.toRadians(ang)).toFloat() * d + a * a * unit * 40f
+                sq(c, x, y, u / 2, if (i % 2 == 0) Color.parseColor("#ffb347") else Color.parseColor("#888d92"), ((1 - a) * 255).toInt(), u)
+            }
+            postInvalidateOnAnimation()
+            return
+        }
+        val end = CHARGE + TRAVEL + HOLD + FLASH
+        if (t > end) { start = 0L; return }
+        val tx = w / 2
+        val ty = h / 2
+        if (t < CHARGE) {
+            val a = t / CHARGE.toFloat()
+            // Sparks pulled in from a ring that tightens; the star cycles colours faster and faster
+            for (i in 0 until 18) {
+                val ang = i * 20.0 + a * 220.0
+                val d = unit * 70f * (1f - ((a * 3f + i / 18f) % 1f))
+                val x = sx + kotlin.math.cos(Math.toRadians(ang)).toFloat() * d
+                val y = sy + kotlin.math.sin(Math.toRadians(ang)).toFloat() * d
+                sq(c, x, y, u / 2, starColors[(i + (t / 90).toInt()) % starColors.size], 230, u)
+            }
+            val pulse = (kotlin.math.sin(a * a * 40f) + 1f) / 2f
+            sq(c, sx, sy, unit * (6f + 14f * a * pulse), Color.parseColor("#7ff6ff"), (90 + 100 * a).toInt(), u)
+            sq(c, sx, sy, unit * (4f + 6f * a), starColors[((t / (120 - 90 * a)).toInt()) % starColors.size], 255, u)
+            postInvalidateOnAnimation()
+            return
+        }
+        val bt = t - CHARGE
+        // Beam: grows from the star towards the centre, getting wider; layered cyan, light blue, white
+        val p = (bt / TRAVEL.toFloat()).coerceIn(0f, 1f)
+        val dx = tx - sx
+        val dy = ty - sy
+        val len = kotlin.math.sqrt(dx * dx + dy * dy)
+        val fade = if (bt > TRAVEL + HOLD) 0f else 1f
+        if (fade > 0f) {
+            val steps = (len * p / u).toInt()
+            for (k in 0..steps step 2) {
+                val f = k * u / len
+                val x = sx + dx * f
+                val y = sy + dy * f
+                val width = unit * (5f + 55f * f) * (0.9f + 0.1f * kotlin.math.sin(bt / 30f + k))
+                sq(c, x, y, width, Color.parseColor("#2fa8ff"), 150, u)
+                sq(c, x, y, width * 0.7f, Color.parseColor("#7ff6ff"), 220, u)
+                sq(c, x, y, width * 0.38f, Color.WHITE, 255, u)
+            }
+            // Star at full power
+            sq(c, sx, sy, unit * 14f, Color.WHITE, 255, u)
+            // Speed lines along the beam
+            for (i in 0 until 10) {
+                val f = ((bt / 200f + i / 10f) % 1f) * p
+                val off = (if (i % 2 == 0) 1 else -1) * unit * (20f + 50f * f)
+                val nx = -dy / len
+                val ny = dx / len
+                sq(c, sx + dx * f + nx * off, sy + dy * f + ny * off, u, Color.WHITE, 200, u)
+            }
+            if (p >= 1f) {
+                // Impact burst at the centre
+                val b = ((bt - TRAVEL) / HOLD.toFloat()).coerceIn(0f, 1f)
+                for (i in 0 until 16) {
+                    val ang = Math.toRadians(i * 22.5)
+                    val d = unit * (30f + 220f * b)
+                    sq(c, tx + kotlin.math.cos(ang).toFloat() * d, ty + kotlin.math.sin(ang).toFloat() * d,
+                        unit * (10f - 6f * b), if (i % 2 == 0) Color.WHITE else Color.parseColor("#7ff6ff"), 255, u)
+                }
+                sq(c, tx, ty, unit * (60f + 120f * b), Color.WHITE, 255, u)
+            }
+        }
+        // White flash over everything, then back
+        if (bt >= TRAVEL) {
+            val ft = bt - TRAVEL
+            val alpha = if (ft < HOLD) 255 else (255 * (1f - (ft - HOLD) / FLASH.toFloat())).toInt()
+            paint.color = Color.WHITE
+            paint.alpha = alpha.coerceIn(0, 255)
+            c.drawRect(0f, 0f, w, h, paint)
+        }
+        postInvalidateOnAnimation()
     }
 }

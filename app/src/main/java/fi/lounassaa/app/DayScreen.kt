@@ -61,6 +61,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var updateButton: Button
     private var bells: View? = null
     private var smokeOverlay: SmokeOverlayView? = null
+    private var beamOverlay: BeamOverlayView? = null
+    private var lastStarTap = 0L
     private var dogOverlay: View? = null
     private var historyMode = false
     private var historyLoadedAt = 0L
@@ -172,6 +174,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             // Chimney smoke on top of the cards (but under the pop-up windows)
             smokeOverlay = SmokeOverlayView(ctx, ui.pxF(1f))
             frame.addView(smokeOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            beamOverlay = BeamOverlayView(ctx, ui.pxF(1f))
+            frame.addView(beamOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         overlay = android.widget.FrameLayout(ctx).apply {
             setBackgroundColor(Color.argb(170, 0, 0, 0))
@@ -379,6 +383,21 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             setTitle("Alkupäivä")
             datePicker.maxDate = System.currentTimeMillis()
         }.show()
+    }
+
+    /** The star's beam: full power the first time, then only a fizzle until 10 minutes without taps. */
+    private fun starBeam(from: View, x: Float, y: Float) {
+        val o = beamOverlay ?: return
+        val now = System.currentTimeMillis()
+        val charged = now - lastStarTap > 10 * 60_000L
+        lastStarTap = now
+        val a = IntArray(2)
+        val r = IntArray(2)
+        from.getLocationInWindow(a)
+        o.getLocationInWindow(r)
+        val ox = a[0] - r[0] + x
+        val oy = a[1] - r[1] + y
+        if (charged) o.charge(ox, oy) else o.fizzle(ox, oy)
     }
 
     private fun smokeAt(from: View, x: Float, y: Float, level: Int) {
@@ -679,7 +698,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         if (tinsel) main.addView(TinselView(ctx, gold = true), lp(MATCH_PARENT, gap))
         main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { if (!tinsel) topMargin = gap })
         if (!compact) {
-            indoorChart = IndoorChartView(ctx, ui).apply { onDogTap = { showDog() } }
+            indoorChart = IndoorChartView(ctx, ui).apply {
+                onDogTap = { showDog() }
+                onTreeTap = { x, y -> starBeam(this, x, y) }
+            }
             if (tinsel) main.addView(TinselView(ctx, gold = false), lp(MATCH_PARENT, gap))
             main.addView(indoorChart, lp(MATCH_PARENT, 0, 0.3f).apply { if (!tinsel) topMargin = gap })
         }
@@ -1480,20 +1502,24 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
  * so the hours line up; fixed range +15…+25 °C, widened in 5° steps when needed.
  */
 class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
-    /** Easter egg: a tap on the Christmas dog. */
+    /** Easter eggs: a tap on the Christmas dog, or on the tree (gets the star's position in this view). */
     var onDogTap: (() -> Unit)? = null
+    var onTreeTap: ((Float, Float) -> Unit)? = null
     private var dogRect: android.graphics.RectF? = null
+    private var tree: TreeScene? = null
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-        val r = dogRect ?: return false
-        if (!Theme.christmas || onDogTap == null) return false
+        val sc = tree ?: return false
+        if (!Theme.christmas || history != null) return false
         val slop = ui.pxF(8f)
-        val hit = e.x >= r.left - slop && e.x <= r.right + slop && e.y >= r.top - slop && e.y <= r.bottom + slop
+        fun inside(r: android.graphics.RectF) = e.x >= r.left - slop && e.x <= r.right + slop && e.y >= r.top - slop && e.y <= r.bottom + slop
+        val onDog = inside(sc.dog)
+        val onTree = inside(sc.tree)
         return when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> hit
+            android.view.MotionEvent.ACTION_DOWN -> onDog || onTree
             android.view.MotionEvent.ACTION_UP -> {
-                if (hit) onDogTap?.invoke()
+                if (onDog) onDogTap?.invoke() else if (onTree) onTreeTap?.invoke(sc.starX, sc.starY)
                 true
             }
             else -> true
@@ -1542,6 +1568,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         c.drawRoundRect(0f, 0f, w, h, r, r, bg)
         history?.let { hd ->
             dogRect = null
+            tree = null
             val bottom = h - ui.pxF(12f)
             if (bottom - ui.pxF(14f) >= ui.pxF(20f)) {
                 History.drawPlot(c, ui, hd, hd.indoor, ui.pxF(52f), w - ui.pxF(64f), ui.pxF(14f), bottom, 15.0, 25.0, false,
@@ -1590,7 +1617,8 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Christmas: tree and presents in the empty future half
         if (Theme.christmas) {
             val edge = w - ui.pxF(16f)
-            dogRect = PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f)
+            tree = PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f)
+            dogRect = tree?.dog
         }
 
         if (vals.isEmpty()) {
