@@ -311,6 +311,24 @@ object PixelArt {
         "......KRrRRRRRRRRRRKbbbKRrRK..",
         "....WWKKKKKKKKKKKKKKKKKKKKKKWW",
     )
+    /** Snow rake (a wooden stick with a small head) for the snowman. */
+    val RAKE = arrayOf(
+        "K.K.K.K",
+        "bKbKbKb",
+        "bbbbbbb",
+        "KKKBKKK",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KKK..",
+    )
     val SNOWMAN = arrayOf(
         "....KKKK....",
         "....KRRK....",
@@ -410,13 +428,14 @@ object PixelArt {
     fun height(sprite: Array<String>) = sprite.size
 
     /** Draws [sprite] with its top left corner at (x, y), [px] screen pixels per art pixel. */
-    fun draw(c: Canvas, sprite: Array<String>, x: Float, y: Float, px: Int) {
+    fun draw(c: Canvas, sprite: Array<String>, x: Float, y: Float, px: Int, alpha: Int = 255) {
         val x0 = kotlin.math.round(x)
         val y0 = kotlin.math.round(y)
         sprite.forEachIndexed { row, line ->
             line.forEachIndexed { col, ch ->
                 val color = PALETTE[ch] ?: return@forEachIndexed
                 paint.color = color
+                if (alpha < 255) paint.alpha = alpha
                 c.drawRect(x0 + col * px.toFloat(), y0 + row * px.toFloat(),
                     x0 + (col + 1) * px.toFloat(), y0 + (row + 1) * px.toFloat(), paint)
             }
@@ -445,15 +464,96 @@ object PixelArt {
     }
 }
 
-/** Red cabin with a snowman, standing on [bottom] from [left]; fits in [maxW] × [maxH]. */
-fun drawCabinScene(c: Canvas, left: Float, bottom: Float, maxW: Float, maxH: Float) {
-    val w = PixelArt.width(PixelArt.CABIN) + 1 + PixelArt.width(PixelArt.SNOWMAN)
-    val h = PixelArt.height(PixelArt.CABIN)
-    val px = minOf(maxW / w, maxH / h).toInt()
-    if (px < 1) return
-    PixelArt.draw(c, PixelArt.CABIN, left, bottom - h * px, px)
-    PixelArt.draw(c, PixelArt.SNOWMAN, left + (PixelArt.width(PixelArt.CABIN) + 1) * px,
-        bottom - PixelArt.height(PixelArt.SNOWMAN) * px, px)
+/** Where the cabin and the snowman are drawn (screen coordinates). */
+class CabinScene(val px: Int, val left: Float, val bottom: Float) {
+    private val cw = PixelArt.width(PixelArt.CABIN)
+    val snowmanLeft = left + (cw + 1) * px
+    /** The visible cabin (without its empty left columns) and the snowman, for hit tests and overlap. */
+    val cabin = android.graphics.RectF(left + 4 * px, bottom - PixelArt.height(PixelArt.CABIN) * px, left + cw * px, bottom)
+    val snowman = android.graphics.RectF(
+        snowmanLeft, bottom - PixelArt.height(PixelArt.SNOWMAN) * px,
+        snowmanLeft + (PixelArt.width(PixelArt.SNOWMAN) + 5) * px, bottom,
+    )
+    /** Top of the chimney, where smoke comes out. */
+    val chimneyX = left + 19.5f * px
+    val chimneyY = bottom - PixelArt.height(PixelArt.CABIN) * px
+
+    companion object {
+        /** Cabin, snowman and room for the rake, standing on [bottom] from [left], within [maxW] × [maxH]. */
+        fun fit(left: Float, bottom: Float, maxW: Float, maxH: Float): CabinScene? {
+            val w = PixelArt.width(PixelArt.CABIN) + 1 + PixelArt.width(PixelArt.SNOWMAN) + 6
+            val h = PixelArt.height(PixelArt.CABIN) + 1
+            val px = minOf(maxW / w, maxH / h).toInt()
+            return if (px < 1) null else CabinScene(px, left, bottom)
+        }
+    }
+}
+
+private val snowPaint = Paint().apply { color = Color.parseColor("#f7f3e6") }
+private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
+private val smokePaint = Paint()
+
+/**
+ * Cabin and snowman with snow drifts around them. [cabinAlpha] / [snowmanAlpha] make them see-through
+ * where a temperature line crosses them; [rake] 0…1 raises the snowman's rake out of the snow;
+ * [smoke] 0…1 is the progress of the chimney smoke (negative: none).
+ */
+fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, smoke: Float) {
+    val px = s.px
+    val f = px.toFloat()
+    PixelArt.draw(c, PixelArt.CABIN, s.left, s.bottom - PixelArt.height(PixelArt.CABIN) * px, px, cabinAlpha)
+    // Rake: rises out of the snow at the snowman's right side; the part still in the snow is hidden
+    if (rake > 0f) {
+        val rh = PixelArt.height(PixelArt.RAKE) * px
+        val rx = s.snowmanLeft + 10 * f
+        val raisedTop = s.bottom - rh - 2 * f
+        val y = raisedTop + (1f - rake) * (rh + 2 * f)
+        c.save()
+        c.clipRect(rx - f, s.bottom - rh * 2, rx + 8 * f, s.bottom - f)
+        PixelArt.draw(c, PixelArt.RAKE, rx, y, px, snowmanAlpha)
+        c.restore()
+    }
+    PixelArt.draw(c, PixelArt.SNOWMAN, s.snowmanLeft, s.bottom - PixelArt.height(PixelArt.SNOWMAN) * px, px, snowmanAlpha)
+    // Stick arm reaching for the rake once it is up
+    if (rake > 0.85f) {
+        val arm = Paint().apply { color = Color.parseColor("#6b4420"); alpha = snowmanAlpha }
+        val ay = s.bottom - 7 * f
+        c.drawRect(s.snowmanLeft + 10 * f, ay, s.snowmanLeft + 13 * f, ay + f, arm)
+        c.drawRect(s.snowmanLeft + 9 * f, ay + f, s.snowmanLeft + 10 * f, ay + 2 * f, arm)
+    }
+    // Snow drifts along the ground and against the walls
+    val heights = intArrayOf(1, 2, 2, 3, 2, 1, 1, 2, 1, 1, 2, 3, 3, 2, 1, 1, 1, 2, 2, 1, 1, 2, 3, 2, 2, 1, 1, 1, 2, 1)
+    val cols = ((s.snowman.right - s.left) / f).toInt() + 3
+    for (i in -2 until cols) {
+        val hgt = heights[((i + 2) * 7) % heights.size]
+        val x = s.left + i * f
+        snowPaint.alpha = maxOf(cabinAlpha, snowmanAlpha)
+        snowShade.alpha = snowPaint.alpha
+        c.drawRect(x, s.bottom - hgt * f, x + f, s.bottom - f, snowPaint)
+        c.drawRect(x, s.bottom - f, x + f, s.bottom, snowShade)
+    }
+    for ((cx, hgt) in listOf(4 to 4, 5 to 3, 28 to 3, 29 to 4)) {
+        c.drawRect(s.left + cx * f, s.bottom - hgt * f, s.left + (cx + 1) * f, s.bottom - f, snowPaint)
+    }
+    // Chimney smoke: puffs rising and drifting, growing and fading
+    if (smoke >= 0f) {
+        val total = 2.4f
+        val t = smoke * (total + 1.4f)
+        for (i in 0 until 48) {
+            val birth = i * (total / 48)
+            val age = t - birth
+            if (age <= 0f || age >= 1.4f) continue
+            val life = age / 1.4f
+            val x = s.chimneyX + kotlin.math.sin(i * 1.7f + age * 4f) * f * 2.5f + age * f * 9f
+            val y = s.chimneyY - f - age * f * 26f
+            val size = kotlin.math.round(f * (1.5f + life * 2.5f))
+            smokePaint.color = if (i % 3 == 0) Color.parseColor("#e6e9ec") else Color.parseColor("#b8bec4")
+            smokePaint.alpha = ((1f - life) * 210).toInt()
+            val sx = kotlin.math.round(x / f) * f
+            val sy = kotlin.math.round(y / f) * f
+            c.drawRect(sx - size / 2, sy - size / 2, sx + size / 2, sy + size / 2, smokePaint)
+        }
+    }
 }
 
 /** Ornaments hanging from [top], ending at [right]; fits in [maxW] × [maxH]. */

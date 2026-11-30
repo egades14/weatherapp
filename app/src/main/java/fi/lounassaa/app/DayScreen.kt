@@ -1048,6 +1048,36 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     var onChangeRange: (() -> Unit)? = null
     private val chip = android.graphics.RectF()
 
+    // Christmas easter eggs: smoke from the cabin's chimney, the snowman's rake
+    private var cabinScene: CabinScene? = null
+    private var smokeT = -1f
+    private var rakeT = 0f
+    private var rakeUp = false
+    private var smokeAnim: android.animation.ValueAnimator? = null
+    private var rakeAnim: android.animation.ValueAnimator? = null
+
+    private fun smoke() {
+        smokeAnim?.cancel()
+        smokeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(3800).apply {
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { smokeT = it.animatedValue as Float; invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { smokeT = -1f; invalidate() }
+            })
+            start()
+        }
+    }
+
+    private fun toggleRake() {
+        rakeAnim?.cancel()
+        rakeUp = !rakeUp
+        rakeAnim = android.animation.ValueAnimator.ofFloat(rakeT, if (rakeUp) 1f else 0f).setDuration(600).apply {
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { rakeT = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
     private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Theme.p.grid
@@ -1175,6 +1205,19 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        val scene = cabinScene
+        if (history == null && Theme.christmas && scene != null) {
+            val onCabin = scene.cabin.contains(e.x, e.y)
+            val onSnowman = scene.snowman.contains(e.x, e.y)
+            return when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> onCabin || onSnowman
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (onCabin) smoke() else if (onSnowman) toggleRake()
+                    true
+                }
+                else -> true
+            }
+        }
         if (history == null || chip.isEmpty) return false
         val slop = ui.pxF(8f)
         val hit = e.x >= chip.left - slop && e.x <= chip.right + slop && e.y >= chip.top - slop && e.y <= chip.bottom + slop
@@ -1285,7 +1328,25 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         if (Theme.christmas) {
             val nx = x(d.now)
             val plotH = bottom - top
-            drawCabinScene(c, left + ui.pxF(10f), bottom - ui.pxF(2f), (nx - left) * 0.5f, plotH * 0.3f)
+            val scene = CabinScene.fit(left + ui.pxF(10f), bottom - ui.pxF(2f), (nx - left) * 0.5f, plotH * 0.3f)
+            cabinScene = scene
+            if (scene != null) {
+                // Where a temperature line crosses the cabin or the snowman, it goes see-through
+                val pts = (d.measured + d.pastForecast.map { it.ts to it.temp } +
+                    d.forecast.filter { it.ts in d.start..d.end }.map { it.ts to it.temp })
+                    .filter { it.first in d.start..d.end }
+                    .map { x(it.first) to y(it.second) }
+                fun crosses(r: android.graphics.RectF): Boolean {
+                    val m = ui.pxF(3f)
+                    return pts.any { (px, py) -> px >= r.left - m && px <= r.right + m && py >= r.top - m && py <= r.bottom + m }
+                }
+                drawCabinScene(
+                    c, scene,
+                    if (crosses(scene.cabin)) 90 else 255,
+                    if (crosses(scene.snowman)) 90 else 255,
+                    rakeT, smokeT,
+                )
+            }
             drawOrnaments(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)
         }
 
