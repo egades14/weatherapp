@@ -1139,6 +1139,8 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
     /** Snowman: 0 standing, 1 sunk; between while moving. 10 % of taps it sinks; the next tap brings it back. */
     private var sinkT = 0f
+    /** Arm growth after the snowman has risen with the rake up (otherwise it follows the rake). */
+    private var armT = 1f
     private var sunk = false
     private var sinkAnim: android.animation.ValueAnimator? = null
 
@@ -1149,9 +1151,20 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             return
         }
         sunk = !sunk
+        if (!sunk) armT = 0f
         sinkAnim = android.animation.ValueAnimator.ofFloat(sinkT, if (sunk) 1f else 0f).setDuration(if (sunk) 1600 else 1200).apply {
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
             addUpdateListener { sinkT = it.animatedValue as Float; invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (sunk) return
+                    // Back up: the arm grows out towards the rake
+                    android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(350).apply {
+                        addUpdateListener { armT = it.animatedValue as Float; invalidate() }
+                        start()
+                    }
+                }
+            })
             start()
         }
     }
@@ -1438,7 +1451,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                     c, scene,
                     if (crosses(scene.cabin)) 90 else 255,
                     if (crosses(scene.snowman)) 90 else 255,
-                    rakeT, windowFrame, sinkT,
+                    rakeT, windowFrame, sinkT, armT,
                 )
             }
             if (ornaments.draw(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)) {

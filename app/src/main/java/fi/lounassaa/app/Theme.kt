@@ -705,7 +705,7 @@ private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
  * where a temperature line crosses them; [rake] 0…1 raises the snowman's rake out of the snow;
  * [windowFrame] ≥ 0 makes the light in the window dance (frame number; negative: still).
  */
-fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int, sink: Float = 0f) {
+fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int, sink: Float = 0f, arm: Float = 1f) {
     val px = s.px
     val f = px.toFloat()
     PixelArt.draw(c, PixelArt.CABIN, s.left, s.bottom - PixelArt.height(PixelArt.CABIN) * px, px, cabinAlpha)
@@ -730,11 +730,16 @@ fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int,
         c.restore()
     }
     // Stick arm reaching for the rake once it is up
-    if (rake > 0.85f && sink <= 0.001f) {
-        val arm = Paint().apply { color = Color.parseColor("#6b4420"); alpha = snowmanAlpha }
+    // Stick arm: grows out of the snowman's side towards the rake once both are up
+    val grow = minOf(((rake - 0.85f) / 0.15f).coerceIn(0f, 1f), arm)
+    if (grow > 0f && sink <= 0.001f) {
+        val armPaint = Paint().apply { color = Color.parseColor("#6b4420"); alpha = snowmanAlpha }
         val ay = s.bottom - 7 * f
-        c.drawRect(s.snowmanLeft + 10 * f, ay, s.snowmanLeft + 13 * f, ay + f, arm)
-        c.drawRect(s.snowmanLeft + 9 * f, ay + f, s.snowmanLeft + 10 * f, ay + 2 * f, arm)
+        val cells = listOf(9 to 1, 10 to 0, 11 to 0, 12 to 0)
+        val n = kotlin.math.ceil(cells.size * grow).toInt()
+        for ((q, r) in cells.take(n)) {
+            c.drawRect(s.snowmanLeft + q * f, ay + r * f, s.snowmanLeft + (q + 1) * f, ay + (r + 1) * f, armPaint)
+        }
     }
     // Smooth snow bank along the ground, rising gently against the cabin walls and the snowman; the
     // height changes by at most one art pixel per column and tapers to nothing at both ends
@@ -805,7 +810,8 @@ class OrnamentRow(private val ctx: Context) {
             arrayOf("#c9d1d9" to "#8c96a0", "#4aa3ff" to "#2f6bff", "#e8c15a" to "#b08a2e", "#d2283c" to "#8e1525"),
         )
         const val ANIM = 2200L
-        const val POP = 700L
+        val BULB = arrayOf("gGg", ".G.", "YWY", "YWY", ".Y.")
+        const val POP = 1300L
         const val FLICKER = 800L
         const val BROKEN = 120_000L
         const val UP = 1200L
@@ -833,9 +839,10 @@ class OrnamentRow(private val ctx: Context) {
         val i = (0 until 4).firstOrNull { hit[it].contains(x, y) } ?: return false
         val t = now()
         when {
-            brokenAt[i] != 0L -> if (act[i] == Act.NONE) { act[i] = Act.FLICKER; since[i] = t }
-            act[i] != Act.NONE -> {}
+            brokenAt[i] != 0L -> if (act[i] == Act.NONE || act[i] == Act.FLICKER) { act[i] = Act.FLICKER; since[i] = t }
+            act[i] == Act.POP || act[i] == Act.UP || act[i] == Act.DOWN -> {}
             else -> {
+                // A tap during a swing, colour change or drop starts a new reaction right away
                 val r = Math.random()
                 act[i] = when {
                     r < 0.30 -> Act.SWING
@@ -919,16 +926,25 @@ class OrnamentRow(private val ctx: Context) {
             val broken = brokenAt[i] != 0L && a != Act.DOWN && !(a == Act.POP && dt < POP / 3)
             if (visible) {
                 if (broken) {
-                    // Only the light that was inside is left
-                    val fl = if (a == Act.FLICKER) (if ((dt / 60) % 2 == 0L) 0.35f else 1f) else 1f
+                    // Only the little bulb that was inside is left: socket, glass, bright centre, faint glow
+                    val fl = if (a == Act.FLICKER) (if ((dt / 60) % 3 == 0L) 0.25f else if ((dt / 60) % 3 == 1L) 1f else 0.6f) else 1f
+                    val bx = ax - 1.5f * f
                     paint.color = Color.parseColor("#fff2a8")
-                    paint.alpha = (90 * fl).toInt()
-                    c.drawRect(ox + 1 * f, oy + 1 * f, ox + 6 * f, oy + 6 * f, paint)
-                    paint.alpha = (255 * fl).toInt()
-                    c.drawRect(ox + 2.5f * f, oy + 2.5f * f, ox + 4.5f * f, oy + 4.5f * f, paint)
-                    paint.color = Color.parseColor("#b08a2e")
-                    paint.alpha = 255
-                    c.drawRect(ox + 2 * f, oy, ox + 5 * f, oy + f, paint)
+                    paint.alpha = (55 * fl).toInt()
+                    c.drawCircle(ax, oy + 3f * f, 3.2f * f, paint)
+                    BULB.forEachIndexed { r, row ->
+                        row.forEachIndexed { q, ch ->
+                            paint.color = when (ch) {
+                                'g' -> Color.parseColor("#6b4420")
+                                'G' -> Color.parseColor("#b08a2e")
+                                'Y' -> Color.parseColor("#ffd27a")
+                                'W' -> Color.WHITE
+                                else -> return@forEachIndexed
+                            }
+                            paint.alpha = if (ch == 'Y' || ch == 'W') (255 * (0.35f + 0.65f * fl)).toInt() else 255
+                            c.drawRect(bx + q * f, oy + r * f, bx + (q + 1) * f, oy + (r + 1) * f, paint)
+                        }
+                    }
                 } else {
                     drawItem(c, i, ox, oy, f)
                 }
@@ -979,17 +995,29 @@ class OrnamentRow(private val ctx: Context) {
         }
     }
 
+    /** Glass shards flying out in all directions and falling, with a brief white flash at the start. */
     private fun shards(c: Canvas, i: Int, cx: Float, cy: Float, f: Float, dt: Long) {
         val a = (dt / POP.toFloat()).coerceIn(0f, 1f)
         val main = Color.parseColor(COLORS[i][color[i]].first)
-        for (k in 0 until 10) {
-            val ang = Math.toRadians(k * 36.0 + 10.0)
-            val d = f * 12f * a
-            paint.color = if (k % 3 == 0) Color.WHITE else main
-            paint.alpha = (255 * (1f - a)).toInt()
+        if (a < 0.15f) {
+            paint.color = Color.WHITE
+            paint.alpha = (200 * (1f - a / 0.15f)).toInt()
+            c.drawCircle(cx, cy, f * (3f + 20f * a), paint)
+        }
+        for (k in 0 until 18) {
+            val ang = Math.toRadians(k * 20.0 + (k % 3) * 7.0)
+            val speed = 14f + (k * 7 % 5) * 4f
+            val d = f * speed * (1f - (1f - a) * (1f - a))
             val x = cx + kotlin.math.cos(ang).toFloat() * d
-            val y = cy + kotlin.math.sin(ang).toFloat() * d + a * a * f * 8f
-            c.drawRect(x - f / 2, y - f / 2, x + f / 2, y + f / 2, paint)
+            val y = cy + kotlin.math.sin(ang).toFloat() * d + a * a * f * 22f
+            paint.color = when (k % 4) { 0 -> Color.WHITE; 1 -> Color.parseColor("#e6f3ff"); else -> main }
+            paint.alpha = (255 * (1f - a * a)).toInt()
+            // Shards of different shapes: a dot, a sliver lying down, a sliver standing up
+            when (k % 3) {
+                0 -> c.drawRect(x - f / 2, y - f / 2, x + f / 2, y + f / 2, paint)
+                1 -> c.drawRect(x - f, y - f / 2, x + f, y + f / 2, paint)
+                else -> c.drawRect(x - f / 2, y - f, x + f / 2, y + f, paint)
+            }
         }
     }
 }
