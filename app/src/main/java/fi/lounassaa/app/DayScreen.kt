@@ -57,6 +57,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var outTemp: TextView
     private lateinit var updateButton: Button
     private var bells: View? = null
+    // Declared before root is built (below), since building uses them
+    private val snowOn = Theme.christmas && Theme.snow(ctx)
+    private val snowViews = mutableListOf<View>()
     private var warningCount = 0
     private val installedBuild = try { Updater.installedBuild(ctx) } catch (e: Exception) { 0L }
     private lateinit var outDetail: TextView
@@ -118,6 +121,26 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val ph = ui.px(16f)
         val pv = ui.px(6f)
         v.setPadding(ph, pv, ph, pv)
+        if (snowOn) {
+            // Inside the card at most 5 dp: the titles start below that
+            v.foreground = SnowCapDrawable(snowUnit(), ui.pxF(5f), ui.pxF(14f))
+            snowViews.add(v)
+        }
+    }
+
+    private fun snowUnit() = maxOf(2f, kotlin.math.round(ui.pxF(2f)))
+
+    /** Lets the snow caps draw past their views: no clipping on the way up to the root. */
+    private fun unclipSnow(root: View) {
+        for (v in snowViews) {
+            var p = v.parent
+            while (p is android.view.ViewGroup) {
+                p.clipChildren = false
+                p.clipToPadding = false
+                if (p === root) break
+                p = p.parent
+            }
+        }
     }
 
     private fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
@@ -126,6 +149,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun buildRoot(): View {
         val frame = android.widget.FrameLayout(ctx)
         frame.addView(build())
+        unclipSnow(frame)
         if (Theme.christmas) {
             frame.addView(GarlandView(ctx), android.widget.FrameLayout.LayoutParams(
                 MATCH_PARENT, ui.px(GARLAND_H), Gravity.TOP
@@ -307,7 +331,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minHeight = ui.px(56f)
             minWidth = ui.px(120f)
             setOnClickListener { open(Screen.SETTINGS) }
-            christmasButton(this)
+            christmasButton(this, snow = true)
         })
         // Developer page; to be hidden later
         header.addView(Button(ctx).apply {
@@ -318,7 +342,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minWidth = ui.px(72f)
             alpha = 0.6f
             setOnClickListener { open(Screen.DEV) }
-            christmasButton(this)
+            christmasButton(this, snow = true)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(8f) })
         col.addView(header)
 
@@ -549,11 +573,16 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             list.addItem(item)
         }
     }
-    /** Christmas: red button with cream text (6.7:1). */
-    private fun christmasButton(b: Button) {
+    /** Christmas: red button with cream text (6.7:1); [snow] adds a snow cap when switched on. */
+    private fun christmasButton(b: Button, snow: Boolean = false) {
         if (!Theme.christmas) return
         b.backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.BUTTON)
         b.setTextColor(Theme.p.fg)
+        if (snow && snowOn) {
+            // The button's visible shape is inset in its background (6 dp top, 4 dp sides)
+            b.foreground = SnowCapDrawable(snowUnit(), ui.pxF(4f), ui.pxF(4f), ui.pxF(6f), ui.pxF(4f))
+            snowViews.add(b)
+        }
     }
 
     private var trackingTriedAt = 0L

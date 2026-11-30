@@ -37,6 +37,8 @@ object Prefs {
     fun setTestNight(c: Context, start: Long, end: Long) =
         sp(c).edit().putLong("testNightStart", start).putLong("testNightEnd", end).apply()
     fun theme(c: Context): String = sp(c).getString("theme", "DEFAULT") ?: "DEFAULT"
+    fun snowCaps(c: Context) = sp(c).getBoolean("snowCaps", false)
+    fun setSnowCaps(c: Context, v: Boolean) = sp(c).edit().putBoolean("snowCaps", v).apply()
     fun tinsel(c: Context) = sp(c).getBoolean("tinsel", false)
     fun setTinsel(c: Context, v: Boolean) = sp(c).edit().putBoolean("tinsel", v).apply()
     /** Last day (epoch day) the saved theme stays on; −1 = no end. */

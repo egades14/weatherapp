@@ -80,6 +80,14 @@ object Theme {
     @Volatile var version = 0
         private set
 
+    /** Snow caps on the cards and the Settings/Dev buttons (Christmas theme); off by default, switched from Dev. */
+    fun snow(c: Context) = Prefs.snowCaps(c)
+
+    fun setSnow(c: Context, on: Boolean) {
+        Prefs.setSnowCaps(c, on)
+        version++
+    }
+
     /** Tinsel garlands between the cards (Christmas theme); off by default, switched from Dev. */
     fun tinsel(c: Context) = Prefs.tinsel(c)
 
@@ -565,4 +573,69 @@ class CandyCaneView(ctx: Context) : View(ctx) {
             x += step
         }
     }
+}
+
+/**
+ * Pixel snow cap for a card or button (Christmas theme): an uneven drift on the top edge that covers
+ * the red border, overhangs the corners and drips a little down the sides. It reaches at most
+ * [maxInside] below the top edge, so the content stays clear. [insetTop] / [insetH] move the cap
+ * onto the visible shape when the drawable's bounds are larger (button backgrounds are inset).
+ * Draws outside its bounds, so the parents must not clip their children.
+ */
+class SnowCapDrawable(
+    private val u: Float,
+    private val maxInside: Float,
+    private val radius: Float,
+    private val insetTop: Float = 0f,
+    private val insetH: Float = 0f,
+) : android.graphics.drawable.Drawable() {
+    private val snow = Paint().apply { color = Color.parseColor("#f7f3e6") }
+    private val shade = Paint().apply { color = Color.parseColor("#c9d6e0") }
+    private val sparkle = Paint().apply { color = Color.WHITE }
+
+    private fun snap(v: Float) = kotlin.math.round(v / u) * u
+
+    private fun column(c: Canvas, x: Float, yTop: Float, yBottom: Float, sparkleTop: Boolean = false) {
+        var y = snap(yTop)
+        val end = snap(yBottom)
+        while (y < end - 0.5f) {
+            val p = if (y + u >= end - 0.5f) shade else if (sparkleTop && y == snap(yTop)) sparkle else snow
+            c.drawRect(x, y, x + u, y + u, p)
+            y += u
+        }
+    }
+
+    override fun draw(c: Canvas) {
+        val b = bounds
+        val x0 = b.left + insetH
+        val x1 = b.right - insetH
+        val y0 = b.top + insetTop
+        val r = radius
+        val inside = maxInside / u
+        val cols = ((x1 - x0) / u).toInt()
+        // Drift on the top edge: smooth lumps, following the rounded corners and draping over them
+        for (i in -1..cols) {
+            val x = x0 + i * u + u / 2
+            val dx = minOf(x - x0, x1 - x)
+            var edge = y0
+            var below = 1f + (inside - 1f) * (0.5f + 0.5f * kotlin.math.sin(x / (14.5f * u) + 0.7f))
+            if (dx < r) {
+                val t = maxOf(0f, dx)
+                edge = y0 + r - kotlin.math.sqrt(maxOf(0f, r * r - (r - t) * (r - t)))
+                below += (r - dx) / u * 0.35f
+            }
+            val above = 1.6f + 0.9f * kotlin.math.sin(x / (18.5f * u)) + 0.5f * kotlin.math.sin(x / (6.5f * u) + 1.3f)
+            column(c, x0 + i * u, edge - above * u, edge + below * u, (i * 7) % 23 == 0)
+        }
+        // Drips down the sides, on the border line
+        column(c, x0 - u, y0 + r * 0.4f, y0 + r + 7 * u)
+        column(c, x0, y0 + r * 0.4f, y0 + r + 4 * u)
+        column(c, x1, y0 + r * 0.4f, y0 + r + 4 * u)
+        column(c, x1 - u, y0 + r * 0.4f, y0 + r + 1 * u)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }

@@ -65,7 +65,7 @@ class MainActivity : PanelActivity() {
         col.addView(row(
             button("Teemat") { chooseTheme() },
             button("Kimallenauhat päälle/pois") { toggleTinsel() },
-            android.view.View(this),
+            button("Lumikinokset päälle/pois") { toggleSnow() },
         ))
 
         col.addView(title("Virheet"))
@@ -114,6 +114,18 @@ class MainActivity : PanelActivity() {
         val on = !Theme.tinsel(this)
         Theme.setTinsel(this, on)
         toast(if (on) "Kimallenauhat päällä" else "Kimallenauhat pois")
+    }
+
+    /** Snow caps on the cards and the Settings/Dev buttons; shown only in the Christmas theme. */
+    private fun toggleSnow() {
+        Theme.load(this)
+        if (!Theme.christmas) {
+            toast("Lumikinokset näkyvät vain jouluteemassa")
+            return
+        }
+        val on = !Theme.snow(this)
+        Theme.setSnow(this, on)
+        toast(if (on) "Lumikinokset päällä" else "Lumikinokset pois")
     }
 
     private fun checkUpdate() {
