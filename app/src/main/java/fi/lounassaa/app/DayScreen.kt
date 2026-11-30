@@ -1109,7 +1109,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         p.style = Paint.Style.FILL
     }
 
-    private val bandOut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, Color.red(BLUE), Color.green(BLUE), Color.blue(BLUE)) }
+    private val bandOut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, Color.red(BLUE), Color.green(BLUE), Color.blue(BLUE)) }
     private val chipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (Theme.christmas) Theme.BUTTON else Theme.p.chip }
     private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = FG
@@ -1132,18 +1132,19 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         }
         val sq = ui.pxF(12f)
         c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, bandOut)
-        val bandName = "alin–ylin"
+        val bandName = "Alin–ylin"
         c.drawText(bandName, lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
+        // Range text at the right end of the legend row, "Vaihda pvm" just left of it
         val title = "Historia ${hd.label}"
-        c.drawText(title, w - ui.pxF(18f) - label.measureText(title), ly + label.textSize / 3, label)
-        // "Vaihda pvm" right below the range text
+        val tx = w - ui.pxF(18f) - label.measureText(title)
+        c.drawText(title, tx, ly + label.textSize / 3, label)
         val txt = "Vaihda pvm"
         val cw = chipText.measureText(txt) + ui.pxF(24f)
-        chip.set(w - ui.pxF(18f) - cw, ly + ui.pxF(12f), w - ui.pxF(18f), ly + ui.pxF(44f))
+        chip.set(tx - ui.pxF(14f) - cw, ly - ui.pxF(15f), tx - ui.pxF(14f), ly + ui.pxF(15f))
         c.drawRoundRect(chip, ui.pxF(8f), ui.pxF(8f), chipBg)
         val fm = chipText.fontMetrics
         c.drawText(txt, chip.left + ui.pxF(12f), chip.centerY() - (fm.ascent + fm.descent) / 2, chipText)
-        val top = ui.pxF(78f)
+        val top = ui.pxF(44f)
         val bottom = h - ui.pxF(32f)
         if (bottom - top < ui.pxF(40f)) return
         History.drawPlot(c, ui, hd, hd.outdoor, left, right, top, bottom, -15.0, 15.0, true,
@@ -1390,7 +1391,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             field = v
             invalidate()
         }
-    private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, Color.red(INDOOR), Color.green(INDOOR), Color.blue(INDOOR)) }
+    private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, Color.red(INDOOR), Color.green(INDOOR), Color.blue(INDOOR)) }
     private val noShade = Paint().apply { color = Color.TRANSPARENT }
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }

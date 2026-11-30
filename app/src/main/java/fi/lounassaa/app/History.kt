@@ -141,7 +141,25 @@ object History {
             c.drawText(msg, (left + right - label.measureText(msg)) / 2, (top + bottom) / 2, label)
             return
         }
-        // Low–high band and mean line; a gap longer than two buckets breaks them
+        // Low–high band over a window of 1/60 of the span (at least one bucket), so it shows how much the
+        // temperature varied around each moment; mean line on top. A gap longer than two buckets breaks them.
+        val half = maxOf(h.bucketMs, (h.end - h.start) / 60) / 2
+        val lows = DoubleArray(buckets.size)
+        val highs = DoubleArray(buckets.size)
+        var a = 0
+        var z = 0
+        for (k in buckets.indices) {
+            while (buckets[a].ts < buckets[k].ts - half) a++
+            while (z + 1 < buckets.size && buckets[z + 1].ts <= buckets[k].ts + half) z++
+            var mn = Double.MAX_VALUE
+            var mx = -Double.MAX_VALUE
+            for (q in a..z) {
+                mn = minOf(mn, buckets[q].min)
+                mx = maxOf(mx, buckets[q].max)
+            }
+            lows[k] = mn
+            highs[k] = mx
+        }
         val gap = h.bucketMs * 2 + 1
         var i = 0
         while (i < buckets.size) {
@@ -150,8 +168,8 @@ object History {
             val run = buckets.subList(i, j + 1)
             if (run.size > 1) {
                 val bp = Path()
-                run.forEachIndexed { k, b -> if (k == 0) bp.moveTo(x(b.ts), y(b.max)) else bp.lineTo(x(b.ts), y(b.max)) }
-                for (b in run.asReversed()) bp.lineTo(x(b.ts), y(b.min))
+                for (k in i..j) if (k == i) bp.moveTo(x(buckets[k].ts), y(highs[k])) else bp.lineTo(x(buckets[k].ts), y(highs[k]))
+                for (k in j downTo i) bp.lineTo(x(buckets[k].ts), y(lows[k]))
                 bp.close()
                 c.drawPath(bp, band)
                 val lp = Path()
