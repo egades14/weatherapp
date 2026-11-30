@@ -28,7 +28,7 @@
       "name": "Saaga Biegga",
       "village": "Ylläsjärvi",
       "text": "Lounasbuffet",
-      "price": "19 €",
+      "price": "19 €, lapset 4–12 v. 9,50 €",
       "seasons": [{ "from": "2026-11-30", "to": "2027-04-25", "days": "ma-su", "hours": "12–15" }],
       "note": "Kauden loppupäivä arvioitu"
     },
@@ -55,9 +55,12 @@
       "id": "pirtukirkko",
       "name": "Äkäshotelli Pirtukirkko",
       "village": "Äkäslompolo",
-      "text": "Lounasbuffet sesonkeina",
-      "price": "",
-      "unverified": true
+      "text": "Lounasbuffet",
+      "price": "18 €",
+      "seasons": [
+        { "from": "2026-11-29", "to": "2027-01-02", "days": "ma-su", "hours": "12–16" },
+        { "from": "2027-01-03", "to": "2027-03-05", "days": "ma-su", "hours": "12–14" }
+      ]
     },
     {
       "id": "kuerkievari",
