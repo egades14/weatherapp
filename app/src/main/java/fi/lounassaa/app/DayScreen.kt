@@ -111,7 +111,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             setColor(CARD)
             cornerRadius = ui.pxF(14f)
             // Christmas: red edge
-            if (Theme.christmas) setStroke(ui.px(2f), Theme.RED)
+            if (Theme.christmas) setStroke(ui.px(3f), Theme.RED)
         }
         val ph = ui.px(16f)
         val pv = ui.px(6f)
@@ -249,6 +249,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             setPadding(ui.px(20f), 0, ui.px(12f), 0)
         }
         date = tv(22f)
+        // Theme button: during the Christmas season (1.12.–6.1.) a tap on the date switches between
+        // the Christmas and the default theme. The main view rebuilds itself within a second.
+        date.setOnClickListener {
+            val today = java.time.LocalDate.now()
+            if (ThemeId.CHRISTMAS.inSeason(today)) {
+                Theme.choose(ctx, if (Theme.christmas) ThemeId.DEFAULT else ThemeId.CHRISTMAS, today)
+            }
+        }
         val dateRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -411,12 +419,20 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             minWidth = ui.px(44f)
             minHeight = ui.px(40f)
             background = GradientDrawable().apply {
-                setColor(if (Theme.christmas) Theme.BUTTON else Theme.p.chip)
+                setColor(if (Theme.christmas) Theme.RED else Theme.p.chip)
                 cornerRadius = ui.pxF(10f)
             }
             setOnClickListener { stepDay(step) }
         }
-        lunchTitle = tv(20f, if (Theme.christmas) Theme.GOLD else FG, bold = true)
+        lunchTitle = tv(20f, FG, bold = true)
+        if (Theme.christmas) {
+            // Red band behind the lunch title (cream text 6.7:1); the day arrows sit on it
+            head.background = GradientDrawable().apply {
+                setColor(Theme.BUTTON)
+                cornerRadius = ui.pxF(10f)
+            }
+            head.setPadding(ui.px(12f), ui.px(4f), ui.px(4f), ui.px(4f))
+        }
         head.addView(lunchTitle, lp(0, WRAP_CONTENT, 1f))
         prevDay = arrow("‹", -1)
         nextDay = arrow("›", 1)
@@ -810,7 +826,15 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
         // Night shading (sun below the horizon)
         for ((a, b) in d.dark) c.drawRect(x(a), top, x(b), bottom, darkPaint)
-        if (Theme.christmas) Snow.draw(c, left, top, right, bottom, ui.pxF(1f))
+        if (Theme.christmas) {
+            Snow.draw(c, left, top, right, bottom, ui.pxF(1f))
+            // Pixel decorations behind the curves: cabin and snowman at the bottom of the past half,
+            // ornaments hanging at the top of the future half (below the sunrise/sunset row)
+            val nx = x(d.now)
+            val plotH = bottom - top
+            drawCabinScene(c, left + ui.pxF(10f), bottom - ui.pxF(2f), (nx - left) * 0.5f, plotH * 0.3f)
+            drawOrnaments(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)
+        }
 
         // Temperature grid
         var t = tMin

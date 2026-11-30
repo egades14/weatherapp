@@ -138,7 +138,7 @@ class GarlandView(ctx: Context) : View(ctx) {
         branch.strokeWidth = h * 0.30f
         branchLight.strokeWidth = h * 0.10f
         string.strokeWidth = h * 0.05f
-        val colors = intArrayOf(Theme.RED, Theme.GOLD, Theme.SILVER)
+        val colors = intArrayOf(Theme.RED, Theme.GOLD, Theme.RED, Theme.SILVER)
         for (i in 0 until n) {
             val x0 = i * sw
             val path = Path().apply {
@@ -170,7 +170,7 @@ object PixelArt {
         'K' to "#1a1410", 'R' to "#d2283c", 'r' to "#8e1525", 'W' to "#f7f3e6", 'w' to "#b9c2cc",
         'S' to "#f1c6a6", 's' to "#d39478", 'B' to "#a0682f", 'b' to "#6b4420", 'H' to "#c4834a",
         'G' to "#e8c15a", 'g' to "#b08a2e", 'E' to "#000000", 'N' to "#2a1c12", 'L' to "#222222",
-        'D' to "#3f8a53", 'd' to "#2e6b3f", 'Y' to "#fff2a8",
+        'D' to "#3f8a53", 'd' to "#2e6b3f", 'Y' to "#fff2a8", 'O' to "#ffb347", 'y' to "#ffe08a",
     ).mapValues { Color.parseColor(it.value) }
     private val paint = Paint().apply { isAntiAlias = false }
 
@@ -268,6 +268,62 @@ object PixelArt {
         ".KKKKKKKKKKKK.",
     )
 
+    val CABIN = arrayOf(
+        "..................KK..........",
+        "..................KwK.........",
+        "...........KKKKKKKKK..........",
+        "..........KWWWWWWWWWKKKK......",
+        ".........KWWWWWWWWWWWWWWK.....",
+        "........KWWWWWWWWWWWWWWWWK....",
+        ".......KWWWWWWWWWWWWWWWWWWK...",
+        "......KWWWWWWWWWWWWWWWWWWWWK..",
+        ".....KKKKKKKKKKKKKKKKKKKKKKKK.",
+        "......KRRRRRRRRRRRRRRRRRRRRK..",
+        "......KRrRRRRRRRRRRRRRRRRrRK..",
+        "......KRRRKKKKKRRRRKKKKKRRRK..",
+        "......KRrRKyOyKRRRRKbbbKRrRK..",
+        "......KRRRKOyOKRRRRKbbbKRRRK..",
+        "......KRrRKyOyKRRRRKbGbKRrRK..",
+        "......KRRRKKKKKRRRRKbbbKRRRK..",
+        "......KRrRRRRRRRRRRKbbbKRrRK..",
+        "....WWKKKKKKKKKKKKKKKKKKKKKKWW",
+    )
+    val SNOWMAN = arrayOf(
+        "....KKKK....",
+        "....KRRK....",
+        "...KKKKKK...",
+        "...KWWWWK...",
+        "..KWEWWEWK..",
+        "..KWWOOWWK..",
+        "...KWWWWK...",
+        "..KRRRRRRK..",
+        ".KWWWRWWWWK.",
+        "KWWWWWWEWWWK",
+        "KWWWEWWWWWWK",
+        "KWWWWWWEWWWK",
+        ".KWWWWWWWWK.",
+        "..KKKKKKKK..",
+    )
+    val ORNAMENTS = arrayOf(
+        "...g........g........g........g.....",
+        "...g........g........g........g.....",
+        "...g........g........g........g.....",
+        "...g........K........g........g.....",
+        "...g.......KGK.......g........g.....",
+        "...g.....KKGGGKK.....g.......KGK....",
+        "...g.....KGGYGGK.....g......KwwwK...",
+        "..KGK.....KGGGK......g.....KwWwwwK..",
+        ".KRRRK....KGKGK......g.....KwwwwwK..",
+        "KRWRRRK..KK...KK.....g.....KwwwwKK..",
+        "KRRRRRK.............KGK.....KwwKK...",
+        "KRRRRrK............KRRRK.....KKK....",
+        ".KRRrK............KRWRRRK...........",
+        "..KKK.............KRRRRRK...........",
+        "..................KRRRRrK...........",
+        "...................KRRrK............",
+        "....................KKK.............",
+    )
+
     fun width(sprite: Array<String>) = sprite[0].length
     fun height(sprite: Array<String>) = sprite.size
 
@@ -296,6 +352,24 @@ object PixelArt {
         draw(c, TREE, x, y, px)
         draw(c, GIFTS, x + (width(TREE) + 1) * px, bottom - height(GIFTS) * px, px)
     }
+}
+
+/** Red cabin with a snowman, standing on [bottom] from [left]; fits in [maxW] × [maxH]. */
+fun drawCabinScene(c: Canvas, left: Float, bottom: Float, maxW: Float, maxH: Float) {
+    val w = PixelArt.width(PixelArt.CABIN) + 1 + PixelArt.width(PixelArt.SNOWMAN)
+    val h = PixelArt.height(PixelArt.CABIN)
+    val px = minOf(maxW / w, maxH / h).toInt()
+    if (px < 1) return
+    PixelArt.draw(c, PixelArt.CABIN, left, bottom - h * px, px)
+    PixelArt.draw(c, PixelArt.SNOWMAN, left + (PixelArt.width(PixelArt.CABIN) + 1) * px,
+        bottom - PixelArt.height(PixelArt.SNOWMAN) * px, px)
+}
+
+/** Ornaments hanging from [top], ending at [right]; fits in [maxW] × [maxH]. */
+fun drawOrnaments(c: Canvas, right: Float, top: Float, maxW: Float, maxH: Float) {
+    val px = minOf(maxW / PixelArt.width(PixelArt.ORNAMENTS), maxH / PixelArt.height(PixelArt.ORNAMENTS)).toInt()
+    if (px < 1) return
+    PixelArt.draw(c, PixelArt.ORNAMENTS, right - PixelArt.width(PixelArt.ORNAMENTS) * px, top, px)
 }
 
 /** A Santa hat on the clock. */
