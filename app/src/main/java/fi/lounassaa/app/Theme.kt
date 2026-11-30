@@ -352,6 +352,9 @@ object PixelArt {
         "..KBK..",
         "..KBK..",
         "..KBK..",
+        "..KBK..",
+        "..KBK..",
+        "..KBK..",
         "..KKK..",
     )
     val SNOWMAN = arrayOf(
@@ -600,24 +603,38 @@ class GiftPile {
                 0 -> PixelArt.draw(c, sp, x, y, px)
                 1 -> {
                     val a = ((t - since[i]) / BURN.toFloat()).coerceIn(0f, 1f)
-                    // The present chars and sinks while flames rise from it
-                    val keep = 1f - a
+                    // Burns down from the top: the present stays put, its upper rows are eaten away
+                    val rows = sp.size
+                    val gone = (a * rows).toInt().coerceAtMost(rows)
+                    val edge = y + gone * f
                     c.save()
-                    c.clipRect(x, base - h * keep, x + w, base)
-                    PixelArt.draw(c, sp, x, y + h * a, px, (255 * (1f - a * 0.6f)).toInt())
-                    paint.color = Color.BLACK
-                    paint.alpha = (170 * a).toInt()
-                    c.drawRect(x + f, y + h * a, x + w - f, base - f, paint)
+                    c.clipRect(x, edge, x + w, base)
+                    PixelArt.draw(c, sp, x, y, px)
                     c.restore()
-                    for (k in 0 until 16) {
-                        val life = ((t / 90f + k * 0.37f) % 1f)
-                        val fx = x + f + ((k * 7) % (sp[0].length - 1).coerceAtLeast(1)) * f
-                        val fy = base - h * keep - life * f * (4f + (k % 3) * 2f)
-                        paint.color = FIRE[(k + (t / 80).toInt()) % FIRE.size]
-                        paint.alpha = ((1f - life) * 255 * (1f - a * 0.5f)).toInt()
-                        c.drawRect(fx, fy, fx + f, fy + f, paint)
+                    // Charred row right under the flames
+                    if (gone < rows) {
+                        paint.color = Color.parseColor("#2b1d12")
+                        paint.alpha = 255
+                        c.drawRect(x + f, edge, x + w - f, edge + f, paint)
                     }
-                    if (a > 0.6f) ashes(c, x, base, sp[0].length, f, ((a - 0.6f) / 0.4f * 255).toInt())
+                    // Flames standing on the burning edge: yellow at the base, orange, red at the tips
+                    val cols = sp[0].length
+                    val frame = (t / 90).toInt()
+                    val flameA = if (a > 0.85f) ((1f - a) / 0.15f) else 1f
+                    for (q in 1 until cols - 1) {
+                        val hq = 2 + (q * 7 + frame * 3 + i) % 3
+                        for (r in 0 until hq) {
+                            paint.color = when {
+                                r == 0 -> FIRE[0]
+                                r < hq - 1 -> FIRE[1]
+                                else -> FIRE[3]
+                            }
+                            paint.alpha = (255 * flameA).toInt()
+                            val fy = edge - (r + 1) * f
+                            c.drawRect(x + q * f, fy, x + (q + 1) * f, fy + f, paint)
+                        }
+                    }
+                    if (a > 0.5f) ashes(c, x, base, cols, f, ((a - 0.5f) / 0.5f * 255).toInt())
                 }
                 2 -> ashes(c, x, base, sp[0].length, f, 255)
                 3 -> {
@@ -696,8 +713,9 @@ fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int,
     if (rake > 0f) {
         val rh = PixelArt.height(PixelArt.RAKE) * px
         val rx = s.snowmanLeft + 10 * f
-        val raisedTop = s.bottom - rh - 2 * f
-        val y = raisedTop + (1f - rake) * (rh + 2 * f)
+        // Raised, the handle reaches down into the snow at the ground line
+        val raisedTop = s.bottom - rh + f
+        val y = raisedTop + (1f - rake) * rh
         c.save()
         c.clipRect(rx - f, s.bottom - rh * 2, rx + 8 * f, s.bottom - f)
         PixelArt.draw(c, PixelArt.RAKE, rx, y, px, snowmanAlpha)
@@ -814,6 +832,7 @@ class SleighView(ctx: Context) : View(ctx) {
         const val RUN_MS = 1700L
         /** Along the top of the screen, right to left, over the buttons. */
         const val TOP_MS = 3200L
+        const val CLIMB_MS = 1100L
         const val AWAY_MS = 5 * 60_000L
         // An unhurried trot back
         const val RISE_MS = 4800L
@@ -873,17 +892,19 @@ class SleighView(ctx: Context) : View(ctx) {
             }
             Deer.TOP -> {
                 // Gallop from beyond the right edge to beyond the left along the top, bounding up and down
-                val a = (t / TOP_MS.toFloat()).coerceAtMost(1f)
+                // A moment out of sight while it climbs up the edge, then along the top
+                if (t < CLIMB_MS) showDeer = false
+                val a = ((t - CLIMB_MS) / TOP_MS.toFloat()).coerceIn(0f, 1f)
                 val fromX = screenW - loc[0] + 10 * f
                 val toX = -loc[0] - dw * f - 30 * f
                 deerX = fromX + (toX - fromX) * a
-                val topY = -loc[1] + 34 * f
+                val topY = -loc[1] + 14 * f
                 deerY = topY - kotlin.math.abs(kotlin.math.sin(t / 110.0)).toFloat() * 6 * f
                 frameB = (t / 110) % 2 == 1L
                 tilt = (kotlin.math.cos(t / 110.0) * 7).toFloat()
                 mirror = true
                 reinFromSleigh = false
-                if (a >= 1f) {
+                if (t >= CLIMB_MS + TOP_MS) {
                     set(Deer.GONE)
                     handler.postDelayed({ set(Deer.RISING) }, AWAY_MS)
                 }
@@ -994,13 +1015,16 @@ class SpeechBubbleView(
     }
     private val pad = unit * 16f
     val tail = unit * 14f
-    /** Always the same width; only the height follows the text, so the tail stays in one place. */
-    private val layout: android.text.StaticLayout = android.text.StaticLayout.Builder
-        .obtain(text, 0, text.length, ink, maxTextWidth.toInt().coerceAtLeast(1))
-        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-        .setLineSpacing(0f, 1.05f)
-        .build()
-    private val textW = layout.width.toFloat()
+    /** As wide as the text needs (wrapped at [maxTextWidth]); the tail is a fixed distance from the right end. */
+    private val layout: android.text.StaticLayout = run {
+        val want = kotlin.math.ceil(ink.measureText(text)).toInt()
+        android.text.StaticLayout.Builder
+            .obtain(text, 0, text.length, ink, minOf(want, maxTextWidth.toInt()).coerceAtLeast(1))
+            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, 1.05f)
+            .build()
+    }
+    private val textW = maxOf((0 until layout.lineCount).maxOf { layout.getLineWidth(it) }, unit * 60f)
     val bubbleW = textW + 2 * pad
     /** Tail near the right end: the bubble opens to the left of Santa, where there is room. */
     val tailX get() = bubbleW - pad - unit * 22f

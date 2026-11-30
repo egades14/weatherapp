@@ -1134,14 +1134,14 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         }
     }
 
-    /** Snowman: 0 standing, 1 sunk; between while moving. 1 % of taps it sinks; the next tap brings it back. */
+    /** Snowman: 0 standing, 1 sunk; between while moving. 10 % of taps it sinks; the next tap brings it back. */
     private var sinkT = 0f
     private var sunk = false
     private var sinkAnim: android.animation.ValueAnimator? = null
 
     private fun snowmanTap() {
         if (sinkAnim?.isRunning == true) return
-        if (!sunk && Math.random() >= 0.01) {
+        if (!sunk && Math.random() >= 0.10) {
             toggleRake()
             return
         }
