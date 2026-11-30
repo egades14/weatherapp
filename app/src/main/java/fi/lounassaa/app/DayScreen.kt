@@ -990,6 +990,19 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             c.drawText(s, left - ui.pxF(8f) - label.measureText(s), yy + label.textSize / 3, label)
             gv += 5.0
         }
+        // Time ticks every 6 h at the same places as in the outdoor chart (labels only there)
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = d.start
+            set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        while (cal.timeInMillis <= d.end) {
+            val ts = cal.timeInMillis
+            if (ts >= d.start && cal.get(Calendar.HOUR_OF_DAY) % 6 == 0) {
+                val xx = x(ts)
+                c.drawLine(xx, bottom, xx, bottom + ui.pxF(5f), grid)
+            }
+            cal.add(Calendar.HOUR_OF_DAY, 1)
+        }
         val nx = x(d.now)
         c.drawLine(nx, top, nx, bottom, nowLine)
         // Christmas: tree and presents in the empty future half
