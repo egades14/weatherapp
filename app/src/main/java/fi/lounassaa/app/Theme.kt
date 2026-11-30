@@ -76,6 +76,14 @@ object Theme {
     @Volatile var version = 0
         private set
 
+    /** Tinsel garlands between the cards (Christmas theme); off by default, switched from Dev. */
+    fun tinsel(c: Context) = Prefs.tinsel(c)
+
+    fun setTinsel(c: Context, on: Boolean) {
+        Prefs.setTinsel(c, on)
+        version++
+    }
+
     val christmas: Boolean get() = id == ThemeId.CHRISTMAS
 
     /**
@@ -356,6 +364,28 @@ object PixelArt {
         "..................................",
     )
 
+    val BELLS = arrayOf(
+        "................KK.KK................",
+        "..............KKDdKdDKK..............",
+        "............KKRRRDrDRRRKK............",
+        "..........KKDdRDRrrrRDRdDKK..........",
+        "........KKDdKDKRbDrDbRKDKdDKK........",
+        "......KKDdKDKbbDDRKRDDbbKDKdDKK......",
+        "....KKDdKDKbbDDdRK.KRdDDbbKDKdDKK....",
+        "..KKDdKDKbGGGdKRK...KRKdGGGbKDKdDKK..",
+        ".KDdKDKbbGGGGGKK.....KKGGGGGbbKDKdDK.",
+        "..KDKbbDGYGGGggK.....KGYGGGggDbbKDK..",
+        ".KKbRDDdGYGGGggK.....KGYGGGggdDDRbKK.",
+        "KbbRDRKKGYGGGggK.....KGYGGGggKKRDRbbK",
+        ".KDdKKKGYGGGGGggK...KGYGGGGGggKKKdDK.",
+        "..KK..KGYGGGGGggK...KGYGGGGGggK..KK..",
+        ".....KGYGGGGGGGggK.KGYGGGGGGGggK.....",
+        "....KGYGGGGGGGGGggKGYGGGGGGGGGggK....",
+        ".....KKKKKgggKKKKK.KKKKKgggKKKKK.....",
+        "..........KbK...........KbK..........",
+        "...........K.............K...........",
+    )
+
     fun width(sprite: Array<String>) = sprite[0].length
     fun height(sprite: Array<String>) = sprite.size
 
@@ -408,6 +438,17 @@ fun drawOrnaments(c: Canvas, right: Float, top: Float, maxW: Float, maxH: Float)
     val px = minOf(maxW / PixelArt.width(PixelArt.ORNAMENTS), maxH / PixelArt.height(PixelArt.ORNAMENTS)).toInt()
     if (px < 1) return
     PixelArt.draw(c, PixelArt.ORNAMENTS, right - PixelArt.width(PixelArt.ORNAMENTS) * px, top, px)
+}
+
+/** Christmas bells with a red bow and spruce sprigs, in the header when there is room. */
+class BellsView(ctx: Context) : View(ctx) {
+    override fun onDraw(c: Canvas) {
+        val s = PixelArt.BELLS
+        val px = minOf(width / PixelArt.width(s), height / PixelArt.height(s))
+        if (px < 1) return
+        PixelArt.draw(c, s, ((width - PixelArt.width(s) * px) / 2).toFloat(),
+            ((height - PixelArt.height(s) * px) / 2).toFloat(), px)
+    }
 }
 
 /** A Santa hat on the clock. */

@@ -56,6 +56,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var date: TextView
     private lateinit var outTemp: TextView
     private lateinit var updateButton: Button
+    private var bells: View? = null
+    private var warningCount = 0
     private val installedBuild = try { Updater.installedBuild(ctx) } catch (e: Exception) { 0L }
     private lateinit var outDetail: TextView
     private lateinit var indoorValue: TextView
@@ -282,6 +284,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             info.addView(sunLine)
         }
         header.addView(info, lp(0, WRAP_CONTENT, 1f))
+        // Christmas: bells and spruce sprigs left of the buttons when at most one warning is shown
+        bells = if (Theme.christmas && ui.mode != LayoutMode.COMPACT) BellsView(ctx).apply { visibility = View.GONE } else null
+        bells?.let {
+            header.addView(it, LinearLayout.LayoutParams(ui.px(140f), ui.px(72f)).apply { rightMargin = ui.px(12f) })
+        }
         // Shown only when GitHub has a newer build; opens the download in the browser
         updateButton = Button(ctx).apply {
             text = "Päivitys saatavilla"
@@ -392,12 +399,13 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
         chart = ChartView(ctx, ui, indoorLegend = !compact)
         // Christmas: tinsel garlands fill the gaps between the cards (same height, so the layout stays)
-        if (Theme.christmas) main.addView(TinselView(ctx, gold = true), lp(MATCH_PARENT, gap))
-        main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { if (!Theme.christmas) topMargin = gap })
+        val tinsel = Theme.christmas && Theme.tinsel(ctx)
+        if (tinsel) main.addView(TinselView(ctx, gold = true), lp(MATCH_PARENT, gap))
+        main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { if (!tinsel) topMargin = gap })
         if (!compact) {
             indoorChart = IndoorChartView(ctx, ui)
-            if (Theme.christmas) main.addView(TinselView(ctx, gold = false), lp(MATCH_PARENT, gap))
-            main.addView(indoorChart, lp(MATCH_PARENT, 0, 0.3f).apply { if (!Theme.christmas) topMargin = gap })
+            if (tinsel) main.addView(TinselView(ctx, gold = false), lp(MATCH_PARENT, gap))
+            main.addView(indoorChart, lp(MATCH_PARENT, 0, 0.3f).apply { if (!tinsel) topMargin = gap })
         }
 
         when (ui.mode) {
@@ -473,6 +481,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val sig = list.joinToString("|") { "${it.event}${it.level}${it.onset > now}" }
         if (sig == warnSignature) return
         warnSignature = sig
+        warningCount = list.size
         warnBox.removeAllViews()
         val day = SimpleDateFormat("ccc H.mm", FI)
         for (w in list.take(3)) {
@@ -574,6 +583,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
         checkTracking(now.time)
         updateButton.visibility = if (Updater.available > installedBuild) View.VISIBLE else View.GONE
+        bells?.visibility = if (warningCount <= 1 && updateButton.visibility != View.VISIBLE) View.VISIBLE else View.GONE
         val tracking = ScanService.running
         outDetail.setTextColor(if (tracking) MUTED else ALERT)
         indoorDetail.setTextColor(if (tracking) MUTED else ALERT)

@@ -62,7 +62,11 @@ class MainActivity : PanelActivity() {
             },
             button("Poista mittaukset") { confirmClear() },
         ))
-        col.addView(row(button("Teemat") { chooseTheme() }, android.view.View(this), android.view.View(this)))
+        col.addView(row(
+            button("Teemat") { chooseTheme() },
+            button("Kimallenauhat päälle/pois") { toggleTinsel() },
+            android.view.View(this),
+        ))
 
         col.addView(title("Virheet"))
         errorView = text(14f).apply {
@@ -98,6 +102,18 @@ class MainActivity : PanelActivity() {
             }
             .setNegativeButton("Sulje", null)
             .show()
+    }
+
+    /** Tinsel garlands between the cards; shown only in the Christmas theme. */
+    private fun toggleTinsel() {
+        Theme.load(this)
+        if (!Theme.christmas) {
+            toast("Kimallenauhat näkyvät vain jouluteemassa")
+            return
+        }
+        val on = !Theme.tinsel(this)
+        Theme.setTinsel(this, on)
+        toast(if (on) "Kimallenauhat päällä" else "Kimallenauhat pois")
     }
 
     private fun checkUpdate() {
