@@ -228,7 +228,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val digits = clock.text.indices.filter { clock.text[it].isDigit() }
         val idx = digits.getOrNull(n) ?: return -ui.pxF(if (compact) 10f else 12f)
         val l = clock.layout ?: return -ui.pxF(if (compact) 10f else 12f)
-        return clock.left + clock.paddingLeft + l.getPrimaryHorizontal(idx) - ui.pxF(if (compact) 10f else 12f)
+        // Tilted clockwise (2nd and 4th digit) the hat needs to sit further right to land on the digit
+        val tiltShift = if (n % 2 == 1) ui.pxF(if (compact) 8f else 10f) else 0f
+        return clock.left + clock.paddingLeft + l.getPrimaryHorizontal(idx) - ui.pxF(if (compact) 10f else 12f) + tiltShift
     }
 
     private fun hopHat() {
