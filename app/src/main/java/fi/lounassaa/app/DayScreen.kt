@@ -856,6 +856,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             if (ts >= d.start && cal.get(Calendar.HOUR_OF_DAY) % 6 == 0) {
                 val xx = x(ts)
                 c.drawLine(xx, axisBottom, xx, axisBottom + ui.pxF(5f), grid)
+                c.drawLine(xx, top - ui.pxF(5f), xx, top, grid)
                 val s = String.format(FI, "%02d", cal.get(Calendar.HOUR_OF_DAY))
                 c.drawText(s, xx - label.measureText(s) / 2, axisBottom + ui.pxF(22f), label)
             }
@@ -990,7 +991,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             c.drawText(s, left - ui.pxF(8f) - label.measureText(s), yy + label.textSize / 3, label)
             gv += 5.0
         }
-        // Time ticks every 6 h at the same places as in the outdoor chart (labels only there)
+        // Time ticks every 6 h above and below, at the same places as in the outdoor chart (labels only there)
         val cal = Calendar.getInstance().apply {
             timeInMillis = d.start
             set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -1000,6 +1001,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             if (ts >= d.start && cal.get(Calendar.HOUR_OF_DAY) % 6 == 0) {
                 val xx = x(ts)
                 c.drawLine(xx, bottom, xx, bottom + ui.pxF(5f), grid)
+                c.drawLine(xx, top - ui.pxF(5f), xx, top, grid)
             }
             cal.add(Calendar.HOUR_OF_DAY, 1)
         }
