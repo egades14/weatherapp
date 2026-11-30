@@ -631,7 +631,8 @@ class SantaHatView(ctx: Context) : View(ctx) {
  */
 class SleighView(ctx: Context) : View(ctx) {
     private val rein = Paint().apply { color = Theme.SILVER }
-    var onSantaTap: ((Float, Float) -> Unit)? = null
+    /** Gets the top of Santa's head and whether the reindeer is in its place. */
+    var onSantaTap: ((Float, Float, Boolean) -> Unit)? = null
     var onDeerRun: ((Float, Float) -> Unit)? = null
     private var sleigh = android.graphics.RectF()
     private var deer = android.graphics.RectF()
@@ -645,8 +646,10 @@ class SleighView(ctx: Context) : View(ctx) {
     private companion object {
         const val RUN_MS = 1700L
         const val AWAY_MS = 5 * 60_000L
-        const val RISE_MS = 2600L
-        const val WALK_MS = 2600L
+        // An unhurried trot back
+        const val RISE_MS = 4800L
+        const val WALK_MS = 5200L
+        const val STEP_MS = 300L
     }
 
     private fun set(s: Deer) {
@@ -704,16 +707,20 @@ class SleighView(ctx: Context) : View(ctx) {
                 val a = (t / RISE_MS.toFloat()).coerceAtMost(1f)
                 val startY = screenH - loc[1] + 4 * f
                 deerX = x0 + 6 * f
-                deerY = startY + (y0 - startY) * a
-                frameB = (t / 180) % 2 == 1L
+                deerY = startY + (y0 - startY) * a - trot(t, f)
+                frameB = (t / STEP_MS) % 2 == 1L
                 reinFromSleigh = false
                 if (a >= 1f) set(Deer.WALKING)
             }
             Deer.WALKING -> {
                 val a = (t / WALK_MS.toFloat()).coerceAtMost(1f)
                 deerX = x0 + 6 * f + (home - x0 - 6 * f) * a
-                frameB = (t / 180) % 2 == 1L && a < 1f
-                if (a >= 1f) set(Deer.HERE)
+                deerY = y0 - if (a < 1f) trot(t, f) else 0f
+                frameB = (t / STEP_MS) % 2 == 1L && a < 1f
+                if (a >= 1f) {
+                    SantaLines.reset()
+                    set(Deer.HERE)
+                }
             }
         }
         // Rein: from the sleigh's bow to the collar, or trailing behind a running reindeer
@@ -731,6 +738,9 @@ class SleighView(ctx: Context) : View(ctx) {
         if (state != Deer.HERE && state != Deer.GONE) postInvalidateOnAnimation()
     }
 
+    /** Small bob of a trot, one art pixel, in step with the legs. */
+    private fun trot(t: Long, f: Float) = if ((t / STEP_MS) % 2 == 1L) f else 0f
+
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
         if (sleigh.isEmpty) return false
@@ -743,7 +753,7 @@ class SleighView(ctx: Context) : View(ctx) {
                     set(Deer.RUNNING)
                     handler.postDelayed({ onDeerRun?.invoke(head.x, head.y) }, 450)
                 } else if (onSleigh) {
-                    onSantaTap?.invoke(head.x, head.y)
+                    onSantaTap?.invoke(head.x, head.y, state == Deer.HERE)
                 }
                 true
             }
@@ -756,7 +766,9 @@ class SleighView(ctx: Context) : View(ctx) {
  * Speech bubble with [text]; its tail points down to its own bottom left area. Sized to the text.
  * [tailX] tells where along the bottom the tail tip is (pixels from the left).
  */
-class SpeechBubbleView(ctx: Context, private val text: String, textPx: Float, private val unit: Float) : View(ctx) {
+class SpeechBubbleView(
+    ctx: Context, text: String, textPx: Float, private val unit: Float, maxTextWidth: Float = Float.MAX_VALUE,
+) : View(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#f7f3e6") }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#1a1410")
@@ -764,7 +776,7 @@ class SpeechBubbleView(ctx: Context, private val text: String, textPx: Float, pr
         strokeWidth = unit * 2.5f
         strokeJoin = Paint.Join.ROUND
     }
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val ink = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#8e1525")
         textSize = textPx
         typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -772,11 +784,21 @@ class SpeechBubbleView(ctx: Context, private val text: String, textPx: Float, pr
     private val pad = unit * 16f
     val tail = unit * 14f
     val tailX get() = pad + unit * 10f
-    val bubbleW = ink.measureText(text) + 2 * pad
-    val bubbleH = textPx * 1.25f + 2 * pad * 0.75f
+    /** Text wrapped to at most [maxTextWidth]; the bubble is as narrow as the longest line. */
+    private val layout: android.text.StaticLayout = run {
+        val want = kotlin.math.ceil(ink.measureText(text)).toInt()
+        val wrap = minOf(want, maxTextWidth.toInt()).coerceAtLeast(1)
+        android.text.StaticLayout.Builder.obtain(text, 0, text.length, ink, wrap)
+            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, 1.05f)
+            .build()
+    }
+    private val textW = (0 until layout.lineCount).maxOf { layout.getLineWidth(it) }
+    val bubbleW = textW + 2 * pad
+    val bubbleH = layout.height + 2 * pad * 0.75f
 
     override fun onMeasure(w: Int, h: Int) {
-        setMeasuredDimension((bubbleW + edge.strokeWidth * 2).toInt(), (bubbleH + tail + edge.strokeWidth * 2).toInt())
+        setMeasuredDimension((bubbleW + edge.strokeWidth * 2).toInt() + 1, (bubbleH + tail + edge.strokeWidth * 2).toInt() + 1)
     }
 
     override fun onDraw(c: Canvas) {
@@ -795,9 +817,78 @@ class SpeechBubbleView(ctx: Context, private val text: String, textPx: Float, pr
         c.drawPath(path, edge)
         // Cover the stroke where the tail joins the bubble
         c.drawRect(o + tailX + unit * 8f, o + bubbleH - o * 1.5f, o + tailX + unit * 19f, o + bubbleH + o * 0.5f, fill)
-        val fm = ink.fontMetrics
-        c.drawText(text, o + pad, o + bubbleH / 2 - (fm.ascent + fm.descent) / 2, ink)
+        c.save()
+        c.translate(o + pad + (textW - layout.width) / 2f, o + pad * 0.75f)
+        layout.draw(c)
+        c.restore()
     }
+}
+
+/**
+ * What Santa says when the reindeer has run off: one at random, none again before all have been said.
+ * The deck is shuffled anew when the reindeer is back.
+ */
+object SantaLines {
+    val LINES = listOf(
+        "Nyt meni joulumieli",
+        "Taitaa lahjat myöhästyä",
+        "Pitääkö alkaa työntää",
+        "Tiesin, että näin vielä käy",
+        "Olisi pitänyt panostaa ja laittaa kaksi poroa",
+        "Ensi vuonna otan moottorikelkan",
+        "Ei tämä reki itsestään liiku",
+        "Joka joulu sama juttu",
+        "Muori ei tule uskomaan tätä",
+        "Tontut naureskelee tälle vielä",
+        "Kuka jätti portin auki?",
+        "Joku antoi sille taas sokeria",
+        "Kartta on, poroa ei",
+        "Lahjat eivät jaa itseään",
+        "Selkä ei kestä vetää tätä",
+        "Tämä ei ollut suunnitelmassa",
+        "Kuinka pitkälle se juoksee?",
+        "No niin. Odotellaan.",
+        "Ja minä kun luulin sitä kiltiksi",
+        "Petteri siirtyy tuhmien listalle",
+        "Pitäisi kai soittaa tonttulaan",
+        "Kello käy ja lahjat odottaa",
+        "Hyvä, että edes reki jäi",
+        "Ensi kerralla tuplasolmu",
+        "Ei tätä pukkikoulussa opetettu",
+        "Lapset odottaa ja minä istun",
+        "Onneksi on termospullo",
+        "Missähän se nyt laukkaa",
+        "Pitkä joulu tästä tulee",
+        "Taidan kävellä loppumatkan",
+        "Ehkä se tulee takaisin itse",
+        "Ohjakset vei mennessään",
+        "Koko vuoden valmistelut hukkaan",
+        "Ja vielä jouluaattona",
+        "Tontut, tänne apuun!",
+        "Kai tähän on vakuutus?",
+        "Tämä jää kyllä tarinoihin",
+        "Saisinko vähän apua?",
+        "Ennen porot pysyivät aisoissa",
+        "Joulupuuro jäähtyy tällä menolla",
+        "Tänä vuonna lahjat tulee postissa",
+        "Jos istun hiljaa, ehkä se palaa",
+        "Yritetään pitää mieli korkealla",
+        "Kuuluuko kulkusta? Ei kuulu.",
+        "Rekikin näyttää pettyneeltä",
+        "No, ainakin on rauhallista",
+        "Lunta riittää, poroja ei",
+        "Tämäkin vielä nähtiin",
+        "Mihin minä tämän lahjasäkin vien?",
+        "Hyvää joulua vaan kaikille",
+    )
+    private val deck = ArrayList<String>()
+
+    fun next(): String {
+        if (deck.isEmpty()) deck += LINES.shuffled()
+        return deck.removeAt(deck.size - 1)
+    }
+
+    fun reset() = deck.clear()
 }
 
 /** A short puff of pixel snow around its centre; removes itself when done. */

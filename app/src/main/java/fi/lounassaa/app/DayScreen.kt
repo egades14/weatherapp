@@ -290,7 +290,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun showBubble(anchor: View, ax: Float, ay: Float, text: String = "Ho ho ho!") {
         val o = bubbleOverlay ?: return
         o.removeAllViews()
-        val b = SpeechBubbleView(ctx, text, ui.pxF(24f), ui.pxF(1f))
+        // "Ho ho ho!" large; longer lines a bit smaller and wrapped to at most 300 dp
+        val short = text.length <= 12
+        val b = SpeechBubbleView(ctx, text, ui.pxF(if (short) 24f else 20f), ui.pxF(1f), ui.pxF(300f))
         o.addView(b, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
         val a = IntArray(2)
         val r = IntArray(2)
@@ -762,7 +764,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             addView(list)
         }, lp(MATCH_PARENT, 0, 1f))
         if (Theme.christmas) col.addView(SleighView(ctx).apply {
-            onSantaTap = { x, y -> showBubble(this, x, y) }
+            onSantaTap = { x, y, deerHere -> showBubble(this, x, y, if (deerHere) "Ho ho ho!" else SantaLines.next()) }
             onDeerRun = { x, y -> showBubble(this, x, y, "Perhana!") }
             // The reindeer runs off and walks back in from outside this view
             snowViews.add(this)
