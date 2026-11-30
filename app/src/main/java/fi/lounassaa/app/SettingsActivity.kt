@@ -2,7 +2,6 @@ package fi.lounassaa.app
 
 import android.Manifest
 import android.app.AlertDialog
-import android.app.TimePickerDialog
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
@@ -43,7 +42,8 @@ class SettingsActivity : PanelActivity() {
     private lateinit var dreamCheck: CheckBox
     private lateinit var nightCheck: CheckBox
     private lateinit var nightTimes: TextView
-    private lateinit var nightChange: TextView
+    private lateinit var nightStartLink: TextView
+    private lateinit var nightEndLink: TextView
 
     /** Permission walk-through in progress: each step is asked once per walk. */
     private var permFlow = false
@@ -93,7 +93,7 @@ class SettingsActivity : PanelActivity() {
         // Night mode
         col.addView(title("Yötila"))
         col.addView(text(15f, "Näyttö sammuu yön alkaessa, jos näytönsäästäjä tai päänäkymä on päällä, ja herää aamulla päänäkymään."))
-        nightCheck = checkRow(col, "Yötila on päällä") {
+        nightCheck = checkRow(col, "Yötila on käytössä") {
             val on = !Prefs.nightEnabled(this)
             Prefs.setNightEnabled(this, on)
             Db.get(this).logEvent("yötila", if (on) "päällä" else "pois")
@@ -102,7 +102,8 @@ class SettingsActivity : PanelActivity() {
         }
         nightTimes = text(17f).apply { setPadding(0, ui.px(8f), 0, ui.px(4f)) }
         col.addView(nightTimes)
-        nightChange = linkRow(col, "Vaihda yön alkamis- ja loppumisaika") { pickNight() }
+        nightStartLink = linkRow(col, "Vaihda yön alkamisaika") { askTime(true) }
+        nightEndLink = linkRow(col, "Vaihda yön loppumisaika") { askTime(false) }
 
         // Calendar
         col.addView(title("Kalenteri"))
@@ -116,10 +117,9 @@ class SettingsActivity : PanelActivity() {
 
     /** A full-width line with a checkbox; a tap anywhere on it runs [onClick]. The box shows the state. */
     private fun checkRow(col: LinearLayout, label: String, onClick: () -> Unit): CheckBox {
-        val box = CheckBox(this).apply {
-            isClickable = false
-            isFocusable = false
-        }
+        val box = checkBox()
+        val labelView = text(17f, label).apply { setPadding(ui.px(8f), ui.px(6f), 0, ui.px(6f)) }
+        box.tag = labelView
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -128,11 +128,20 @@ class SettingsActivity : PanelActivity() {
             background = ripple()
             setOnClickListener { onClick() }
             addView(box)
-            addView(text(17f, label).apply { setPadding(ui.px(8f), ui.px(6f), 0, ui.px(6f)) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(labelView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         col.addView(line)
         return box
+    }
+
+    /** Checkbox that the row controls; green when ticked, so the tick is easy to see. */
+    private fun checkBox() = CheckBox(this).apply {
+        isClickable = false
+        isFocusable = false
+        buttonTintList = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(android.graphics.Color.parseColor("#4cc76a"), android.graphics.Color.parseColor("#93a0ab"))
+        )
     }
 
     /** A tappable line that leads somewhere, marked with ›. */
@@ -296,19 +305,43 @@ class SettingsActivity : PanelActivity() {
 
     // ---------- night ----------
 
-    /** Start first, then end. */
-    private fun pickNight() {
-        val start = Prefs.nightStart(this)
-        TimePickerDialog(this, { _, h, m ->
-            Prefs.setNightStart(this, h * 60 + m)
-            val end = Prefs.nightEnd(this)
-            TimePickerDialog(this, { _, h2, m2 ->
-                Prefs.setNightEnd(this, h2 * 60 + m2)
+    /** Night start or end, typed as numbers (e.g. 23.00, 2300 or 6.30). */
+    private fun askTime(start: Boolean) {
+        val cur = if (start) Prefs.nightStart(this) else Prefs.nightEnd(this)
+        val input = EditText(this).apply {
+            setText(Night.hhmm(cur))
+            ui.text(this, 22f)
+            inputType = android.text.InputType.TYPE_CLASS_DATETIME or android.text.InputType.TYPE_DATETIME_VARIATION_TIME
+            isSingleLine = true
+            selectAll()
+        }
+        val box = LinearLayout(this).apply {
+            setPadding(ui.px(24f), ui.px(8f), ui.px(24f), 0)
+            addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (start) "Yö alkaa kello" else "Yö päättyy kello")
+            .setView(box)
+            .setPositiveButton("OK", null)
+            .setNegativeButton("Peruuta", null)
+            .create()
+        dialog.setOnShowListener {
+            input.requestFocus()
+            dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val m = parseTime(input.text.toString())
+                if (m == null) {
+                    input.error = "Anna aika muodossa 23.00"
+                    return@setOnClickListener
+                }
+                if (start) Prefs.setNightStart(this, m) else Prefs.setNightEnd(this, m)
                 Db.get(this).logEvent("yöjakso_muutettu", "${Night.hhmm(Prefs.nightStart(this))}–${Night.hhmm(Prefs.nightEnd(this))}")
                 Night.scheduleAll(this)
                 refresh()
-            }, end / 60, end % 60, true).apply { setTitle("Yö päättyy") }.show()
-        }, start / 60, start % 60, true).apply { setTitle("Yö alkaa") }.show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     // ---------- name days ----------
@@ -378,12 +411,14 @@ class SettingsActivity : PanelActivity() {
 
         val nightOn = Prefs.nightEnabled(this)
         nightCheck.isChecked = nightOn
+        (nightCheck.tag as? TextView)?.text = if (nightOn) "Yötila on käytössä" else "Yötila ei ole käytössä"
         val times = "${Night.hhmm(Prefs.nightStart(this))} – ${Night.hhmm(Prefs.nightEnd(this))}"
         nightTimes.text = android.text.SpannableString("Yö on kello $times").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), length - times.length, length, 0)
         }
         nightTimes.alpha = if (nightOn) 1f else 0.5f
-        nightChange.alpha = if (nightOn) 1f else 0.5f
+        nightStartLink.alpha = if (nightOn) 1f else 0.5f
+        nightEndLink.alpha = if (nightOn) 1f else 0.5f
 
         val db = Db.get(this)
         val (days, names) = db.namedayCounts()
@@ -413,11 +448,7 @@ class SettingsActivity : PanelActivity() {
                 r.note.ifBlank { null },
                 if (Lunch.hoursOn(r, today) == null) "ei lounasta tänään" else null,
             ).joinToString(" · ")
-            val box = CheckBox(this).apply {
-                isChecked = !o.hidden
-                isClickable = false
-                isFocusable = false
-            }
+            val box = checkBox().apply { isChecked = !o.hidden }
             val label = text(17f, "${r.name} (${r.village})").apply {
                 if (flags.isNotEmpty()) {
                     val sp = android.text.SpannableStringBuilder(text).append("\n")
@@ -457,7 +488,6 @@ class SettingsActivity : PanelActivity() {
         fun fill() {
             list.removeAllViews()
             val hl = Namedays.highlights(this)
-            if (hl.isEmpty()) list.addView(text(16f, "Ei korostettavia nimiä."))
             for (h in hl) {
                 list.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -470,10 +500,6 @@ class SettingsActivity : PanelActivity() {
                 })
             }
         }
-        content.addView(text(18f, "Korostettavat nimet").apply {
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setPadding(0, 0, 0, ui.px(6f))
-        })
         content.addView(list)
         val nameIn = EditText(this).apply { hint = "Nimi"; ui.text(this, 17f); isSingleLine = true }
         val emojiIn = EditText(this).apply { setText("🌸"); ui.text(this, 17f); isSingleLine = true }
@@ -543,4 +569,19 @@ class SettingsActivity : PanelActivity() {
             }
         }
     }
+}
+
+/** "23.00", "23:00", "2300", "6.30", "630" or "6" → minutes after midnight; null if not a valid time. */
+fun parseTime(t: String): Int? {
+    val s = t.trim().replace(':', '.').replace(',', '.')
+    val (h, m) = when {
+        s.contains('.') -> s.substringBefore('.') to s.substringAfter('.')
+        s.length <= 2 -> s to "0"
+        s.length in 3..4 -> s.dropLast(2) to s.takeLast(2)
+        else -> return null
+    }
+    val hh = h.toIntOrNull() ?: return null
+    val mm = m.ifEmpty { "0" }.toIntOrNull() ?: return null
+    if (hh !in 0..23 || mm !in 0..59) return null
+    return hh * 60 + mm
 }

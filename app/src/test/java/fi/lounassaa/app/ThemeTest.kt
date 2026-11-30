@@ -67,3 +67,18 @@ class HealthTest {
         assertTrue(Health.lowBattery(1.95, -25.0))
     }
 }
+
+class ParseTimeTest {
+    @Test
+    fun typedTimes() {
+        assertEquals(23 * 60, parseTime("23.00"))
+        assertEquals(23 * 60, parseTime("23:00"))
+        assertEquals(23 * 60, parseTime("2300"))
+        assertEquals(6 * 60 + 30, parseTime("6.30"))
+        assertEquals(6 * 60 + 30, parseTime("630"))
+        assertEquals(6 * 60, parseTime("6"))
+        assertNull(parseTime("24.00"))
+        assertNull(parseTime("12.60"))
+        assertNull(parseTime("abc"))
+    }
+}
