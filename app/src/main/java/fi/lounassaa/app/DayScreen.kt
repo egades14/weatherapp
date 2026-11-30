@@ -1014,6 +1014,18 @@ class ChartData(
     val pastForecast: List<FcPoint> = emptyList(),
 )
 
+/** History: daily highest (reddish) and lowest (bluish) when shown as lines. */
+private val DAY_MAX = Color.parseColor("#ff7a7a")
+private val DAY_MIN = Color.parseColor("#8fd0ff")
+
+private fun historyExtremeLine(color: Int, ui: Ui) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    this.color = color
+    style = Paint.Style.STROKE
+    strokeWidth = ui.pxF(2f)
+    strokeJoin = Paint.Join.ROUND
+    strokeCap = Paint.Cap.ROUND
+}
+
 /** Hours shown on each side of "now": as much history as forecast. */
 const val CHART_HOURS = 24L
 
@@ -1111,6 +1123,8 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
     private val bandOut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, Color.red(BLUE), Color.green(BLUE), Color.blue(BLUE)) }
     private val chipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (Theme.christmas) Theme.BUTTON else Theme.p.chip }
+    private val maxLine = historyExtremeLine(DAY_MAX, ui)
+    private val minLine = historyExtremeLine(DAY_MIN, ui)
     private val chipText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = FG
         textSize = ui.pxF(15f)
@@ -1130,10 +1144,18 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             c.drawText(name, lx + ui.pxF(31f), ly + label.textSize / 3, label)
             lx += ui.pxF(31f) + label.measureText(name) + ui.pxF(18f)
         }
-        val sq = ui.pxF(12f)
-        c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, bandOut)
-        val bandName = "Alin–ylin"
-        c.drawText(bandName, lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
+        val lines = Prefs.historyLines(context)
+        if (hd.daily && lines) {
+            for ((p, name) in listOf(maxLine to "Vrk ylin", minLine to "Vrk alin")) {
+                c.drawLine(lx, ly, lx + ui.pxF(24f), ly, p)
+                c.drawText(name, lx + ui.pxF(31f), ly + label.textSize / 3, label)
+                lx += ui.pxF(31f) + label.measureText(name) + ui.pxF(18f)
+            }
+        } else if (hd.daily) {
+            val sq = ui.pxF(12f)
+            c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, bandOut)
+            c.drawText("Vuorokauden alin–ylin", lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
+        }
         // Range text at the right end of the legend row, "Vaihda pvm" just left of it
         val title = "Historia ${hd.label}"
         val tx = w - ui.pxF(18f) - label.measureText(title)
@@ -1148,7 +1170,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         val bottom = h - ui.pxF(32f)
         if (bottom - top < ui.pxF(40f)) return
         History.drawPlot(c, ui, hd, hd.outdoor, left, right, top, bottom, -15.0, 15.0, true,
-            measured, bandOut, grid, hourLine, label, darkPaint)
+            measured, bandOut, grid, hourLine, label, darkPaint, lines, maxLine, minLine)
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -1393,6 +1415,8 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         }
     private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, Color.red(INDOOR), Color.green(INDOOR), Color.blue(INDOOR)) }
     private val noShade = Paint().apply { color = Color.TRANSPARENT }
+    private val maxLine = historyExtremeLine(DAY_MAX, ui)
+    private val minLine = historyExtremeLine(DAY_MIN, ui)
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
     private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1423,7 +1447,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             val bottom = h - ui.pxF(12f)
             if (bottom - ui.pxF(14f) >= ui.pxF(20f)) {
                 History.drawPlot(c, ui, hd, hd.indoor, ui.pxF(52f), w - ui.pxF(64f), ui.pxF(14f), bottom, 15.0, 25.0, false,
-                    line, band, grid, hourLine, label, noShade)
+                    line, band, grid, hourLine, label, noShade, Prefs.historyLines(context), maxLine, minLine)
             }
             return
         }

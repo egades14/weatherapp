@@ -116,3 +116,20 @@ class HistoryTest {
         assertTrue(History.bucketMs(now - 7 * 86_400_000L, now) >= 60_000L)
     }
 }
+
+class PerDayTest {
+    @Test
+    fun hourlyToDaily() {
+        val zone = java.time.ZoneId.of("Europe/Helsinki")
+        val d0 = java.time.LocalDate.of(2026, 11, 29).atStartOfDay(zone).toInstant().toEpochMilli()
+        val hours = (0 until 48).map { h ->
+            val t = if (h < 24) -10.0 + h else -20.0 + h % 24
+            Bucket(d0 + h * 3600_000L + 1_800_000L, t, t - 1, t + 1)
+        }
+        val days = History.perDay(hours, zone)
+        assertEquals(2, days.size)
+        assertEquals(-11.0, days[0].min, 0.001)
+        assertEquals(14.0, days[0].max, 0.001)
+        assertEquals(-21.0, days[1].min, 0.001)
+    }
+}

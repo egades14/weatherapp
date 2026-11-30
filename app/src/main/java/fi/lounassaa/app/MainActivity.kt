@@ -67,6 +67,15 @@ class MainActivity : PanelActivity() {
             button("Kimallenauhat päälle/pois") { toggleTinsel() },
             button("Lumikinokset päälle/pois") { toggleSnow() },
         ))
+        col.addView(row(
+            button("Historia: vyö / viivat") {
+                val on = !Prefs.historyLines(this)
+                Prefs.setHistoryLines(this, on)
+                toast(if (on) "Historia: vuorokauden alin ja ylin viivoina" else "Historia: vuorokauden alin–ylin vyönä")
+            },
+            android.view.View(this),
+            android.view.View(this),
+        ))
 
         col.addView(title("Virheet"))
         errorView = text(14f).apply {

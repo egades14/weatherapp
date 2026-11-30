@@ -21,6 +21,8 @@ class HistoryData(
     val indoor: List<Bucket>,
     val bucketMs: Long,
     val dark: List<Pair<Long, Long>>,
+    /** One point per calendar day (mean, lowest, highest), for ranges over two weeks. */
+    val daily: Boolean = false,
 )
 
 /**
@@ -30,6 +32,9 @@ class HistoryData(
 object History {
     private val FI = Locale("fi", "FI")
     private const val POINTS = 420
+    private const val DAY = 86_400_000L
+    /** Longer ranges are shown per day: daily mean with the day's lowest and highest. */
+    private const val DAILY_FROM = 14 * DAY
     private val MONTHS = listOf("tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras", "joulu")
     private val WEEKDAYS = listOf("ma", "ti", "ke", "to", "pe", "la", "su")
 
@@ -62,14 +67,30 @@ object History {
         val zone = ZoneId.systemDefault()
         val (start, end) = resolve(range, now, zone) ?: return null
         if (end <= start) return null
-        val b = bucketMs(start, end)
+        val daily = end - start > DAILY_FROM
+        val b = if (daily) DAY else bucketMs(start, end)
         val db = Db.get(c)
-        val out = Prefs.outdoor(c)?.let { db.buckets(it, start, end, b) } ?: emptyList()
-        val ind = Prefs.indoor(c)?.let { db.buckets(it, start, end, b) } ?: emptyList()
+        fun series(mac: String?): List<Bucket> {
+            if (mac == null) return emptyList()
+            return if (daily) perDay(db.buckets(mac, start, end, 3600_000L), zone) else db.buckets(mac, start, end, b)
+        }
+        val out = series(Prefs.outdoor(c))
+        val ind = series(Prefs.indoor(c))
         // Night shading only while single nights stay readable
         val dark = if (end - start <= 31 * 86_400_000L) Sun.darkIntervals(start, end, Prefs.lat(c), Prefs.lon(c), zone) else emptyList()
-        return HistoryData(start, end, label(start, end, zone), out, ind, b, dark)
+        return HistoryData(start, end, label(start, end, zone), out, ind, b, dark, daily)
     }
+
+    /** Hourly buckets → one per calendar day at noon: mean of the hours, the day's lowest and highest. */
+    fun perDay(hourly: List<Bucket>, zone: ZoneId = ZoneId.systemDefault()): List<Bucket> =
+        hourly.groupBy { Instant.ofEpochMilli(it.ts - 1_800_000L).atZone(zone).toLocalDate() }
+            .toSortedMap()
+            .map { (day, hs) ->
+                Bucket(
+                    day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
+                    hs.sumOf { it.avg } / hs.size, hs.minOf { it.min }, hs.maxOf { it.max },
+                )
+            }
 
     /**
      * Time ticks for the x axis, with labels: every 6 h up to 2 days, days up to 10 days, Mondays up to
@@ -113,6 +134,8 @@ object History {
         left: Float, right: Float, top: Float, bottom: Float,
         minLo: Double, minHi: Double, xLabels: Boolean,
         line: Paint, band: Paint, grid: Paint, hourLine: Paint, label: Paint, dark: Paint,
+        /** Daily lowest and highest as two lines (Dev setting) instead of a band. */
+        asLines: Boolean = false, maxLine: Paint? = null, minLine: Paint? = null,
     ) {
         val span = (h.end - h.start).toFloat()
         fun x(ts: Long) = left + (ts - h.start) / span * (right - left)
@@ -141,25 +164,8 @@ object History {
             c.drawText(msg, (left + right - label.measureText(msg)) / 2, (top + bottom) / 2, label)
             return
         }
-        // Low–high band over a window of 1/60 of the span (at least one bucket), so it shows how much the
-        // temperature varied around each moment; mean line on top. A gap longer than two buckets breaks them.
-        val half = maxOf(h.bucketMs, (h.end - h.start) / 60) / 2
-        val lows = DoubleArray(buckets.size)
-        val highs = DoubleArray(buckets.size)
-        var a = 0
-        var z = 0
-        for (k in buckets.indices) {
-            while (buckets[a].ts < buckets[k].ts - half) a++
-            while (z + 1 < buckets.size && buckets[z + 1].ts <= buckets[k].ts + half) z++
-            var mn = Double.MAX_VALUE
-            var mx = -Double.MAX_VALUE
-            for (q in a..z) {
-                mn = minOf(mn, buckets[q].min)
-                mx = maxOf(mx, buckets[q].max)
-            }
-            lows[k] = mn
-            highs[k] = mx
-        }
+        // Daily values: the day's lowest–highest as a band (or two lines) under the mean line.
+        // A gap longer than two buckets breaks the line.
         val gap = h.bucketMs * 2 + 1
         var i = 0
         while (i < buckets.size) {
@@ -167,11 +173,22 @@ object History {
             while (j + 1 < buckets.size && buckets[j + 1].ts - buckets[j].ts <= gap) j++
             val run = buckets.subList(i, j + 1)
             if (run.size > 1) {
-                val bp = Path()
-                for (k in i..j) if (k == i) bp.moveTo(x(buckets[k].ts), y(highs[k])) else bp.lineTo(x(buckets[k].ts), y(highs[k]))
-                for (k in j downTo i) bp.lineTo(x(buckets[k].ts), y(lows[k]))
-                bp.close()
-                c.drawPath(bp, band)
+                if (h.daily && asLines && maxLine != null && minLine != null) {
+                    val hp = Path()
+                    val lp2 = Path()
+                    run.forEachIndexed { k, b ->
+                        if (k == 0) { hp.moveTo(x(b.ts), y(b.max)); lp2.moveTo(x(b.ts), y(b.min)) }
+                        else { hp.lineTo(x(b.ts), y(b.max)); lp2.lineTo(x(b.ts), y(b.min)) }
+                    }
+                    c.drawPath(hp, maxLine)
+                    c.drawPath(lp2, minLine)
+                } else if (h.daily) {
+                    val bp = Path()
+                    run.forEachIndexed { k, b -> if (k == 0) bp.moveTo(x(b.ts), y(b.max)) else bp.lineTo(x(b.ts), y(b.max)) }
+                    for (b in run.asReversed()) bp.lineTo(x(b.ts), y(b.min))
+                    bp.close()
+                    c.drawPath(bp, band)
+                }
                 val lp = Path()
                 run.forEachIndexed { k, b -> if (k == 0) lp.moveTo(x(b.ts), y(b.avg)) else lp.lineTo(x(b.ts), y(b.avg)) }
                 c.drawPath(lp, line)

@@ -45,6 +45,9 @@ object Prefs {
     /** History range for the charts: "7", "30", "365" or "c:<first epoch day>:<last epoch day>". */
     fun historyRange(c: Context): String? = sp(c).getString("historyRange", null)
     fun setHistoryRange(c: Context, v: String) = sp(c).edit().putString("historyRange", v).apply()
+    /** History: daily lowest and highest as two lines instead of a band (Dev setting). */
+    fun historyLines(c: Context) = sp(c).getBoolean("historyLines", false)
+    fun setHistoryLines(c: Context, v: Boolean) = sp(c).edit().putBoolean("historyLines", v).apply()
     fun tinsel(c: Context) = sp(c).getBoolean("tinsel", false)
     fun setTinsel(c: Context, v: Boolean) = sp(c).edit().putBoolean("tinsel", v).apply()
     /** Last day (epoch day) the saved theme stays on; −1 = no end. */
