@@ -563,18 +563,24 @@ class TinselView(ctx: Context, gold: Boolean) : View(ctx) {
 /** Red and white candy-cane stripe along the bottom edge of the screen. */
 class CandyCaneView(ctx: Context) : View(ctx) {
     private val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.RED }
+    private val cream = Paint().apply { color = Color.parseColor("#f7f3e6") }
 
     override fun onDraw(c: Canvas) {
         val h = height.toFloat()
-        c.drawColor(Color.parseColor("#f7f3e6"))
+        // drawRect, not drawColor: with the snow caps on, the parents do not clip, and drawColor would
+        // fill the whole screen
+        c.drawRect(0f, 0f, width.toFloat(), h, cream)
         val step = h * 2.2f
         var x = -h
+        c.save()
+        c.clipRect(0f, 0f, width.toFloat(), h)
         while (x < width + h) {
             c.drawPath(Path().apply {
                 moveTo(x, h); lineTo(x + h, 0f); lineTo(x + h + step / 2, 0f); lineTo(x + step / 2, h); close()
             }, red)
             x += step
         }
+        c.restore()
     }
 }
 
