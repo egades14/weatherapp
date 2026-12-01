@@ -114,7 +114,7 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
         c.translate(dx + (width / 2f - dx) * move, dy + (height / 2f - dy) * move)
         c.scale(k, k)
         c.translate(-dx, -dy)
-        drawCabinScene(c, s, 255, 0, 0f, -1, sink = 1f, arm = 0f, door = open)
+        drawCabinScene(c, s, 255, 0, 0f, -1, sink = 1f, arm = 0f, door = open, snowBank = false)
         c.restore()
     }
 

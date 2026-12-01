@@ -878,7 +878,7 @@ private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
  */
 fun drawCabinScene(
     c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int, sink: Float = 0f, arm: Float = 1f,
-    door: Float = 0f,
+    door: Float = 0f, snowBank: Boolean = true,
 ) {
     val px = s.px
     val f = px.toFloat()
@@ -931,7 +931,7 @@ fun drawCabinScene(
     // Mounds only against the cabin walls; by the snowman they would blend into it
     val walls = floatArrayOf(5f, 28f)
     var prev = 0
-    snowPaint.alpha = maxOf(cabinAlpha, snowmanAlpha)
+    snowPaint.alpha = if (snowBank) maxOf(cabinAlpha, snowmanAlpha) else 0
     snowShade.alpha = snowPaint.alpha
     for (i in -3 until cols) {
         val fi = i.toFloat()
@@ -1824,7 +1824,7 @@ class SnowCapDrawable(
     private val shade = Paint().apply { color = Color.parseColor("#c9d6e0") }
     private val sparkle = Paint().apply { color = Color.WHITE }
 
-    /** On the card; sliding off and falling; gone; snowing back on from a stream onto the middle. */
+    /** On the card; sliding off and falling; gone; snowing back on. */
     private enum class St { ON, FALLING, GONE, FILLING }
     private var st = St.ON
     private var since = 0L
@@ -1832,11 +1832,11 @@ class SnowCapDrawable(
     private val refill = Runnable { begin(St.FILLING) }
 
     private companion object {
-        const val SETTLE_MS = 110L
+        const val SETTLE_MS = 260L
         const val FALL_MS = 1000L
         const val REFILL_MS = 2 * 60_000L
         const val FILL_MS = 4500L
-        const val STREAM_END_MS = 600L
+        const val FLAKES = 260
     }
 
     /** One column of snow pixels: [drip] columns hang down the card's sides and grow from the top. */
@@ -1902,6 +1902,18 @@ class SnowCapDrawable(
         }
     }
 
+    /** How far column [i] of [n] sinks before the cap falls: the cap is in 3–5 parts, each 2–4 pixels. */
+    private fun sink(i: Int, n: Int): Float {
+        if (cols0 != n) {
+            cols0 = n
+            parts = 3 + (hash(n, 21) * 3).toInt()
+        }
+        val part = (i * parts / maxOf(1, n)).coerceIn(0, parts - 1)
+        return (2 + (hash(part + n, 22) * 3).toInt().coerceAtMost(2)) * u
+    }
+    private var cols0 = -1
+    private var parts = 4
+
     /** An intact cap can be knocked off. */
     val intact get() = st == St.ON
 
@@ -1940,8 +1952,9 @@ class SnowCapDrawable(
             St.GONE -> return
             St.FALLING -> {
                 if (t < SETTLE_MS) {
-                    // It gives a little first
-                    for (col in cols) column(c, col, dy = u)
+                    // It gives first: a few parts, each sinking its own 2–4 pixels
+                    val k = t.toFloat() / SETTLE_MS
+                    for ((i, col) in cols.withIndex()) column(c, col, dy = sink(i, cols.size) * k * k)
                 } else {
                     // Then drops in chunks a few columns wide, each a moment apart, breaking up as it falls
                     var chunk = 0
@@ -1954,7 +1967,7 @@ class SnowCapDrawable(
                         val alpha = (1f - (tt - 0.4f) / 0.35f).coerceIn(0f, 1f)
                         if (alpha <= 0f) continue
                         val drift = (hash(chunk, 4) - 0.5f) * 14 * u
-                        val dy = u + 0.5f * 500 * u * tt * tt
+                        val dy = sink(i, cols.size) + 0.5f * 500 * u * tt * tt
                         snow.alpha = (255 * alpha).toInt(); shade.alpha = snow.alpha; sparkle.alpha = snow.alpha
                         column(c, col, drift * tt, dy, crumble = ((tt - 0.12f) / 0.4f).coerceIn(0f, 1f), seed = i)
                     }
@@ -1965,38 +1978,38 @@ class SnowCapDrawable(
             }
             St.FILLING -> {
                 val b = bounds
-                val xc = snap((b.left + b.right) / 2f)
-                val half = (b.right - b.left) / 2f / u + 12
-                val counts = cols.map { kotlin.math.round((it.bottom - it.top) / u).toInt() }
-                val slope = 0.32f
-                val peak = (counts.maxOrNull() ?: 0) + slope * half
-                // A mound rising in the middle and spreading out to the full layer
-                val a = (t.toFloat() / FILL_MS) * peak
-                var surface = b.top.toFloat()
+                val x0 = b.left + insetH
+                val x1 = b.right - insetH
+                val p = t.toFloat() / FILL_MS
+                // The layer builds up evenly, a little unevenly column by column
                 for ((i, col) in cols.withIndex()) {
-                    val d = kotlin.math.abs(col.x - xc) / u
-                    val k = minOf(counts[i], kotlin.math.max(0f, a - d * slope).toInt())
+                    val full = kotlin.math.round((col.bottom - col.top) / u).toInt()
+                    val k = (full * ((p - 0.15f) / 0.7f * (0.85f + 0.3f * hash(i, 31)))).toInt().coerceIn(0, full)
                     column(c, col, count = k)
-                    if (kotlin.math.abs(col.x - xc) < u / 2) surface = col.bottom - k * u
                 }
-                // The stream: snow falling straight down onto the middle, its tail falling after it at the end
-                val top = surface - 70 * u
-                val speed = 60 * u
-                val tail = if (t > FILL_MS - STREAM_END_MS) top + (t - (FILL_MS - STREAM_END_MS)) / 1000f * speed * 2.5f else top
-                val spacing = 2.2f * u
-                val offset = (t / 1000f * speed) % spacing
-                var y = top + offset
-                var k = 0
-                while (y < surface - u) {
-                    if (y >= tail) {
-                        val fade = ((y - top) / (12 * u)).coerceIn(0f, 1f)
-                        snow.alpha = (255 * fade).toInt()
-                        val jitter = kotlin.math.floor((hash(k + (t / 90).toInt(), 11) - 0.5f) * 3f) * u
-                        c.drawRect(xc + jitter, snap(y), xc + jitter + u, snap(y) + u, snow)
-                        if (hash(k, 12) > 0.5f) c.drawRect(xc + jitter + u, snap(y) + u, xc + jitter + 2 * u, snap(y) + 2 * u, snow)
-                    }
-                    y += spacing
-                    k++
+                // Snowfall drifting down to the right over the card, thinning out towards its sides and top
+                val fall = 70 * u
+                val top = b.top + insetTop - fall
+                for (q in 0 until FLAKES) {
+                    val h1 = hash(q, 41)
+                    val vy = 38 * u * (0.8f + 0.4f * hash(q, 42))
+                    val vx = 0.4f * vy
+                    val flight = fall / vy
+                    val start = h1 * (FILL_MS / 1000f - 0.6f - flight).coerceAtLeast(0.5f)
+                    val age = t / 1000f - start
+                    if (age < 0 || age > flight) continue
+                    // Where it lands: across the card with soft edges
+                    val lx = x0 - 10 * u + hash(q, 43) * (x1 - x0 + 20 * u)
+                    val inside = minOf(lx - (x0 - 10 * u), (x1 + 10 * u) - lx) / (22 * u)
+                    if (hash(q, 44) > inside.coerceIn(0f, 1f)) continue
+                    val x = lx - vx * (flight - age) + kotlin.math.sin(age * 5 + q) * u
+                    val y = top + vy * age
+                    val fade = minOf(1f, (y - top) / (18 * u))
+                    snow.alpha = (255 * fade * (0.7f + 0.3f * hash(q, 45))).toInt()
+                    val sx = snap(x)
+                    val sy = snap(y)
+                    c.drawRect(sx, sy, sx + u, sy + u, snow)
+                    if (hash(q, 46) > 0.7f) c.drawRect(sx + u, sy, sx + 2 * u, sy + u, snow)
                 }
                 snow.alpha = 255
                 if (t >= FILL_MS) { st = St.ON; invalidateSelf(); return }
