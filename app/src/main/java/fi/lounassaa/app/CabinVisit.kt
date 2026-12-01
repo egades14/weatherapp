@@ -47,6 +47,9 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
 
     val busy get() = phase != Phase.IDLE
 
+    /** True when a visit starts (the cabin is then drawn here only), false when it is over. */
+    var onVisit: ((Boolean) -> Unit)? = null
+
     private val leave = Runnable { if (phase == Phase.INSIDE || phase == Phase.FADE_IN) begin(Phase.FADE_OUT) }
 
     /** [s] the cabin in this view's coordinates; [dog] whether the dog is in the cabin just now. */
@@ -64,6 +67,7 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
         Thread {
             try { ready = CabinInterior(iw, ih, dog) } catch (e: Throwable) { failed = true }
         }.start()
+        onVisit?.invoke(true)
         begin(Phase.OPEN)
     }
 
@@ -75,6 +79,7 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
             postDelayed(leave, STAY_MS)
         }
         if (p == Phase.IDLE) {
+            onVisit?.invoke(false)
             removeCallbacks(leave)
             interior = null
             ready = null

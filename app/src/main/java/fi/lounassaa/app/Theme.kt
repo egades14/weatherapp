@@ -1,6 +1,7 @@
 package fi.lounassaa.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -1219,12 +1220,106 @@ fun drawOrnaments(c: Canvas, right: Float, top: Float, maxW: Float, maxH: Float)
 
 /** Two golden bells leaning against each other (mouths tilted into view), with a red bow, leaves and berries; in the header when there is room. */
 class BellsView(ctx: Context) : View(ctx) {
+    private val art = BellsArt()
+    private val bmp = Bitmap.createBitmap(BellsArt.W, BellsArt.H, Bitmap.Config.ARGB_8888)
+    private val bmpPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+    private val dot = Paint().apply { isAntiAlias = false }
+    private var ringAt = -1L
+    private var taps = 0
+
+    /** A note flying out of a bell, or a needle falling off a sprig; in art pixels, seconds. */
+    private class Bit(var x: Double, var y: Double, val vx: Double, var vy: Double, val born: Long, val note: Int, val needle: BellsArt.Needle?)
+    private val bits = ArrayList<Bit>()
+    private val regrow = Runnable { art.regrow(); invalidate() }
+
+    private companion object {
+        val NOTES = arrayOf(
+            arrayOf("..GG.", "..G.G", "..G..", "..G..", ".GG..", "GGG..", "GG..."),
+            arrayOf("..GGGGG", "..G...G", "..G...G", "..G...G", ".GG..GG", "GGG.GGG", "GG..GG."),
+        )
+        const val NOTE_LIFE = 1900L
+        const val NEEDLE_LIFE = 1400L
+    }
+
+    init {
+        // A tap rings the bells: they swing and knock together, notes fly out, a couple of needles drop
+        setOnClickListener {
+            val now = android.os.SystemClock.uptimeMillis()
+            ringAt = now
+            taps++
+            val sw = bellSwing(0.0)
+            for (i in 0 until 4) {
+                val left = i % 2 == 0
+                val m = art.mouth(left, if (left) sw[0] else sw[1])
+                val side = if (left) -1.0 else 1.0
+                bits.add(Bit(m[0], m[1] - 4, side * (4.0 + 3 * i), -(15.0 + 4 * (i % 3)), now + i * 320L, i % 2, null))
+            }
+            for (nd in art.drop(2, taps)) bits.add(Bit(nd.midX, nd.midY, (nd.midX - 32) * 0.12, -4.0, now + 120, -1, nd))
+            removeCallbacks(regrow)
+            postDelayed(regrow, 2 * 60_000L)
+            invalidate()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(regrow)
+        super.onDetachedFromWindow()
+    }
+
     override fun onDraw(c: Canvas) {
-        val s = PixelArt.BELLS
-        val px = minOf(width / PixelArt.width(s), height / PixelArt.height(s))
+        val px = minOf(width / BellsArt.W, height / BellsArt.H)
         if (px < 1) return
-        PixelArt.draw(c, s, ((width - PixelArt.width(s) * px) / 2).toFloat(),
-            ((height - PixelArt.height(s) * px) / 2).toFloat(), px)
+        val now = android.os.SystemClock.uptimeMillis()
+        val t = if (ringAt < 0) -1.0 else (now - ringAt) / 1000.0
+        val sw = bellSwing(t)
+        // The sprigs shiver for a moment
+        val shake = if (t in 0.0..0.5 && ((t * 24).toInt() % 2 == 1)) 1 else 0
+        art.render(sw[0], sw[1], sw[2], sw[3], shake)
+        bmp.setPixels(art.pixels, 0, BellsArt.W, 0, 0, BellsArt.W, BellsArt.H)
+        val ox = ((width - BellsArt.W * px) / 2).toFloat()
+        val oy = ((height - BellsArt.H * px) / 2).toFloat()
+        val f = px.toFloat()
+        c.drawBitmap(bmp, null, android.graphics.RectF(ox, oy, ox + BellsArt.W * f, oy + BellsArt.H * f), bmpPaint)
+        // Notes and falling needles; they may fly out of the view (its parents do not clip)
+        val it = bits.iterator()
+        while (it.hasNext()) {
+            val b = it.next()
+            val age = (now - b.born) / 1000.0
+            if (age < 0) continue
+            val life = if (b.needle != null) NEEDLE_LIFE else NOTE_LIFE
+            if (age * 1000 > life) { it.remove(); continue }
+            val fade = (((life / 1000.0) - age) / 0.6).coerceIn(0.0, 1.0)
+            if (b.needle != null) {
+                val nd = b.needle
+                val x = b.x + b.vx * age
+                val y = b.y + b.vy * age + 30 * age * age
+                val ang = nd.angle + age * 5 * (if (b.vx < 0) -1 else 1)
+                dot.color = nd.color
+                dot.alpha = (255 * fade).toInt()
+                for (k in -1..1) {
+                    val qx = kotlin.math.floor(x + k * kotlin.math.cos(ang) * 1.2).toFloat()
+                    val qy = kotlin.math.floor(y + k * kotlin.math.sin(ang) * 1.2).toFloat()
+                    c.drawRect(ox + qx * f, oy + qy * f, ox + (qx + 1) * f, oy + (qy + 1) * f, dot)
+                }
+            } else {
+                val x = b.x + b.vx * age + 2.0 * kotlin.math.sin(age * 7)
+                val y = b.y + b.vy * age
+                val glyph = NOTES[b.note]
+                val gx = kotlin.math.floor(x).toFloat()
+                val gy = kotlin.math.floor(y).toFloat()
+                for ((layer, color) in listOf(1 to Color.parseColor("#3a2606"), 0 to Color.parseColor("#ffe08a"))) {
+                    dot.color = color
+                    dot.alpha = (255 * fade).toInt()
+                    for ((r, row) in glyph.withIndex()) for ((q, ch) in row.withIndex()) {
+                        if (ch == '.') continue
+                        val qx = gx + q + layer
+                        val qy = gy + r + layer
+                        c.drawRect(ox + qx * f, oy + qy * f, ox + (qx + 1) * f, oy + (qy + 1) * f, dot)
+                    }
+                }
+            }
+        }
+        if (bits.isNotEmpty() || t in 0.0..3.6) postInvalidateOnAnimation()
     }
 }
 

@@ -232,7 +232,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             }
             frame.addView(bubbleOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             // Inside the cabin: on top of everything
-            cabinVisit = CabinVisitOverlay(ctx)
+            cabinVisit = CabinVisitOverlay(ctx).apply {
+                onVisit = { on -> chart.cabinHidden = on; chart.invalidate() }
+            }
             frame.addView(cabinVisit, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         return frame
@@ -636,7 +638,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         // Christmas: bells and spruce sprigs left of the buttons when at most one warning is shown
         bells = if (Theme.christmas && ui.mode != LayoutMode.COMPACT) BellsView(ctx).apply { visibility = View.GONE } else null
         bells?.let {
-            header.addView(it, LinearLayout.LayoutParams(ui.px(140f), ui.px(76f)).apply { rightMargin = ui.px(64f) })
+            header.addView(it, LinearLayout.LayoutParams(ui.px(140f), ui.px(80f)).apply { rightMargin = ui.px(64f) })
+            // Notes and needles fly past its edges
+            snowViews.add(it)
         }
         // Shown only when GitHub has a newer build; opens the download in the browser
         updateButton = Button(ctx).apply {
@@ -1158,6 +1162,8 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
 
     /** Cabin door 0 closed … 1 open (the dog going in). */
     var door = 0f
+    /** The cabin is on its way in or out of a visit (drawn by the overlay): not drawn here. */
+    var cabinHidden = false
         set(v) { field = v; invalidate() }
 
     fun cabin(): CabinScene? = cabinScene
@@ -1546,9 +1552,9 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 }
                 drawCabinScene(
                     c, scene,
-                    if (crosses(scene.cabin)) 90 else 255,
+                    if (cabinHidden) 0 else if (crosses(scene.cabin)) 90 else 255,
                     if (crosses(scene.snowman)) 90 else 255,
-                    rakeT, windowFrame, sinkT, armT, door,
+                    rakeT, if (cabinHidden) -1 else windowFrame, sinkT, armT, if (cabinHidden) 0f else door,
                 )
             }
             if (ornaments.draw(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)) {
