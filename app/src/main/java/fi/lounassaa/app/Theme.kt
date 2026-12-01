@@ -196,8 +196,6 @@ object PixelArt {
         'T' to "#c8843c", 't' to "#8f5a26", 'n' to "#3b2a12", 'L' to "#7fae7a",
     ).mapValues { Color.parseColor(it.value) }
     private val paint = Paint().apply { isAntiAlias = false }
-    /** The sprite colours by palette character. */
-    fun palette(): Map<Char, Int> = PALETTE
 
     val SLEIGH = arrayOf(
         "...........KKKK...............",

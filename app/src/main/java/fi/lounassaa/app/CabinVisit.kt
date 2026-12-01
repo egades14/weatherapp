@@ -60,10 +60,9 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
         pixelScale = maxOf(1, Math.round(height / ART_H))
         val iw = (width + pixelScale - 1) / pixelScale
         val ih = (height + pixelScale - 1) / pixelScale
-        val sprite = if (dog) CabinInterior.Sprite(PixelArt.DOG_LYING, PixelArt.palette()) else null
         // The room is ray cast once; that takes a moment, so it is done while the cabin grows
         Thread {
-            try { ready = CabinInterior(iw, ih, sprite) } catch (e: Throwable) { failed = true }
+            try { ready = CabinInterior(iw, ih, dog) } catch (e: Throwable) { failed = true }
         }.start()
         begin(Phase.OPEN)
     }

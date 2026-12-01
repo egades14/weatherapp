@@ -22,9 +22,7 @@ import kotlin.math.tan
  * the west wall and looks north-east: the big window in the north wall, the table with its chair, the
  * stone fireplace against the east wall, a small window in the west wall at the left edge.
  */
-class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
-    /** A pixel sprite (rows of palette characters, '.' transparent) with its colours. */
-    class Sprite(val rows: Array<String>, val colors: Map<Char, Int>)
+class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
 
     /** The frame in ARGB, filled by [render]. */
     val pixels = IntArray(w * h)
@@ -43,6 +41,14 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
     private val starIdx = ArrayList<Int>()
     private val starPow = ArrayList<Float>()
     private val starPhase = ArrayList<Float>()
+
+    // The dog (when it is in): on the rug, facing the fire
+    private val dogX = 1.6
+    private val dogZ = 2.42
+    private val dogAngle = -46.0 * PI / 180
+    private val dogSize = 1.3
+    private val dogCos = cos(dogAngle)
+    private val dogSin = sin(dogAngle)
 
     // Camera
     private val cam = V(0.82, 1.45, 0.8)
@@ -70,6 +76,8 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         val m: Int, val shadow: Boolean = true, val r: Double = 0.0,
         /** Shaped objects: only the points where this holds are solid. */
         val keep: ((Double, Double, Double) -> Boolean)? = null,
+        /** Free-form object: its signed distance (sphere traced inside the box). */
+        val field: ((Double, Double, Double) -> Double)? = null,
     ) {
         private val cx = (x0 + x1) / 2
         private val cy = (y0 + y1) / 2
@@ -78,6 +86,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         private val hy = (y1 - y0) / 2 - r
         private val hz = (z1 - z0) / 2 - r
         fun sdf(x: Double, y: Double, z: Double): Double {
+            field?.let { return it(x, y, z) }
             val qx = abs(x - cx) - hx
             val qy = abs(y - cy) - hy
             val qz = abs(z - cz) - hz
@@ -98,7 +107,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         const val FUR = 11; const val CANDLE = 12; const val WOODPILE = 13; const val SLATE = 14
         const val MANTEL = 15; const val REVEAL = 16; const val SPRIG = 17; const val POT = 18; const val BENCH = 19
         const val HIDE = 20; const val CUSHION = 21; const val CUSHION2 = 22; const val BLANKET = 23; const val CURTAIN = 24
-        const val BASKET = 25
+        const val BASKET = 25; const val DOG = 26
         // Windows: north (x range, y range) and west (z range, y range); glass set back in the log wall
         const val NX0 = 0.75; const val NX1 = 2.65; const val WY0 = 0.72; const val WY1 = 2.08
         const val WZ0 = 3.55; const val WZ1 = 5.05
@@ -159,9 +168,9 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         add(Box(0.04, 0.42, 4.55, 0.32, 0.67, 4.9, CUSHION2, r = 0.08))
         add(Box(0.08, 0.44, 3.55, 0.52, 0.56, 3.9, BLANKET, r = 0.035))
         // Shelf with two baskets on the east wall
-        add(Box(RW - 0.24, 1.52, 2.45, RW, 1.56, 3.4, MANTEL))
-        add(Box(RW - 0.21, 1.56, 2.55, RW - 0.02, 1.76, 2.85, BASKET, r = 0.03))
-        add(Box(RW - 0.2, 1.56, 2.95, RW - 0.03, 1.72, 3.28, BASKET, r = 0.03))
+        add(Box(RW - 0.24, 1.52, 2.95, RW, 1.56, 3.75, MANTEL))
+        add(Box(RW - 0.21, 1.56, 3.02, RW - 0.02, 1.76, 3.3, BASKET, r = 0.03))
+        add(Box(RW - 0.2, 1.56, 3.38, RW - 0.03, 1.72, 3.68, BASKET, r = 0.03))
         // Firewood stacked by the fireplace
         add(Box(2.6, 0.0, 2.28, RW, 0.52, 2.86, WOODPILE))
         // Table and its legs
@@ -182,6 +191,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         add(Box(2.0, 0.76, 4.26, 2.06, 0.96, 4.32, CANDLE, shadow = false))
         add(Box(2.13, 0.76, 4.18, 2.19, 0.9, 4.24, CANDLE, shadow = false))
         add(Box(1.9, 0.76, 4.12, 2.3, 0.79, 4.42, SPRIG, shadow = false))
+        if (dog) add(Box(dogX - 0.65, 0.0, dogZ - 0.65, dogX + 0.65, 0.66, dogZ + 0.65, DOG, field = ::dogField))
         // Window sills
         add(Box(NX0 - 0.05, WY0 - 0.05, RD - 0.12, NX1 + 0.05, WY0, RD, MANTEL))
         add(Box(0.0, WY0 - 0.05, WZ0 - 0.05, 0.12, WY0, WZ1 + 0.05, MANTEL))
@@ -203,6 +213,19 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
     private val floorC = rgb("#9a6a3c")
     private val ceilC = rgb("#7a5030")
     private val rugC = listOf(rgb("#b3242e"), rgb("#e8dcc4"), rgb("#b3242e"), rgb("#7a1820"), rgb("#e8dcc4"), rgb("#4d5f78"))
+
+    /** A window: in a z wall ([alongX]) or an x wall at [wall]; the glass is set back outwards ([out] ±1). */
+    private class Win(
+        val alongX: Boolean, val wall: Double, val out: Double, val a0: Double, val a1: Double, val y0: Double, val y1: Double,
+        val cols: Int, val transom: Double, val depth: Double = DEPTH_IN_WALL,
+    )
+
+    private val windows = listOf(
+        Win(true, RD, 1.0, NX0, NX1, WY0, WY1, 3, WY1 - 0.32),
+        Win(false, 0.0, -1.0, WZ0, WZ1, WY0, WY1, 2, WY1 - 0.32),
+        // Small square window high up in the east wall, squeezed in next to the chimney
+        Win(false, RW, 1.0, 2.3, 2.72, 1.6, 2.02, 2, 1.81, depth = 0.07),
+    )
 
     // ---- Ray casting ----
 
@@ -257,7 +280,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
             }
             return false
         }
-        if (b.r > 0) {
+        if (b.r > 0 || b.field != null) {
             // Rounded: march from where the ray enters the box
             var t = t0
             for (step in 0 until 64) {
@@ -366,39 +389,39 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         var col: Int
         if (b == null) {
             // A window? The glass sits back in the log wall; the opening's sides show the wall's depth
-            val north = hit.nz < 0 && p.x in NX0..NX1 && p.y in WY0..WY1
-            val west = hit.nx > 0 && p.z in WZ0..WZ1 && p.y in WY0..WY1
-            if (north || west) {
-                val tg = if (north) (RD + DEPTH_IN_WALL - cam.z) / d.z else (-DEPTH_IN_WALL - cam.x) / d.x
+            val win = windows.firstOrNull { wn ->
+                val onWall = if (wn.alongX) hit.nz != 0.0 && abs(p.z - wn.wall) < 1e-6 else hit.nx != 0.0 && abs(p.x - wn.wall) < 1e-6
+                onWall && (if (wn.alongX) p.x else p.z) in wn.a0..wn.a1 && p.y in wn.y0..wn.y1
+            }
+            if (win != null) {
+                val glass = win.wall + win.out * win.depth
+                val tg = if (win.alongX) (glass - cam.z) / d.z else (glass - cam.x) / d.x
                 val g = cam + d * tg
-                val a = if (north) g.x else g.z
-                val a0 = if (north) NX0 else WZ0
-                val a1 = if (north) NX1 else WZ1
-                if (a < a0 || a > a1 || g.y < WY0 || g.y > WY1) {
+                val a = if (win.alongX) g.x else g.z
+                val a0 = win.a0
+                val a1 = win.a1
+                if (a < a0 || a > a1 || g.y < win.y0 || g.y > win.y1) {
                     // Reveal: where the ray leaves the opening
                     m = REVEAL
-                    val ta = if (north) {
-                        if (g.x < a0) (a0 - cam.x) / d.x else if (g.x > a1) (a1 - cam.x) / d.x else 1e9
-                    } else {
-                        if (g.z < a0) (a0 - cam.z) / d.z else if (g.z > a1) (a1 - cam.z) / d.z else 1e9
-                    }
-                    val tyy = if (g.y < WY0) (WY0 - cam.y) / d.y else if (g.y > WY1) (WY1 - cam.y) / d.y else 1e9
+                    val camA = if (win.alongX) cam.x else cam.z
+                    val dA = if (win.alongX) d.x else d.z
+                    val ta = if (a < a0) (a0 - camA) / dA else if (a > a1) (a1 - camA) / dA else 1e9
+                    val tyy = if (g.y < win.y0) (win.y0 - cam.y) / d.y else if (g.y > win.y1) (win.y1 - cam.y) / d.y else 1e9
                     val t = min(ta, tyy)
                     p = cam + d * t
-                    nv = if (tyy < ta) V(0.0, if (g.y < WY0) 1.0 else -1.0, 0.0)
-                    else if (north) V(if (g.x < a0) 1.0 else -1.0, 0.0, 0.0)
-                    else V(0.0, 0.0, if (g.z < a0) 1.0 else -1.0)
+                    val side = if (a < a0) 1.0 else -1.0
+                    nv = if (tyy < ta) V(0.0, if (g.y < win.y0) 1.0 else -1.0, 0.0)
+                    else if (win.alongX) V(side, 0.0, 0.0) else V(0.0, 0.0, side)
                     hit.t = t
                     col = mix(rgb("#a87448"), logDark, 0.15)
                 } else {
                     p = g
                     hit.t = tg
                     val span = a1 - a0
-                    val cols = if (north) 3 else 2
-                    val fw = 0.06
-                    var frame = a - a0 < fw || a1 - a < fw || g.y - WY0 < fw || WY1 - g.y < fw
-                    for (c in 1 until cols) if (abs(a - (a0 + span * c / cols)) < 0.025) frame = true
-                    if (abs(g.y - (WY1 - 0.32)) < 0.022) frame = true
+                    val fw = min(0.06, span * 0.12)
+                    var frame = a - a0 < fw || a1 - a < fw || g.y - win.y0 < fw || win.y1 - g.y < fw
+                    for (c in 1 until win.cols) if (abs(a - (a0 + span * c / win.cols)) < 0.022) frame = true
+                    if (abs(g.y - win.transom) < 0.02) frame = true
                     if (frame) {
                         m = FRAME
                         col = rgb("#c99a62")
@@ -432,6 +455,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
                     if (stripe) rgb("#e2d2b0") else if (a) rgb("#8a2028") else rgb("#6a1a22")
                 }
                 CURTAIN -> curtainColor(p, nv)
+                DOG -> dogColor(p)
                 BASKET -> {
                     val wv = ((p.y * 60).toInt() + (if (abs(nv.x) > 0.5) p.z else p.x).times(30).toInt()) % 2 == 0
                     if (wv) rgb("#b08a52") else rgb("#8a6a3a")
@@ -491,7 +515,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
             val wd2 = wd.dot(wd)
             win += 0.3 * ((nv.dot(wd) / sqrt(wd2) + 0.3) / 1.3).coerceAtLeast(0.0) / (1 + 1.6 * wd2)
         }
-        amb[k] = ((0.14 + win) * ao * vig).toFloat()
+        amb[k] = ((0.14 + win + if (m == DOG) 0.22 else 0.0) * ao * vig).toFloat()
         fireA[k] *= (ao * vig).toFloat()
         fireB[k] *= (ao * vig).toFloat()
         candle[k] *= vig.toFloat()
@@ -629,6 +653,87 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         return mix(c0, if (darkBack) rgb("#2a1e16") else rgb("#86745e"), t)
     }
 
+    // ---- The dog, lying on the rug with its head up towards the fire ----
+
+    /** An ellipsoid of the dog in its own coordinates: x forwards, z to the side, round [dogX], [dogZ]. */
+    private inner class Part(val x: Double, val y: Double, val z: Double, val rx: Double, val ry: Double, val rz: Double, val id: Int) {
+        fun dist(px: Double, py: Double, pz: Double): Double {
+            val wx = px - dogX
+            val wz = pz - dogZ
+            val lx = (wx * dogCos + wz * dogSin) / dogSize
+            val lz = (-wx * dogSin + wz * dogCos) / dogSize
+            val ax = (lx - x) / rx
+            val ay = (py / dogSize - y) / ry
+            val az = (lz - z) / rz
+            val k0 = sqrt(ax * ax + ay * ay + az * az)
+            val bx = ax / rx
+            val by = ay / ry
+            val bz = az / rz
+            val k1 = sqrt(bx * bx + by * by + bz * bz).coerceAtLeast(1e-9)
+            return k0 * (k0 - 1) / k1 * dogSize
+        }
+    }
+
+    private val dogParts = listOf(
+        Part(-0.130, 0.115, 0.0, 0.21, 0.105, 0.105, 0), // body
+        Part(0.050, 0.14, 0.0, 0.1, 0.12, 0.1, 1), // chest
+        Part(0.140, 0.22, 0.0, 0.06, 0.085, 0.065, 2), // neck
+        Part(0.200, 0.3, 0.0, 0.075, 0.07, 0.068, 3), // head
+        Part(0.285, 0.282, 0.0, 0.05, 0.034, 0.036, 4), // muzzle
+        Part(0.200, 0.338, -0.062, 0.034, 0.042, 0.016, 5), // ears
+        Part(0.200, 0.338, 0.062, 0.034, 0.042, 0.016, 5),
+        Part(0.220, 0.026, -0.05, 0.085, 0.026, 0.03, 6), // front paws
+        Part(0.210, 0.026, 0.05, 0.085, 0.026, 0.03, 6),
+        Part(-0.200, 0.07, -0.095, 0.11, 0.065, 0.04, 7), // hind leg, near side
+        Part(-0.360, 0.04, -0.07, 0.08, 0.026, 0.026, 8), // tail curled round
+        Part(0.195, 0.372, 0.0, 0.068, 0.032, 0.066, 9), // hat
+        Part(0.145, 0.425, 0.0, 0.036, 0.042, 0.032, 10),
+        Part(0.105, 0.462, 0.0, 0.022, 0.022, 0.022, 11), // bobble
+    )
+
+    private fun dogField(x: Double, y: Double, z: Double): Double {
+        var d = 1e9
+        for (pt in dogParts) {
+            val e = pt.dist(x, y, z)
+            // Smooth union, so the parts grow into one body
+            val k = 0.022
+            val h = (0.5 + 0.5 * (e - d) / k).coerceIn(0.0, 1.0)
+            d = e + (d - e) * h - k * h * (1 - h)
+        }
+        return d
+    }
+
+    private fun dogColor(p: V): Int {
+        val lx = ((p.x - dogX) * dogCos + (p.z - dogZ) * dogSin) / dogSize
+        val lz = (-(p.x - dogX) * dogSin + (p.z - dogZ) * dogCos) / dogSize
+        val py = p.y / dogSize
+        var best = 1e9
+        var id = 0
+        for (pt in dogParts) {
+            val e = pt.dist(p.x, p.y, p.z)
+            if (e < best) { best = e; id = pt.id }
+        }
+        val white = rgb("#ece4d6")
+        val tan = rgb("#b46c34")
+        val dark = rgb("#16100c")
+        fun near(x: Double, y: Double, z: Double, r: Double) = (lx - x) * (lx - x) + (py - y) * (py - y) + (lz - z) * (lz - z) < r * r
+        return when (id) {
+            0 -> if (lx in -0.28..-0.08 && py > 0.15) tan else white
+            3 -> when {
+                near(0.258, 0.318, -0.04, 0.014) || near(0.258, 0.318, 0.04, 0.014) -> dark
+                abs(lz) < 0.016 && lx > 0.2 -> white
+                else -> tan
+            }
+            4 -> if (lx > 0.322 && py > 0.272) dark else white
+            5 -> rgb("#7a4420")
+            8 -> if (lx < -0.4) tan else white
+            9 -> if (py < 0.358) rgb("#f4efe4") else rgb("#c8202e")
+            10 -> rgb("#c8202e")
+            11 -> rgb("#f4efe4")
+            else -> white
+        }
+    }
+
     // ---- Outside: fell, spruces, snow and the starry sky, by direction ----
 
     private class Spruce(val az: Double, val el0: Double, val height: Double, val width: Double)
@@ -636,7 +741,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
     // The cabin stands up on a slope: the forest is down in the valley, the fell rises beyond it
     private val spruces = listOf(
         Spruce(1.5, -12.0, 15.5, 4.0), Spruce(16.5, -10.0, 10.5, 3.0), Spruce(20.5, -8.0, 6.0, 2.0),
-        Spruce(-11.0, -11.0, 14.0, 4.0), Spruce(-17.0, -9.0, 9.0, 3.0),
+        Spruce(-11.0, -11.0, 14.0, 4.0), Spruce(-17.0, -9.0, 9.0, 3.0), Spruce(41.0, -9.0, 15.0, 4.5),
     )
     private val valley = -4.6
 
@@ -766,6 +871,14 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
             val kb = l * (cool[2] + (warm[2] - cool[2]) * wt)
             pixels[k] = pack(r(nightC) + r(c) * kr, g(nightC) + g(c) * kg, b(nightC) + b(c) * kb)
         }
+        // A dark outline round the dog, as in the pixel art outside
+        if (dog) for (k in 0 until n) {
+            if (mat[k] != DOG.toByte()) continue
+            val x = k % w
+            val edge = (x > 0 && mat[k - 1] != DOG.toByte()) || (x < w - 1 && mat[k + 1] != DOG.toByte()) ||
+                (k >= w && mat[k - w] != DOG.toByte()) || (k + w < n && mat[k + w] != DOG.toByte())
+            if (edge) pixels[k] = mix(pixels[k], rgb("#1a1410"), 0.7)
+        }
         // Stars twinkle; now and then a bright one sparkles with a small cross
         for (s in starIdx.indices) {
             val k = starIdx[s]
@@ -783,7 +896,6 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         drawCandleFlames(t)
         drawLamp(t)
         drawHimmeli(t)
-        drawDog()
     }
 
     private fun fireColor(x: Double, y: Double, t: Double): Int {
@@ -898,25 +1010,6 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         }
     }
 
-    private fun drawDog() {
-        val s = dog ?: return
-        val foot = project(V(1.78, 0.0, 2.3)) ?: return
-        val sw = s.rows[0].length
-        val sh = s.rows.size
-        val x0 = floor(foot[0] - sw / 2.0).toInt()
-        val y0 = floor(foot[1]).toInt() - sh
-        for (row in 0 until sh) for (q in 0 until sw) {
-            val ch = s.rows[row][q]
-            if (ch == '.') continue
-            val c = s.colors[ch] ?: continue
-            val x = x0 + q
-            val y = y0 + row
-            if (x < 0 || y < 0 || x >= w || y >= h) continue
-            // Lit by the fire from the right: warmer and brighter on that side
-            val lit = 0.42 + 0.4 * q / sw
-            pixels[y * w + x] = pack(r(c) * lit * 1.1, g(c) * lit * 0.88, b(c) * lit * 0.66)
-        }
-    }
 
     // Last, once every property above is set
     init {
