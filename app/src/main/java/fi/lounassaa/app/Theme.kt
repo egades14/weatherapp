@@ -196,6 +196,8 @@ object PixelArt {
         'T' to "#c8843c", 't' to "#8f5a26", 'n' to "#3b2a12", 'L' to "#7fae7a",
     ).mapValues { Color.parseColor(it.value) }
     private val paint = Paint().apply { isAntiAlias = false }
+    /** The sprite colours by palette character. */
+    fun palette(): Map<Char, Int> = PALETTE
 
     val SLEIGH = arrayOf(
         "...........KKKK...............",
@@ -2144,6 +2146,9 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
     }
 
     val busy get() = trip != Trip.NONE
+    /** The dog went into the cabin and has not come back yet. */
+    var inCabin = false
+        private set
 
     /** Test button: an away dog starts back in three seconds. */
     fun fastForward() {
@@ -2170,12 +2175,14 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
     }
 
     private fun begin(t: Trip) {
+        if (t == Trip.BACK) inCabin = false
         trip = t
         start = android.os.SystemClock.uptimeMillis()
         postInvalidateOnAnimation()
     }
 
     private fun away() {
+        inCabin = trip == Trip.CABIN
         trip = Trip.AWAY
         onDoor?.invoke(0f)
         invalidate()

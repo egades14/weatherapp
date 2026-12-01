@@ -72,3 +72,20 @@ class MenusTest {
         Lunch.parseMenus(File("../config/menus.json").readText(), LocalDate.of(2026, 11, 30))
     }
 }
+
+class CabinInteriorTest {
+    @Test
+    fun rendersFireSkyAndRoom() {
+        val ci = CabinInterior(96, 60)
+        ci.render(0.5)
+        val colors = ci.pixels.toSet()
+        assertTrue("many colours", colors.size > 40)
+        // Bright fire somewhere (strong red, little blue)
+        assertTrue("fire", ci.pixels.any { (it shr 16 and 255) > 220 && (it and 255) < 120 })
+        // Dark night sky blue in the window
+        assertTrue("sky", ci.pixels.any { (it and 255) > (it shr 16 and 255) + 20 })
+        val first = ci.pixels.copyOf()
+        ci.render(1.7)
+        assertTrue("animates", !first.contentEquals(ci.pixels))
+    }
+}

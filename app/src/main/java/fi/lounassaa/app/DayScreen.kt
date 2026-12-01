@@ -64,6 +64,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var beamOverlay: BeamOverlayView? = null
     private var lastStarTap = 0L
     private var dogRun: DogRunOverlay? = null
+    private var cabinVisit: CabinVisitOverlay? = null
     private var sleighView: SleighView? = null
     private var historyMode = false
     private var historyLoadedAt = 0L
@@ -230,6 +231,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
                 setOnClickListener { visibility = View.GONE }
             }
             frame.addView(bubbleOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // Inside the cabin: on top of everything
+            cabinVisit = CabinVisitOverlay(ctx)
+            frame.addView(cabinVisit, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         return frame
     }
@@ -441,7 +445,15 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
     }
 
-    /** A rectangle in [from]'s coordinates, in [to]'s coordinates. */
+    /** Five seconds' press on the cabin: in through its door (the overlay does the rest). */
+    private fun visitCabin(s: CabinScene) {
+        val o = cabinVisit ?: return
+        if (o.busy) return
+        val top = s.bottom - PixelArt.height(PixelArt.CABIN) * s.px
+        val r = toOverlay(chart, android.graphics.RectF(s.left, top, s.left + 1f, s.bottom), o)
+        o.enter(CabinScene(s.px, r.left, r.bottom), dogRun?.inCabin == true)
+    }
+
     /** Test button: every pending Christmas timer runs out in three seconds. */
     private fun fastForward() {
         chart.fastForward()
@@ -452,6 +464,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         android.widget.Toast.makeText(ctx, "Ajastimet: 3 s", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    /** A rectangle in [from]'s coordinates, in [to]'s coordinates. */
     private fun toOverlay(from: View, r: android.graphics.RectF, to: View): android.graphics.RectF {
         val a = IntArray(2)
         val b = IntArray(2)
@@ -741,6 +754,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         chart = ChartView(ctx, ui, indoorLegend = !compact).apply {
             onChangeRange = { chooseRange { loadHistory() } }
             onSmoke = { x, y, level -> smokeAt(this, x, y, level) }
+            onCabinHold = { s -> visitCabin(s) }
         }
         // Christmas: tinsel garlands fill the gaps between the cards (same height, so the layout stays)
         val tinsel = Theme.christmas && Theme.tinsel(ctx)
@@ -1158,6 +1172,13 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     private val redraw = Runnable { invalidate() }
     /** Chimney smoke is drawn by the main view's topmost layer: (x, y in this view, level 3/2/1). */
     var onSmoke: ((Float, Float, Int) -> Unit)? = null
+    /** Five-second press on the cabin (then no smoke). */
+    var onCabinHold: ((CabinScene) -> Unit)? = null
+    private var held = false
+    private val holdRun = Runnable {
+        held = true
+        cabinScene?.let { onCabinHold?.invoke(it) }
+    }
     private var smokeTaps = 0
     private var lastSmokeTap = 0L
     private var windowFrame = -1
@@ -1377,9 +1398,25 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             val onCabin = scene.cabin.contains(e.x, e.y)
             val onSnowman = scene.snowman.contains(e.x, e.y)
             return when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> onCabin || onSnowman
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    removeCallbacks(holdRun)
+                    held = false
+                    if (onCabin && onCabinHold != null) postDelayed(holdRun, 5000L)
+                    onCabin || onSnowman
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!onCabin) removeCallbacks(holdRun)
+                    true
+                }
                 android.view.MotionEvent.ACTION_UP -> {
-                    if (onCabin) smoke() else if (onSnowman) snowmanTap()
+                    removeCallbacks(holdRun)
+                    if (held) held = false
+                    else if (onCabin) smoke() else if (onSnowman) snowmanTap()
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(holdRun)
+                    held = false
                     true
                 }
                 else -> true
