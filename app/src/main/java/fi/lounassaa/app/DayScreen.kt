@@ -76,6 +76,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     // Declared before root is built (below), since building uses them
     private val snowOn = Theme.christmas && Theme.snow(ctx)
     private val snowViews = mutableListOf<View>()
+    /** Cards with a snow cap that a tap knocks off. */
+    private val snowCards = mutableListOf<Pair<View, SnowCapDrawable>>()
     private var warningCount = 0
     private val installedBuild = try { Updater.installedBuild(ctx) } catch (e: Exception) { 0L }
     private lateinit var outDetail: TextView
@@ -139,8 +141,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         v.setPadding(ph, pv, ph, pv)
         if (snowOn) {
             // Inside the card at most [snowInside] dp: the titles start below that
-            v.foreground = SnowCapDrawable(snowUnit(), ui.pxF(snowInside), ui.pxF(14f))
+            val cap = SnowCapDrawable(snowUnit(), ui.pxF(snowInside), ui.pxF(14f))
+            v.foreground = cap
             snowViews.add(v)
+            snowCards.add(v to cap)
         }
     }
 
@@ -163,7 +167,26 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
     /** Main view with a full-screen overlay for warning details on top. */
     private fun buildRoot(): View {
-        val frame = android.widget.FrameLayout(ctx)
+        val frame = object : android.widget.FrameLayout(ctx) {
+            private var knocked: SnowCapDrawable? = null
+
+            // A tap on a card's snow cap knocks the snow off that card; nothing under it reacts
+            override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+                if (e.actionMasked != android.view.MotionEvent.ACTION_DOWN) return false
+                knocked = capAt(e.x, e.y, this)
+                return knocked != null
+            }
+
+            @android.annotation.SuppressLint("ClickableViewAccessibility")
+            override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+                val cap = knocked ?: return super.onTouchEvent(e)
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_UP -> { cap.knock(); knocked = null }
+                    android.view.MotionEvent.ACTION_CANCEL -> knocked = null
+                }
+                return true
+            }
+        }
         frame.addView(build())
         unclipSnow(frame)
         if (Theme.christmas) {
@@ -447,7 +470,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
     }
 
-    /** Two seconds' press on the cabin: in through its door (the overlay does the rest). */
+    /** A 1.5 s press on the cabin: in through its door (the overlay does the rest). */
     private fun visitCabin(s: CabinScene) {
         val o = cabinVisit ?: return
         if (o.busy) return
@@ -457,8 +480,20 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     }
 
     /** Test button: every pending Christmas timer runs out in three seconds. */
+    /** The intact snow cap of a shown card at ([x], [y]) in [root], if any (not while something is open on top). */
+    private fun capAt(x: Float, y: Float, root: View): SnowCapDrawable? {
+        if (::overlay.isInitialized && overlay.visibility == View.VISIBLE) return null
+        if (cabinVisit?.busy == true) return null
+        for ((v, cap) in snowCards) {
+            if (!v.isShown || !cap.intact) continue
+            if (toOverlay(v, cap.hitRect(), root).contains(x, y)) return cap
+        }
+        return null
+    }
+
     private fun fastForward() {
         chart.fastForward()
+        for ((_, cap) in snowCards) cap.fastForward()
         indoorChart?.fastForward()
         sleighView?.fastForward()
         dogRun?.fastForward()
@@ -1178,7 +1213,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     private val redraw = Runnable { invalidate() }
     /** Chimney smoke is drawn by the main view's topmost layer: (x, y in this view, level 3/2/1). */
     var onSmoke: ((Float, Float, Int) -> Unit)? = null
-    /** Two-second press on the cabin (then no smoke). */
+    /** Press of 1.5 s on the cabin (then no smoke). */
     var onCabinHold: ((CabinScene) -> Unit)? = null
     private var held = false
     private val holdRun = Runnable {
@@ -1407,7 +1442,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 android.view.MotionEvent.ACTION_DOWN -> {
                     removeCallbacks(holdRun)
                     held = false
-                    if (onCabin && onCabinHold != null) postDelayed(holdRun, 2000L)
+                    if (onCabin && onCabinHold != null) postDelayed(holdRun, 1500L)
                     onCabin || onSnowman
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
