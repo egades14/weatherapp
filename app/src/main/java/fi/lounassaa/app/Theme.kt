@@ -2129,10 +2129,10 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
         const val TOP_START = 500L + 1700L + 1100L + 450L
         const val TOP_MS = 3200L
         // Cabin: out to the left, back at the cabin, in through the door
-        const val RUN_LEFT = 700L
+        const val RUN_LEFT = 1500L
         const val PAUSE = 400L
         const val TO_DOOR = 1800L
-        const val OPEN = 350L
+        const val OPEN = 150L
         const val ENTER = 700L
         const val CLOSE = 400L
         const val BACK_MS = 2600L
@@ -2232,9 +2232,11 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
                 val t6 = t5 + CLOSE
                 when {
                     t < t1 -> {
+                        // Out to the left at a steady run, speeding up only a little
                         val a = t / t1.toFloat()
-                        val x = home.left + (-dw - 10 * f - home.left) * a * a
-                        dog(c, x, home.bottom - dh, px, run, true)
+                        val x = home.left + (-dw - 10 * f - home.left) * (0.35f * a + 0.65f * a * a)
+                        val stepB = (t / 110) % 2 == 1L
+                        dog(c, x, home.bottom - dh - if (stepB) f else 0f, px, stepB, true)
                     }
                     t < t2 -> {}
                     t < t3 -> {
@@ -2243,9 +2245,11 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
                         val x = -sw + (doorX + sw) * (1f - (1f - a) * (1f - a))
                         val stepB = (t / 120) % 2 == 1L
                         dog(c, x, door.bottom - sh - if (stepB) smallPx.toFloat() else 0f, smallPx, stepB, false, small = true)
+                        // The door opens already while the dog is on its way
+                        onDoor?.invoke(((a - 0.55f) / 0.35f).coerceIn(0f, 1f))
                     }
                     t < t4 -> {
-                        onDoor?.invoke((t - t3) / OPEN.toFloat())
+                        onDoor?.invoke(1f)
                         dog(c, doorX, door.bottom - sh, smallPx, false, false, small = true)
                     }
                     t < t5 -> {
