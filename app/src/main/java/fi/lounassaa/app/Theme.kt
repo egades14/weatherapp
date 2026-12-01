@@ -393,6 +393,89 @@ object PixelArt {
         "....................KKK.............",
     )
 
+    /** Walking / running leg frame of the dog. */
+    val DOG_B = arrayOf(
+        ".................KKKKKRRRRRKK.....",
+        "................KWWrRRRRRRRRRK....",
+        "................KWWKKRRRRRRRRK....",
+        ".................KKKWWWWWWWWWWK...",
+        "....K...............KTTTTTTTTK....",
+        "...KWK..............KttTTWTTTK....",
+        "...KWK.............KKttTTWETTKKKK.",
+        "....KWK...........KWWttTTWTTTWWNNK",
+        "....KWK...........KWWttTTWWWWWWWNK",
+        ".....KWK..........KWWWWWWWWWWWWWK.",
+        ".....KWKKKKKKKKKKKKWWWWWWWWWWwwwK.",
+        "......KWWWTTTTTWWWWWWWWWWKKKKKKK..",
+        "......KWWWTTTTTWWWWWWWWWWK........",
+        "......KWWWTTTTTWWWWWWWWKK.........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        ".......KWWwWWwwwwwWWwWWK..........",
+        "......KWWKKWWKKKKKKWWKKWWK........",
+        ".....KWWK..KWWK..KWWK..KWWK.......",
+        ".....KWWK..KWWK..KWWK..KWWK.......",
+        "....KWWWK..KWWWK.KWWWK.KWWWK......",
+        "....KKKK...KKKK..KKKK..KKKK.......",
+        "..................................",
+    )
+    /** The dog lying down (with a bone at its mouth, drawn separately). */
+    val DOG_LYING = arrayOf(
+        "..................................",
+        "..................................",
+        "..................................",
+        "..................................",
+        "..................................",
+        ".................KKKKKRRRRRKK.....",
+        "................KWWrRRRRRRRRRK....",
+        "................KWWKKRRRRRRRRK....",
+        ".................KKKWWWWWWWWWWK...",
+        "....K...............KTTTTTTTTK....",
+        "...KWK..............KttTTWTTTK....",
+        "...KWK.............KKttTTWETTKKKK.",
+        "....KWK...........KWWttTTWTTTWWNNK",
+        "....KWK...........KWWttTTWWWWWWWNK",
+        ".....KWK..........KWWWWWWWWWWWWWK.",
+        ".....KWKKKKKKKKKKKKWWWWWWWWWWwwwK.",
+        "......KWWWTTTTTWWWWWWWWWWKKKKKKK..",
+        "......KWWWTTTTTWWWWWWWWWWK........",
+        "......KWWWTTTTTWWWWWWWWKK.........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        "......KWWWWWWWWWWWWWWWWK..........",
+        ".......KWWwWWwwwwwWWwWWWWWWWWK....",
+        "........KKKKKKKKKKKKKKKKKKKKKKK...",
+    )
+    /** The dog at the cabin's scale. */
+    val DOG_SMALL = arrayOf(
+        "........KK....",
+        ".......KRRK...",
+        "......KRRRRK..",
+        ".....KWWWWWWK.",
+        ".....KTTWTTKK.",
+        ".K...KTEWWWWNK",
+        "KWK..KTWWWWWK.",
+        ".KWKKWWWWWKK..",
+        ".KWWWWWWWWK...",
+        ".KWTTWWWWWK...",
+        ".KWWWWWWWWK...",
+        ".KWKWKKWKWK...",
+        ".KWKWKKWKWK...",
+        "..K.K..K.K....",
+    )
+    /** A bone. */
+    val BONE = arrayOf(
+        "KK.....KK",
+        "KWK...KWK",
+        ".KWWWWWK.",
+        "KWK...KWK",
+        "KK.....KK",
+    )
     val DOG = arrayOf(
         ".................KKKKKRRRRRKK.....",
         "................KWWrRRRRRRRRRK....",
@@ -475,7 +558,9 @@ object PixelArt {
      * and ending at [right]; fits in [maxW] × [maxH]. The dog is drawn at 3/4 of the tree's pixel
      * size, so it is about as tall as the tree and easy to make out.
      */
-    fun drawTreeScene(c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float, gifts: GiftPile? = null): TreeScene? {
+    fun drawTreeScene(
+        c: Canvas, right: Float, bottom: Float, maxW: Float, maxH: Float, gifts: GiftPile? = null, drawDog: Boolean = true,
+    ): TreeScene? {
         val treeW = width(TREE) + 1 + width(GIFTS)
         val unitsW = treeW + 3 + width(DOG) * 0.75f
         val unitsH = maxOf(height(TREE).toFloat(), height(DOG) * 0.75f)
@@ -488,13 +573,14 @@ object PixelArt {
         if (gifts == null) draw(c, GIFTS, gx, bottom - height(GIFTS) * px, px)
         val dx = x - 3 * px - width(DOG) * dogPx
         val dy = bottom - height(DOG) * dogPx
-        draw(c, DOG, dx, dy, dogPx)
+        if (drawDog) draw(c, DOG, dx, dy, dogPx)
         val treeTop = bottom - height(TREE) * px
         val scene = TreeScene(
             android.graphics.RectF(dx, dy, dx + width(DOG) * dogPx, bottom),
             android.graphics.RectF(x, treeTop, x + width(TREE) * px, bottom),
             x + 8.5f * px, treeTop + 1.5f * px, px,
             android.graphics.RectF(gx, bottom - height(GIFTS) * px, gx + width(GIFTS) * px, bottom),
+            dogPx,
         )
         gifts?.draw(c, scene)
         return scene
@@ -504,7 +590,7 @@ object PixelArt {
 /** Where the dog and the tree were drawn, and the star on top of the tree. */
 class TreeScene(
     val dog: android.graphics.RectF, val tree: android.graphics.RectF, val starX: Float, val starY: Float, val px: Int,
-    val gifts: android.graphics.RectF,
+    val gifts: android.graphics.RectF, val dogPx: Int = 1,
 )
 
 /**
@@ -512,7 +598,9 @@ class TreeScene(
  * last one burned, the star shines with a holy light and makes them all anew.
  */
 class GiftPile {
-    private val state = IntArray(3)            // 0 there, 1 burning, 2 ashes, 3 coming back
+    private val state = IntArray(3)            // 0 there, 1 burning, 2 ashes (or opened), 3 coming back
+    /** Opened by the dog: nothing left (no ashes). */
+    private val opened = BooleanArray(3)
     private val since = LongArray(3)
     private var restoreAt = 0L
     var lastBurn = 0L
@@ -549,6 +637,27 @@ class GiftPile {
         lastBurn = t
         return true
     }
+
+    /** Presents still in one piece. */
+    fun intact(): List<Int> = if (restoreAt != 0L) emptyList() else (0 until 3).filter { state[it] == 0 }
+
+    /** The dog opened present [i]: it is gone, and it comes back with the others. */
+    fun open(i: Int) {
+        state[i] = 2
+        opened[i] = true
+        lastBurn = now()
+    }
+
+    /** Where present [i] is drawn. */
+    fun rect(i: Int, s: TreeScene): android.graphics.RectF {
+        val f = s.px.toFloat()
+        val x = s.gifts.left + COL[i] * f
+        val y = s.gifts.top + ROW[i] * f
+        return android.graphics.RectF(x, y, x + SPRITES[i][0].length * f, y + SPRITES[i].size * f)
+    }
+
+    /** Main colour of present [i], for wrapping paper. */
+    fun paper(i: Int): Int = if (i == 1) Color.parseColor("#f7f3e6") else Color.parseColor("#d2283c")
 
     /** True while something moves (the view keeps redrawing), or while waiting to remake the presents. */
     fun active(): Boolean = state.any { it == 1 || it == 3 } || restoreAt != 0L
@@ -587,7 +696,7 @@ class GiftPile {
                 for (i in 0 until 3) if (state[i] == 2) { state[i] = 3; since[i] = t }
             }
             if (rt > HALO + REMAKE + 500) {
-                for (i in 0 until 3) if (state[i] == 3) state[i] = 0
+                for (i in 0 until 3) if (state[i] == 3) { state[i] = 0; opened[i] = false }
                 restoreAt = 0L
                 lastBurn = 0L
             }
@@ -636,10 +745,10 @@ class GiftPile {
                     }
                     if (a > 0.5f) ashes(c, x, base, cols, f, ((a - 0.5f) / 0.5f * 255).toInt())
                 }
-                2 -> ashes(c, x, base, sp[0].length, f, 255)
+                2 -> if (!opened[i]) ashes(c, x, base, sp[0].length, f, 255)
                 3 -> {
                     val a = remake.coerceIn(0f, 1f)
-                    ashes(c, x, base, sp[0].length, f, (255 * (1f - a)).toInt())
+                    if (!opened[i]) ashes(c, x, base, sp[0].length, f, (255 * (1f - a)).toInt())
                     // Column of light from the star, then the present fades in with sparkles
                     paint.color = Color.parseColor("#fff2a8")
                     paint.alpha = (120 * kotlin.math.sin(Math.PI * a)).toInt()
@@ -682,6 +791,9 @@ class CabinScene(val px: Int, val left: Float, val bottom: Float) {
         snowmanLeft, bottom - PixelArt.height(PixelArt.SNOWMAN) * px,
         snowmanLeft + (PixelArt.width(PixelArt.SNOWMAN) + 5) * px, bottom,
     )
+    /** The door's wooden part (inside its frame). */
+    val door = android.graphics.RectF(left + 20 * px, bottom - 6 * px, left + 23 * px, bottom - 1 * px)
+
     /** Top of the chimney, where smoke comes out. */
     val chimneyX = left + 19.5f * px
     val chimneyY = bottom - PixelArt.height(PixelArt.CABIN) * px
@@ -705,10 +817,23 @@ private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
  * where a temperature line crosses them; [rake] 0…1 raises the snowman's rake out of the snow;
  * [windowFrame] ≥ 0 makes the light in the window dance (frame number; negative: still).
  */
-fun drawCabinScene(c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int, sink: Float = 0f, arm: Float = 1f) {
+fun drawCabinScene(
+    c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int, sink: Float = 0f, arm: Float = 1f,
+    door: Float = 0f,
+) {
     val px = s.px
     val f = px.toFloat()
     PixelArt.draw(c, PixelArt.CABIN, s.left, s.bottom - PixelArt.height(PixelArt.CABIN) * px, px, cabinAlpha)
+    // Door opening: dark doorway, the door swinging in to a narrow strip on its hinge side
+    if (door > 0f) {
+        val d = s.door
+        glowPaint.color = Color.parseColor("#120c08")
+        glowPaint.alpha = 255
+        c.drawRect(d, glowPaint)
+        val leaf = kotlin.math.round((1f - door) * (d.width() / f)).coerceAtLeast(1f) * f
+        glowPaint.color = Color.parseColor("#6b4420")
+        c.drawRect(d.left, d.top, d.left + leaf, d.bottom, glowPaint)
+    }
     // Rake: rises out of the snow at the snowman's right side; the part still in the snow is hidden
     if (rake > 0f) {
         val rh = PixelArt.height(PixelArt.RAKE) * px
@@ -1063,6 +1188,21 @@ class SleighView(ctx: Context) : View(ctx) {
     private var head = android.graphics.PointF()
 
     private enum class Deer { HERE, RUNNING, TOP, GONE, RISING, WALKING }
+
+    /** The reindeer is in its place. */
+    val deerHere get() = state == Deer.HERE
+
+    /** The dog chases it: the reindeer runs off as if tapped. */
+    fun flee() {
+        if (state != Deer.HERE) return
+        set(Deer.RUNNING)
+        handler.postDelayed({ onDeerRun?.invoke(head.x, head.y) }, 450)
+    }
+
+    /** Where the reindeer stands (this view's coordinates) and its art pixel size. */
+    val deerRect get() = android.graphics.RectF(deer)
+    var deerPx = 1
+        private set
     private var state = Deer.HERE
     private var since = 0L
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -1099,6 +1239,7 @@ class SleighView(ctx: Context) : View(ctx) {
         val px = minOf(width / totalW, height / totalH)
         if (px < 1) return
         val f = px.toFloat()
+        deerPx = px
         val x0 = ((width - totalW * px) / 2).toFloat()
         val y0 = ((height - totalH * px) / 2).toFloat()
         val home = x0 + (sw + gap) * px
@@ -1885,6 +2026,177 @@ class BeamOverlayView(ctx: Context, private val unit: Float) : View(ctx) {
             paint.color = Color.WHITE
             paint.alpha = alpha.coerceIn(0, 255)
             c.drawRect(0f, 0f, w, h, paint)
+        }
+        postInvalidateOnAnimation()
+    }
+}
+
+/**
+ * The dog's trips outside its own place, drawn over the whole main view (does not take touches):
+ * [chase] after the reindeer (off the right edge, then along the top from right to left behind it), or
+ * [toCabin] (off the left edge, back at the cabin's level and scale, in through the door). Two minutes
+ * later it walks back in from the left edge to its place and [onHome] is called.
+ */
+class DogRunOverlay(ctx: Context) : View(ctx) {
+    var onHome: (() -> Unit)? = null
+    var onDoor: ((Float) -> Unit)? = null
+    private enum class Trip { NONE, CHASE, CABIN, AWAY, BACK }
+    private var trip = Trip.NONE
+    private var start = 0L
+    private val home = android.graphics.RectF()
+    private var px = 1
+    private var topBottom = 0f
+    private val door = android.graphics.RectF()
+    private var smallPx = 1
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private companion object {
+        const val AWAY_MS = 2 * 60_000L
+        // Chase: run to the right edge; along the top in step with the reindeer, a little behind it
+        const val RUN_RIGHT = 1300L
+        const val TOP_START = 500L + 1700L + 1100L + 450L
+        const val TOP_MS = 3200L
+        // Cabin: out to the left, back at the cabin, in through the door
+        const val RUN_LEFT = 700L
+        const val PAUSE = 400L
+        const val TO_DOOR = 1800L
+        const val OPEN = 350L
+        const val ENTER = 700L
+        const val CLOSE = 400L
+        const val BACK_MS = 2600L
+    }
+
+    init {
+        isClickable = false
+        isFocusable = false
+    }
+
+    val busy get() = trip != Trip.NONE
+
+    /** [home] the dog's place in this view's coordinates, [px] its art pixel size, [topY] lane bottom at the top. */
+    fun chase(home: android.graphics.RectF, px: Int, topLaneBottom: Float) {
+        this.home.set(home)
+        this.px = px
+        topBottom = topLaneBottom
+        begin(Trip.CHASE)
+    }
+
+    /** [door] the cabin door and [cabinPx] the cabin's art pixel size, in this view's coordinates. */
+    fun toCabin(home: android.graphics.RectF, px: Int, door: android.graphics.RectF, cabinPx: Int) {
+        this.home.set(home)
+        this.px = px
+        this.door.set(door)
+        smallPx = maxOf(1, cabinPx / 2)
+        begin(Trip.CABIN)
+    }
+
+    private fun begin(t: Trip) {
+        trip = t
+        start = android.os.SystemClock.uptimeMillis()
+        postInvalidateOnAnimation()
+    }
+
+    private fun away() {
+        trip = Trip.AWAY
+        onDoor?.invoke(0f)
+        invalidate()
+        handler.postDelayed({ begin(Trip.BACK) }, AWAY_MS)
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacksAndMessages(null)
+        super.onDetachedFromWindow()
+    }
+
+    private fun dog(c: Canvas, x: Float, y: Float, p: Int, frameB: Boolean, mirror: Boolean, small: Boolean = false, tilt: Float = 0f) {
+        val spr = if (small) PixelArt.DOG_SMALL else if (frameB) PixelArt.DOG_B else PixelArt.DOG
+        val w = PixelArt.width(spr) * p
+        val h = PixelArt.height(spr) * p
+        c.save()
+        if (mirror) c.scale(-1f, 1f, x + w / 2f, y + h / 2f)
+        if (tilt != 0f) c.rotate(tilt, x + w / 2f, y + h * 0.8f)
+        PixelArt.draw(c, spr, x, y, p)
+        c.restore()
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (trip == Trip.NONE || trip == Trip.AWAY) return
+        val t = android.os.SystemClock.uptimeMillis() - start
+        val w = width.toFloat()
+        val f = px.toFloat()
+        val dw = PixelArt.width(PixelArt.DOG) * f
+        val dh = PixelArt.height(PixelArt.DOG) * f
+        val run = (t / 90) % 2 == 1L
+        when (trip) {
+            Trip.CHASE -> {
+                if (t < RUN_RIGHT) {
+                    val a = t / RUN_RIGHT.toFloat()
+                    val x = home.left + (w + 20 * f - home.left) * a * a
+                    dog(c, x, home.bottom - dh - kotlin.math.abs(kotlin.math.sin(t / 70.0)).toFloat() * 3 * f, px, run, false, tilt = if (run) -4f else 3f)
+                } else if (t >= TOP_START) {
+                    val a = ((t - TOP_START) / TOP_MS.toFloat()).coerceAtMost(1f)
+                    val x = w + 10 * f + (-dw - 30 * f - w - 10 * f) * a
+                    val y = topBottom - dh - kotlin.math.abs(kotlin.math.sin(t / 100.0)).toFloat() * 5 * f
+                    dog(c, x, y, px, (t / 100) % 2 == 1L, true, tilt = (kotlin.math.cos(t / 100.0) * 6).toFloat())
+                    if (a >= 1f) { away(); return }
+                }
+            }
+            Trip.CABIN -> {
+                val sw = PixelArt.width(PixelArt.DOG_SMALL) * smallPx.toFloat()
+                val sh = PixelArt.height(PixelArt.DOG_SMALL) * smallPx.toFloat()
+                val doorX = door.centerX() - sw * 0.55f
+                val t1 = RUN_LEFT
+                val t2 = t1 + PAUSE
+                val t3 = t2 + TO_DOOR
+                val t4 = t3 + OPEN
+                val t5 = t4 + ENTER
+                val t6 = t5 + CLOSE
+                when {
+                    t < t1 -> {
+                        val a = t / t1.toFloat()
+                        val x = home.left + (-dw - 10 * f - home.left) * a * a
+                        dog(c, x, home.bottom - dh, px, run, true)
+                    }
+                    t < t2 -> {}
+                    t < t3 -> {
+                        // Back from the left edge on the cabin's ground, at the cabin's scale
+                        val a = (t - t2) / TO_DOOR.toFloat()
+                        val x = -sw + (doorX + sw) * (1f - (1f - a) * (1f - a))
+                        dog(c, x, door.bottom - sh, smallPx, (t / 120) % 2 == 1L, false, small = true)
+                    }
+                    t < t4 -> {
+                        onDoor?.invoke((t - t3) / OPEN.toFloat())
+                        dog(c, doorX, door.bottom - sh, smallPx, false, false, small = true)
+                    }
+                    t < t5 -> {
+                        onDoor?.invoke(1f)
+                        // Into the dark doorway: only the part inside the door frame shows, fading
+                        val a = (t - t4) / ENTER.toFloat()
+                        c.save()
+                        c.clipRect(door.left, door.top - sh, door.right, door.bottom)
+                        val x = doorX + (door.centerX() - sw / 2 - doorX) * a
+                        c.saveLayerAlpha(door.left - sw, door.top - sh, door.right + sw, door.bottom, (255 * (1f - a)).toInt())
+                        dog(c, x, door.bottom - sh, smallPx, (t / 120) % 2 == 1L, false, small = true)
+                        c.restore()
+                        c.restore()
+                    }
+                    t < t6 -> onDoor?.invoke(1f - (t - t5) / CLOSE.toFloat())
+                    else -> { away(); return }
+                }
+            }
+            Trip.BACK -> {
+                // Walks back in from the left edge to its place
+                val a = (t / BACK_MS.toFloat()).coerceAtMost(1f)
+                val x = -dw + (home.left + dw) * a
+                dog(c, x, home.bottom - dh, px, (t / 160) % 2 == 1L && a < 1f, false)
+                if (a >= 1f) {
+                    trip = Trip.NONE
+                    onHome?.invoke()
+                    invalidate()
+                    return
+                }
+            }
+            else -> {}
         }
         postInvalidateOnAnimation()
     }

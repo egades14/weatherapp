@@ -63,7 +63,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var smokeOverlay: SmokeOverlayView? = null
     private var beamOverlay: BeamOverlayView? = null
     private var lastStarTap = 0L
-    private var dogOverlay: View? = null
+    private var dogRun: DogRunOverlay? = null
+    private var sleighView: SleighView? = null
     private var historyMode = false
     private var historyLoadedAt = 0L
     private var bubbleOverlay: android.widget.FrameLayout? = null
@@ -174,6 +175,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             // Chimney smoke on top of the cards (but under the pop-up windows)
             smokeOverlay = SmokeOverlayView(ctx, ui.pxF(1f))
             frame.addView(smokeOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            dogRun = DogRunOverlay(ctx).apply {
+                onHome = { indoorChart?.dogBack() }
+                onDoor = { v -> chart.door = v }
+            }
+            frame.addView(dogRun, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             beamOverlay = BeamOverlayView(ctx, ui.pxF(1f))
             frame.addView(beamOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
@@ -203,26 +209,6 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         ).apply { topMargin = ui.px(40f); bottomMargin = ui.px(40f) })
         frame.addView(overlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (Theme.christmas) {
-            // Easter egg: the pixelated photo of the dog, as large as fits; any tap closes it
-            dogOverlay = android.widget.FrameLayout(ctx).apply {
-                setBackgroundColor(Color.argb(220, 0, 0, 0))
-                visibility = View.GONE
-                isClickable = true
-                setOnClickListener { visibility = View.GONE }
-                val bmp = android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.easter_dog)
-                val img = android.widget.ImageView(ctx).apply {
-                    setImageDrawable(android.graphics.drawable.BitmapDrawable(ctx.resources, bmp).apply {
-                        isFilterBitmap = false // sharp pixels
-                    })
-                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                    adjustViewBounds = true
-                }
-                addView(img, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER).apply {
-                    val m = ui.px(12f)
-                    setMargins(m, m, m, m)
-                })
-            }
-            frame.addView(dogOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             bubbleOverlay = android.widget.FrameLayout(ctx).apply {
                 visibility = View.GONE
                 isClickable = true
@@ -413,8 +399,42 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         o.puff(a[0] - r[0] + x, a[1] - r[1] + y, level)
     }
 
-    private fun showDog() {
-        dogOverlay?.visibility = View.VISIBLE
+    /**
+     * The dog: with a present left it fetches a bone from one; with none left it chases the reindeer if
+     * it is there, otherwise it goes into the cabin. Away it comes back after two minutes.
+     */
+    private fun dogTap() {
+        val ind = indoorChart ?: return
+        val run = dogRun ?: return
+        if (ind.dogBusy() || run.busy) return
+        if (ind.fetchGift()) return
+        val (homeLocal, px) = ind.dogHome() ?: return
+        val home = toOverlay(ind, homeLocal, run)
+        val deer = sleighView
+        if (deer != null && deer.deerHere) {
+            ind.dogAway()
+            // The reindeer's lane at the top, as in SleighView: its top 14 art pixels below the window's top
+            val lane = (14f + PixelArt.height(PixelArt.REINDEER)) * deer.deerPx
+            val r = IntArray(2)
+            run.getLocationInWindow(r)
+            run.chase(home, px, lane - r[1])
+            run.postDelayed({ deer.flee() }, 500)
+        } else {
+            val scene = chart.cabin() ?: return
+            ind.dogAway()
+            run.toCabin(home, px, toOverlay(chart, scene.door, run), scene.px)
+        }
+    }
+
+    /** A rectangle in [from]'s coordinates, in [to]'s coordinates. */
+    private fun toOverlay(from: View, r: android.graphics.RectF, to: View): android.graphics.RectF {
+        val a = IntArray(2)
+        val b = IntArray(2)
+        from.getLocationInWindow(a)
+        to.getLocationInWindow(b)
+        val dx = (a[0] - b[0]).toFloat()
+        val dy = (a[1] - b[1]).toFloat()
+        return android.graphics.RectF(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy)
     }
 
     private fun hideWarnings() {
@@ -703,7 +723,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         main.addView(chart, lp(MATCH_PARENT, 0, 1f).apply { if (!tinsel) topMargin = gap })
         if (!compact) {
             indoorChart = IndoorChartView(ctx, ui).apply {
-                onDogTap = { showDog() }
+                onDogTap = { dogTap() }
                 onTreeTap = { x, y -> starBeam(this, x, y) }
             }
             if (tinsel) main.addView(TinselView(ctx, gold = false), lp(MATCH_PARENT, gap))
@@ -764,6 +784,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             addView(list)
         }, lp(MATCH_PARENT, 0, 1f))
         if (Theme.christmas) col.addView(SleighView(ctx).apply {
+            sleighView = this
             onSantaTap = { x, y, deerHere -> showBubble(this, x, y, if (deerHere) "Ho ho ho!" else SantaLines.next()) }
             onDeerRun = { x, y -> showBubble(this, x, y, "Perhana!") }
             // The reindeer runs off and walks back in from outside this view
@@ -1095,6 +1116,12 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     // the hanging ornaments
     private var cabinScene: CabinScene? = null
     private val ornaments by lazy { OrnamentRow(context) }
+
+    /** Cabin door 0 closed … 1 open (the dog going in). */
+    var door = 0f
+        set(v) { field = v; invalidate() }
+
+    fun cabin(): CabinScene? = cabinScene
     private val redraw = Runnable { invalidate() }
     /** Chimney smoke is drawn by the main view's topmost layer: (x, y in this view, level 3/2/1). */
     var onSmoke: ((Float, Float, Int) -> Unit)? = null
@@ -1451,7 +1478,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                     c, scene,
                     if (crosses(scene.cabin)) 90 else 255,
                     if (crosses(scene.snowman)) 90 else 255,
-                    rakeT, windowFrame, sinkT, armT,
+                    rakeT, windowFrame, sinkT, armT, door,
                 )
             }
             if (ornaments.draw(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)) {
@@ -1561,6 +1588,126 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
     private var dogRect: android.graphics.RectF? = null
     private var tree: TreeScene? = null
     private val gifts = GiftPile()
+
+    // The dog fetching a bone from a present, lying with it, burying it; or away on a trip
+    private enum class DogDo { HOME, TO_GIFT, OPEN, BACK, LYING, DIG, AWAY }
+    private var dogDo = DogDo.HOME
+    private var dogSince = 0L
+    private var dogGift = -1
+    private var giftOpened = false
+    private val dogWake = Runnable { invalidate() }
+
+    fun dogBusy() = dogDo != DogDo.HOME
+
+    private fun setDog(d: DogDo) {
+        dogDo = d
+        dogSince = android.os.SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    /** Goes for a present if one is left; false if none. */
+    fun fetchGift(): Boolean {
+        val left = gifts.intact()
+        if (left.isEmpty() || tree == null) return false
+        dogGift = left.random()
+        giftOpened = false
+        setDog(DogDo.TO_GIFT)
+        return true
+    }
+
+    fun dogAway() = setDog(DogDo.AWAY)
+    fun dogBack() = setDog(DogDo.HOME)
+
+    /** The dog's place and art pixel size, in this view's coordinates. */
+    fun dogHome(): Pair<android.graphics.RectF, Int>? = tree?.let { android.graphics.RectF(it.dog) to it.dogPx }
+
+    private val dogPaint = Paint()
+
+    private fun drawDogAction(c: Canvas, sc: TreeScene) {
+        val t = android.os.SystemClock.uptimeMillis() - dogSince
+        val p = sc.dogPx
+        val f = p.toFloat()
+        val dw = PixelArt.width(PixelArt.DOG) * f
+        val dh = PixelArt.height(PixelArt.DOG) * f
+        val homeX = sc.dog.left
+        val baseY = sc.dog.bottom
+        val gr = if (dogGift >= 0) gifts.rect(dogGift, sc) else null
+        val atGift = if (gr != null) gr.centerX() - dw + 3 * f else homeX
+        val bw = PixelArt.width(PixelArt.BONE) * f
+        val bh = PixelArt.height(PixelArt.BONE) * f
+        fun dog(spr: Array<String>, x: Float, y: Float, mirror: Boolean) {
+            c.save()
+            if (mirror) c.scale(-1f, 1f, x + dw / 2, y + dh / 2)
+            PixelArt.draw(c, spr, x, y, p)
+            c.restore()
+        }
+        val step = (t / 150) % 2 == 1L
+        when (dogDo) {
+            DogDo.TO_GIFT -> {
+                val a = (t / 1600f).coerceAtMost(1f)
+                dog(if (step) PixelArt.DOG_B else PixelArt.DOG, homeX + (atGift - homeX) * a, baseY - dh, false)
+                if (a >= 1f) setDog(DogDo.OPEN)
+            }
+            DogDo.OPEN -> {
+                if (!giftOpened && dogGift >= 0) { gifts.open(dogGift); giftOpened = true }
+                val a = (t / 1500f).coerceAtMost(1f)
+                if (gr != null) {
+                    PixelArt.draw(c, PixelArt.BONE, gr.centerX() - bw / 2, gr.bottom - bh, p)
+                    // Wrapping paper flying up and falling
+                    for (k in 0 until 16) {
+                        val ang = Math.toRadians(-160.0 + k * 9.5)
+                        val sp = f * (10f + (k * 7 % 5) * 3f)
+                        val x = gr.centerX() + kotlin.math.cos(ang).toFloat() * sp * a
+                        val y = gr.centerY() + kotlin.math.sin(ang).toFloat() * sp * a + a * a * f * 26f
+                        dogPaint.color = when (k % 3) { 0 -> gifts.paper(dogGift); 1 -> Color.parseColor("#e8c15a"); else -> Color.parseColor("#d2283c") }
+                        dogPaint.alpha = (255 * (1f - a * a)).toInt()
+                        if (k % 2 == 0) c.drawRect(x, y, x + 2 * f, y + f, dogPaint) else c.drawRect(x, y, x + f, y + 2 * f, dogPaint)
+                    }
+                }
+                val bob = if ((t / 120) % 2 == 1L) f else 0f
+                dog(PixelArt.DOG, atGift, baseY - dh + bob, false)
+                if (a >= 1f) setDog(DogDo.BACK)
+            }
+            DogDo.BACK -> {
+                val a = (t / 1600f).coerceAtMost(1f)
+                val x = atGift + (homeX - atGift) * a
+                dog(if (step) PixelArt.DOG_B else PixelArt.DOG, x, baseY - dh, true)
+                // Bone in the mouth (the dog faces left)
+                PixelArt.draw(c, PixelArt.BONE, x - 3 * f, baseY - dh + 9 * f, p)
+                if (a >= 1f) {
+                    setDog(DogDo.LYING)
+                    removeCallbacks(dogWake)
+                    postDelayed(dogWake, 120_000L + 50)
+                }
+            }
+            DogDo.LYING -> {
+                PixelArt.draw(c, PixelArt.DOG_LYING, homeX, baseY - dh, p)
+                PixelArt.draw(c, PixelArt.BONE, homeX + 26 * f, baseY - dh + 14 * f, p)
+                if (t >= 120_000L) setDog(DogDo.DIG)
+            }
+            DogDo.DIG -> {
+                val a = (t / 2400f).coerceAtMost(1f)
+                // Bone in front of the paws, sinking into the snow while the dog digs
+                val boneX = homeX + dw - 2 * f
+                c.save()
+                c.clipRect(boneX - f, baseY - bh * 3, boneX + bw + f, baseY)
+                PixelArt.draw(c, PixelArt.BONE, boneX, baseY - bh + bh * a, p, (255 * (1f - a * 0.3f)).toInt())
+                c.restore()
+                for (k in 0 until 10) {
+                    val ph = ((t / 220f + k * 0.17f) % 1f)
+                    val x = boneX - ph * f * (14f + k % 4 * 3f)
+                    val y = baseY - f - kotlin.math.sin(Math.PI * ph).toFloat() * f * (8f + k % 3 * 3f)
+                    dogPaint.color = if (k % 3 == 0) Color.parseColor("#c9d6e0") else Color.parseColor("#f7f3e6")
+                    dogPaint.alpha = (255 * (1f - ph)).toInt()
+                    c.drawRect(x, y, x + f, y + f, dogPaint)
+                }
+                dog(if ((t / 90) % 2 == 1L) PixelArt.DOG_B else PixelArt.DOG, homeX + 4 * f, baseY - dh + if ((t / 90) % 2 == 1L) f else 0f, false)
+                if (a >= 1f) setDog(DogDo.HOME)
+            }
+            else -> {}
+        }
+        if (dogDo != DogDo.HOME && dogDo != DogDo.LYING && dogDo != DogDo.AWAY) postInvalidateOnAnimation()
+    }
     private val remake = Runnable { invalidate() }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -1569,7 +1716,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         if (!Theme.christmas || history != null) return false
         val slop = ui.pxF(8f)
         fun inside(r: android.graphics.RectF) = e.x >= r.left - slop && e.x <= r.right + slop && e.y >= r.top - slop && e.y <= r.bottom + slop
-        val onDog = inside(sc.dog)
+        val onDog = dogDo == DogDo.HOME && inside(sc.dog)
         val onGifts = sc.gifts.contains(e.x, e.y)
         val onTree = !onGifts && inside(sc.tree)
         return when (e.actionMasked) {
@@ -1681,7 +1828,8 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         // Christmas: tree and presents in the empty future half
         if (Theme.christmas) {
             val edge = w - ui.pxF(16f)
-            tree = PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f, gifts)
+            tree = PixelArt.drawTreeScene(c, edge, bottom, (edge - nx) * 0.85f, (bottom - top) * 0.95f, gifts, drawDog = dogDo == DogDo.HOME)
+            tree?.let { if (dogDo != DogDo.HOME && dogDo != DogDo.AWAY) drawDogAction(c, it) }
             if (gifts.active()) postInvalidateOnAnimation()
             dogRect = tree?.dog
         }
