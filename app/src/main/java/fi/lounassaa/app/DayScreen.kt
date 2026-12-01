@@ -182,6 +182,21 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             frame.addView(dogRun, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             beamOverlay = BeamOverlayView(ctx, ui.pxF(1f))
             frame.addView(beamOverlay, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // Testing: run the Christmas timers out (Dev can hide this)
+            if (Prefs.testButton(ctx)) frame.addView(TextView(ctx).apply {
+                text = "⏱ 3 s"
+                ui.text(this, 14f)
+                setTextColor(FG)
+                setPadding(ui.px(12f), ui.px(6f), ui.px(12f), ui.px(6f))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(170, 0, 0, 0))
+                    cornerRadius = ui.pxF(8f)
+                }
+                alpha = 0.8f
+                setOnClickListener { fastForward() }
+            }, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(0, 0, ui.px(10f), ui.px(12f))
+            })
         }
         overlay = android.widget.FrameLayout(ctx).apply {
             setBackgroundColor(Color.argb(170, 0, 0, 0))
@@ -427,6 +442,16 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     }
 
     /** A rectangle in [from]'s coordinates, in [to]'s coordinates. */
+    /** Test button: every pending Christmas timer runs out in three seconds. */
+    private fun fastForward() {
+        chart.fastForward()
+        indoorChart?.fastForward()
+        sleighView?.fastForward()
+        dogRun?.fastForward()
+        if (lastStarTap != 0L) lastStarTap = System.currentTimeMillis() - 10 * 60_000L + 3000L
+        android.widget.Toast.makeText(ctx, "Ajastimet: 3 s", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun toOverlay(from: View, r: android.graphics.RectF, to: View): android.graphics.RectF {
         val a = IntArray(2)
         val b = IntArray(2)
@@ -1122,6 +1147,14 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         set(v) { field = v; invalidate() }
 
     fun cabin(): CabinScene? = cabinScene
+
+    /** Test button: the big smoke is back in three seconds, popped ornaments are mended in three seconds. */
+    fun fastForward() {
+        if (lastSmokeTap != 0L) lastSmokeTap = System.currentTimeMillis() - 10 * 60_000L + 3000L
+        ornaments.fastForward()
+        removeCallbacks(redraw)
+        postDelayed(redraw, 3100L)
+    }
     private val redraw = Runnable { invalidate() }
     /** Chimney smoke is drawn by the main view's topmost layer: (x, y in this view, level 3/2/1). */
     var onSmoke: ((Float, Float, Int) -> Unit)? = null
@@ -1590,7 +1623,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
     private val gifts = GiftPile()
 
     // The dog fetching a bone from a present, lying with it, burying it; or away on a trip
-    private enum class DogDo { HOME, TO_GIFT, OPEN, BACK, LYING, DIG, AWAY }
+    private enum class DogDo { HOME, TO_GIFT, OPEN, PICK, BACK, LYING, DIG, AWAY }
     private var dogDo = DogDo.HOME
     private var dogSince = 0L
     private var dogGift = -1
@@ -1645,7 +1678,8 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         when (dogDo) {
             DogDo.TO_GIFT -> {
                 val a = (t / 1600f).coerceAtMost(1f)
-                dog(if (step) PixelArt.DOG_B else PixelArt.DOG, homeX + (atGift - homeX) * a, baseY - dh, false)
+                // A small bob up on every other step
+                dog(if (step) PixelArt.DOG_B else PixelArt.DOG, homeX + (atGift - homeX) * a, baseY - dh - if (step) f else 0f, false)
                 if (a >= 1f) setDog(DogDo.OPEN)
             }
             DogDo.OPEN -> {
@@ -1666,14 +1700,27 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
                 }
                 val bob = if ((t / 120) % 2 == 1L) f else 0f
                 dog(PixelArt.DOG, atGift, baseY - dh + bob, false)
+                if (a >= 1f) setDog(DogDo.PICK)
+            }
+            DogDo.PICK -> {
+                // Head down to the bone, then up with it
+                val a = (t / 900f).coerceAtMost(1f)
+                if (a < 0.55f) {
+                    if (gr != null) PixelArt.draw(c, PixelArt.BONE, gr.centerX() - bw / 2, gr.bottom - bh, p)
+                    dog(PixelArt.DOG_HEADDOWN, atGift, baseY - dh, false)
+                } else {
+                    dog(PixelArt.DOG, atGift, baseY - dh, false)
+                    PixelArt.draw(c, PixelArt.BONE, atGift + dw - 5 * f, baseY - dh + 9 * f, p)
+                }
                 if (a >= 1f) setDog(DogDo.BACK)
             }
             DogDo.BACK -> {
                 val a = (t / 1600f).coerceAtMost(1f)
                 val x = atGift + (homeX - atGift) * a
-                dog(if (step) PixelArt.DOG_B else PixelArt.DOG, x, baseY - dh, true)
+                val bob = if (step) f else 0f
+                dog(if (step) PixelArt.DOG_B else PixelArt.DOG, x, baseY - dh - bob, true)
                 // Bone in the mouth (the dog faces left)
-                PixelArt.draw(c, PixelArt.BONE, x - 3 * f, baseY - dh + 9 * f, p)
+                PixelArt.draw(c, PixelArt.BONE, x - 4 * f, baseY - dh + 9 * f - bob, p)
                 if (a >= 1f) {
                     setDog(DogDo.LYING)
                     removeCallbacks(dogWake)
@@ -1682,7 +1729,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
             }
             DogDo.LYING -> {
                 PixelArt.draw(c, PixelArt.DOG_LYING, homeX, baseY - dh, p)
-                PixelArt.draw(c, PixelArt.BONE, homeX + 26 * f, baseY - dh + 14 * f, p)
+                PixelArt.draw(c, PixelArt.BONE, homeX + 27 * f, baseY - dh + 12 * f, p)
                 if (t >= 120_000L) setDog(DogDo.DIG)
             }
             DogDo.DIG -> {
@@ -1701,12 +1748,26 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
                     dogPaint.alpha = (255 * (1f - ph)).toInt()
                     c.drawRect(x, y, x + f, y + f, dogPaint)
                 }
-                dog(if ((t / 90) % 2 == 1L) PixelArt.DOG_B else PixelArt.DOG, homeX + 4 * f, baseY - dh + if ((t / 90) % 2 == 1L) f else 0f, false)
+                // Head down while digging, paws going
+                dog(PixelArt.DOG_HEADDOWN, homeX + 4 * f, baseY - dh + if ((t / 90) % 2 == 1L) f else 0f, false)
                 if (a >= 1f) setDog(DogDo.HOME)
             }
             else -> {}
         }
         if (dogDo != DogDo.HOME && dogDo != DogDo.LYING && dogDo != DogDo.AWAY) postInvalidateOnAnimation()
+    }
+
+    /** Test button: a lying dog gets up in three seconds, the presents come back in three seconds. */
+    fun fastForward() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (dogDo == DogDo.LYING) {
+            dogSince = now - 120_000L + 3000L
+            removeCallbacks(dogWake)
+            postDelayed(dogWake, 3100L)
+        }
+        gifts.fastForward()
+        removeCallbacks(remake)
+        postDelayed(remake, 3100L)
     }
     private val remake = Runnable { invalidate() }
 

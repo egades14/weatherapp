@@ -66,6 +66,9 @@ object Prefs {
     fun backupResult(c: Context): String = sp(c).getString("backupResult", "") ?: ""
     fun setBackupResult(c: Context, at: Long, text: String) =
         sp(c).edit().putLong("backupResultAt", at).putString("backupResult", text).apply()
+    /** Test button in the main view's corner (Christmas timers to 3 s). */
+    fun testButton(c: Context) = sp(c).getBoolean("testButton", true)
+    fun setTestButton(c: Context, v: Boolean) = sp(c).edit().putBoolean("testButton", v).apply()
     fun tinsel(c: Context) = sp(c).getBoolean("tinsel", false)
     fun setTinsel(c: Context, v: Boolean) = sp(c).edit().putBoolean("tinsel", v).apply()
     /** Last day (epoch day) the saved theme stays on; −1 = no end. */

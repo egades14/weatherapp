@@ -73,7 +73,12 @@ class MainActivity : PanelActivity() {
                 Prefs.setHistoryLines(this, on)
                 toast(if (on) "Historia: vuorokauden alin ja ylin viivoina" else "Historia: vuorokauden alin–ylin vyönä")
             },
-            android.view.View(this),
+            button("Testipainike (3 s) päälle/pois") {
+                val on = !Prefs.testButton(this)
+                Prefs.setTestButton(this, on)
+                Theme.setTinsel(this, Theme.tinsel(this)) // rebuild the main view
+                toast(if (on) "Testipainike näkyvissä" else "Testipainike piilotettu")
+            },
             android.view.View(this),
         ))
 

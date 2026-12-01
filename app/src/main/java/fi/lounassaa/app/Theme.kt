@@ -427,8 +427,6 @@ object PixelArt {
         "..................................",
         "..................................",
         "..................................",
-        "..................................",
-        "..................................",
         ".................KKKKKRRRRRKK.....",
         "................KWWrRRRRRRRRRK....",
         "................KWWKKRRRRRRRRK....",
@@ -448,8 +446,10 @@ object PixelArt {
         "......KWWWWWWWWWWWWWWWWK..........",
         "......KWWWWWWWWWWWWWWWWK..........",
         "......KWWWWWWWWWWWWWWWWK..........",
-        ".......KWWwWWwwwwwWWwWWWWWWWWK....",
-        "........KKKKKKKKKKKKKKKKKKKKKKK...",
+        "......KWWWWWWWWWWWWWWWWKKKKKKK....",
+        "......KWWWWWWWWWWWWWWWWWWWWWWWK...",
+        ".......KWWwWWwwwwwWWwWWWwWWwWWK...",
+        "........KKKKKKKKKKKKKKKKKKKKKK....",
     )
     /** The dog at the cabin's scale. */
     val DOG_SMALL = arrayOf(
@@ -475,6 +475,35 @@ object PixelArt {
         ".KWWWWWK.",
         "KWK...KWK",
         "KK.....KK",
+    )
+    /** The dog with its head lowered (picking up or burying the bone). */
+    val DOG_HEADDOWN = arrayOf(
+        "..................................",
+        "..................................",
+        "..................................",
+        "..................................",
+        "....K.............................",
+        "...KWK............................",
+        "...KWK............................",
+        "....KWK..........KKKKKRRRRRKK.....",
+        "....KWK.........KWWrRRRRRRRRRK....",
+        ".....KWK........KWWKKRRRRRRRRK....",
+        ".....KWKKKKKKKKKKKKKWWWWWWWWWWK...",
+        "......KWWWTTTTTWWWWWKTTTTTTTTK....",
+        "......KWWWTTTTTWWWWWKttTTWTTTK....",
+        "......KWWWTTTTTWWWWKKttTTWETTKKKK.",
+        "......KWWWWWWWWWWWKWWttTTWTTTWWNNK",
+        "......KWWWWWWWWWWWKWWttTTWWWWWWWNK",
+        "......KWWWWWWWWWWWKWWWWWWWWWWWWWK.",
+        "......KWWWWWWWWKKKKWWWWWWWWWWwwwK.",
+        "......KWWWWWWWWWWWWWWWWWWKKKKKKK..",
+        ".......KWWwWWwwwwwWWwWWK..........",
+        ".......KWWKWWKKKKKWWKWWK..........",
+        ".......KWWKWWK...KWWKWWK..........",
+        ".......KWWKWWK...KWWKWWK..........",
+        ".......KWWWWWWK..KWWWWWWK.........",
+        "........KKKKKK....KKKKKK..........",
+        "..................................",
     )
     val DOG = arrayOf(
         ".................KKKKKRRRRRKK.....",
@@ -663,6 +692,11 @@ class GiftPile {
     fun active(): Boolean = state.any { it == 1 || it == 3 } || restoreAt != 0L
 
     fun waiting(): Boolean = state.any { it == 2 }
+
+    /** Test button: the presents come back in three seconds. */
+    fun fastForward() {
+        if (lastBurn != 0L && restoreAt == 0L) lastBurn = now() - WAIT + 3000L
+    }
 
     fun draw(c: Canvas, s: TreeScene) {
         val t = now()
@@ -986,6 +1020,12 @@ class OrnamentRow(private val ctx: Context) {
         return true
     }
 
+    /** Test button: popped ornaments are mended in three seconds. */
+    fun fastForward() {
+        val t = now()
+        for (i in 0 until 4) if (brokenAt[i] != 0L && act[i] == Act.NONE) brokenAt[i] = t - BROKEN + 3000L
+    }
+
     /** Time until something needs drawing without a tap (a popped ornament to mend), or -1. */
     fun nextWake(): Long {
         val t = now()
@@ -1188,6 +1228,13 @@ class SleighView(ctx: Context) : View(ctx) {
     private var head = android.graphics.PointF()
 
     private enum class Deer { HERE, RUNNING, TOP, GONE, RISING, WALKING }
+
+    /** Test button: a runaway reindeer comes back in three seconds. */
+    fun fastForward() {
+        if (state != Deer.GONE) return
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ set(Deer.RISING) }, 3000L)
+    }
 
     /** The reindeer is in its place. */
     val deerHere get() = state == Deer.HERE
@@ -2073,6 +2120,13 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
 
     val busy get() = trip != Trip.NONE
 
+    /** Test button: an away dog starts back in three seconds. */
+    fun fastForward() {
+        if (trip != Trip.AWAY) return
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ begin(Trip.BACK) }, 3000L)
+    }
+
     /** [home] the dog's place in this view's coordinates, [px] its art pixel size, [topY] lane bottom at the top. */
     fun chase(home: android.graphics.RectF, px: Int, topLaneBottom: Float) {
         this.home.set(home)
@@ -2162,7 +2216,8 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
                         // Back from the left edge on the cabin's ground, at the cabin's scale
                         val a = (t - t2) / TO_DOOR.toFloat()
                         val x = -sw + (doorX + sw) * (1f - (1f - a) * (1f - a))
-                        dog(c, x, door.bottom - sh, smallPx, (t / 120) % 2 == 1L, false, small = true)
+                        val stepB = (t / 120) % 2 == 1L
+                        dog(c, x, door.bottom - sh - if (stepB) smallPx.toFloat() else 0f, smallPx, stepB, false, small = true)
                     }
                     t < t4 -> {
                         onDoor?.invoke((t - t3) / OPEN.toFloat())
@@ -2188,7 +2243,8 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
                 // Walks back in from the left edge to its place
                 val a = (t / BACK_MS.toFloat()).coerceAtMost(1f)
                 val x = -dw + (home.left + dw) * a
-                dog(c, x, home.bottom - dh, px, (t / 160) % 2 == 1L && a < 1f, false)
+                val stepB = (t / 160) % 2 == 1L && a < 1f
+                dog(c, x, home.bottom - dh - if (stepB) f else 0f, px, stepB, false)
                 if (a >= 1f) {
                     trip = Trip.NONE
                     onHome?.invoke()
