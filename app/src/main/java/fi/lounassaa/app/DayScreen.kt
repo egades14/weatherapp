@@ -433,7 +433,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             val r = IntArray(2)
             run.getLocationInWindow(r)
             run.chase(home, px, lane - r[1])
-            run.postDelayed({ deer.flee() }, 500)
+            run.postDelayed({ deer.flee() }, 300)
         } else {
             val scene = chart.cabin() ?: return
             ind.dogAway()
@@ -1707,7 +1707,9 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
                 val a = (t / 900f).coerceAtMost(1f)
                 if (a < 0.55f) {
                     if (gr != null) PixelArt.draw(c, PixelArt.BONE, gr.centerX() - bw / 2, gr.bottom - bh, p)
-                    dog(PixelArt.DOG_HEADDOWN, atGift, baseY - dh, false)
+                    // Head turns down to the bone
+                    val k = (a / 0.3f).coerceAtMost(1f)
+                    PixelArt.drawDogHeadDown(c, atGift, baseY - dh, p, 40f * k, 5f * k)
                 } else {
                     dog(PixelArt.DOG, atGift, baseY - dh, false)
                     PixelArt.draw(c, PixelArt.BONE, atGift + dw - 5 * f, baseY - dh + 9 * f, p)
@@ -1740,16 +1742,25 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
                 c.clipRect(boneX - f, baseY - bh * 3, boneX + bw + f, baseY)
                 PixelArt.draw(c, PixelArt.BONE, boneX, baseY - bh + bh * a, p, (255 * (1f - a * 0.3f)).toInt())
                 c.restore()
-                for (k in 0 until 10) {
-                    val ph = ((t / 220f + k * 0.17f) % 1f)
-                    val x = boneX - ph * f * (14f + k % 4 * 3f)
-                    val y = baseY - f - kotlin.math.sin(Math.PI * ph).toFloat() * f * (8f + k % 3 * 3f)
-                    dogPaint.color = if (k % 3 == 0) Color.parseColor("#c9d6e0") else Color.parseColor("#f7f3e6")
+                // Snow and earth thrown up in every direction but down, in arcs
+                for (k in 0 until 26) {
+                    val ph = ((t / 260f + k * 0.13f) % 1f)
+                    val ang = Math.toRadians(-172.0 + (k * 47 % 165))
+                    val sp = f * (9f + (k * 5 % 7) * 2f)
+                    val x = boneX + bw / 2 + kotlin.math.cos(ang).toFloat() * sp * ph
+                    val y = baseY - f + kotlin.math.sin(ang).toFloat() * sp * ph + ph * ph * f * 10f
+                    dogPaint.color = when (k % 4) {
+                        0 -> Color.parseColor("#6b4420")
+                        1 -> Color.parseColor("#c9d6e0")
+                        2 -> Color.parseColor("#8a6a4a")
+                        else -> Color.parseColor("#f7f3e6")
+                    }
                     dogPaint.alpha = (255 * (1f - ph)).toInt()
                     c.drawRect(x, y, x + f, y + f, dogPaint)
                 }
-                // Head down while digging, paws going
-                dog(PixelArt.DOG_HEADDOWN, homeX + 4 * f, baseY - dh + if ((t / 90) % 2 == 1L) f else 0f, false)
+                // Head turned down while digging, paws going
+                val bob = if ((t / 90) % 2 == 1L) f else 0f
+                PixelArt.drawDogHeadDown(c, homeX + 4 * f, baseY - dh + bob, p, 40f, 5f)
                 if (a >= 1f) setDog(DogDo.HOME)
             }
             else -> {}

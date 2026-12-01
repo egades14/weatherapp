@@ -564,6 +564,29 @@ object PixelArt {
         "........................................K......",
     )
 
+    /** The dog without its head, and the head alone (split at the neck). */
+    private fun isHead(r: Int, q: Int) = (r <= 8 && q >= 15) || (r in 9..11 && q >= 25)
+    val DOG_BODY: Array<String> by lazy {
+        Array(DOG.size) { r -> DOG[r].mapIndexed { q, ch -> if (isHead(r, q)) '.' else ch }.joinToString("") }
+    }
+    val DOG_HEAD: Array<String> by lazy {
+        Array(12) { r -> DOG[r].mapIndexed { q, ch -> if (isHead(r, q)) ch else '.' }.joinToString("") }
+    }
+
+    /**
+     * The dog with its head turned down by [angle] degrees around the neck (and lowered by [drop] art
+     * pixels): for picking up and putting down the bone.
+     */
+    fun drawDogHeadDown(c: Canvas, x: Float, y: Float, px: Int, angle: Float, drop: Float) {
+        draw(c, DOG_BODY, x, y, px)
+        val f = px.toFloat()
+        c.save()
+        c.translate(0f, drop * f)
+        c.rotate(angle, x + 19 * f, y + 10 * f)
+        draw(c, DOG_HEAD, x, y, px)
+        c.restore()
+    }
+
     fun width(sprite: Array<String>) = sprite[0].length
     fun height(sprite: Array<String>) = sprite.size
 
@@ -657,7 +680,8 @@ class GiftPile {
     /** Burns one of the remaining presents; false if none is left or something is going on. */
     fun burn(): Boolean {
         val t = now()
-        if (restoreAt != 0L || state.any { it == 1 }) return false
+        // Another one can be lit while one is still burning
+        if (restoreAt != 0L) return false
         val left = (0 until 3).filter { state[it] == 0 }
         if (left.isEmpty()) return false
         val i = left.random()
@@ -2100,7 +2124,8 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
     private companion object {
         const val AWAY_MS = 2 * 60_000L
         // Chase: run to the right edge; along the top in step with the reindeer, a little behind it
-        const val RUN_RIGHT = 1300L
+        /** The dog speeds up gently, so the reindeer gets away first. */
+        const val RUN_RIGHT = 2600L
         const val TOP_START = 500L + 1700L + 1100L + 450L
         const val TOP_MS = 3200L
         // Cabin: out to the left, back at the cabin, in through the door
@@ -2185,7 +2210,7 @@ class DogRunOverlay(ctx: Context) : View(ctx) {
             Trip.CHASE -> {
                 if (t < RUN_RIGHT) {
                     val a = t / RUN_RIGHT.toFloat()
-                    val x = home.left + (w + 20 * f - home.left) * a * a
+                    val x = home.left + (w + 20 * f - home.left) * Math.pow(a.toDouble(), 2.3).toFloat()
                     dog(c, x, home.bottom - dh - kotlin.math.abs(kotlin.math.sin(t / 70.0)).toFloat() * 3 * f, px, run, false, tilt = if (run) -4f else 3f)
                 } else if (t >= TOP_START) {
                     val a = ((t - TOP_START) / TOP_MS.toFloat()).coerceAtMost(1f)
