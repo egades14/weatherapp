@@ -682,9 +682,13 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
         Part(0.285, 0.282, 0.0, 0.05, 0.034, 0.036, 4), // muzzle
         Part(0.200, 0.338, -0.062, 0.034, 0.042, 0.016, 5), // ears
         Part(0.200, 0.338, 0.062, 0.034, 0.042, 0.016, 5),
-        Part(0.220, 0.026, -0.05, 0.085, 0.026, 0.03, 6), // front paws
-        Part(0.210, 0.026, 0.05, 0.085, 0.026, 0.03, 6),
+        Part(0.105, 0.06, -0.05, 0.08, 0.055, 0.033, 6), // forelegs from the chest down to the floor
+        Part(0.105, 0.06, 0.05, 0.08, 0.055, 0.033, 6),
+        Part(0.215, 0.026, -0.05, 0.09, 0.026, 0.03, 6), // front paws
+        Part(0.205, 0.026, 0.05, 0.09, 0.026, 0.03, 6),
         Part(-0.200, 0.07, -0.095, 0.11, 0.065, 0.04, 7), // hind leg, near side
+        Part(-0.03, 0.03, -0.128, 0.105, 0.03, 0.034, 7), // its foot forward along the floor
+        Part(-0.095, 0.02, 0.108, 0.065, 0.02, 0.025, 7), // the far hind foot peeking out
         Part(-0.360, 0.04, -0.07, 0.08, 0.026, 0.026, 8), // tail curled round
         Part(0.195, 0.372, 0.0, 0.068, 0.032, 0.066, 9), // hat
         Part(0.145, 0.425, 0.0, 0.036, 0.042, 0.032, 10),
@@ -872,12 +876,13 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
             pixels[k] = pack(r(nightC) + r(c) * kr, g(nightC) + g(c) * kg, b(nightC) + b(c) * kb)
         }
         // A dark outline round the dog, as in the pixel art outside
+        // (drawn just outside it, so thin parts such as the feet keep their colour)
         if (dog) for (k in 0 until n) {
-            if (mat[k] != DOG.toByte()) continue
+            if (mat[k] == DOG.toByte()) continue
             val x = k % w
-            val edge = (x > 0 && mat[k - 1] != DOG.toByte()) || (x < w - 1 && mat[k + 1] != DOG.toByte()) ||
-                (k >= w && mat[k - w] != DOG.toByte()) || (k + w < n && mat[k + w] != DOG.toByte())
-            if (edge) pixels[k] = mix(pixels[k], rgb("#1a1410"), 0.7)
+            val edge = (x > 0 && mat[k - 1] == DOG.toByte()) || (x < w - 1 && mat[k + 1] == DOG.toByte()) ||
+                (k >= w && mat[k - w] == DOG.toByte()) || (k + w < n && mat[k + w] == DOG.toByte())
+            if (edge) pixels[k] = mix(pixels[k], rgb("#1a1410"), 0.75)
         }
         // Stars twinkle; now and then a bright one sparkles with a small cross
         for (s in starIdx.indices) {
