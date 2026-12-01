@@ -445,7 +445,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         }
     }
 
-    /** Five seconds' press on the cabin: in through its door (the overlay does the rest). */
+    /** Two seconds' press on the cabin: in through its door (the overlay does the rest). */
     private fun visitCabin(s: CabinScene) {
         val o = cabinVisit ?: return
         if (o.busy) return
@@ -1172,7 +1172,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     private val redraw = Runnable { invalidate() }
     /** Chimney smoke is drawn by the main view's topmost layer: (x, y in this view, level 3/2/1). */
     var onSmoke: ((Float, Float, Int) -> Unit)? = null
-    /** Five-second press on the cabin (then no smoke). */
+    /** Two-second press on the cabin (then no smoke). */
     var onCabinHold: ((CabinScene) -> Unit)? = null
     private var held = false
     private val holdRun = Runnable {
@@ -1401,7 +1401,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 android.view.MotionEvent.ACTION_DOWN -> {
                     removeCallbacks(holdRun)
                     held = false
-                    if (onCabin && onCabinHold != null) postDelayed(holdRun, 5000L)
+                    if (onCabin && onCabinHold != null) postDelayed(holdRun, 2000L)
                     onCabin || onSnowman
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {

@@ -10,7 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * Visit to the cabin (a five-second press on it): the door opens, the cabin grows and moves until the
+ * Visit to the cabin (a two-second press on it): the door opens, the cabin grows and moves until the
  * doorway fills the screen, all goes black and the inside of the cabin fades in. A tap anywhere (or
  * five minutes) goes back out the same way. Idle, the view is empty and lets touches through.
  */
