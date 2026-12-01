@@ -76,7 +76,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     // Declared before root is built (below), since building uses them
     private val snowOn = Theme.christmas && Theme.snow(ctx)
     private val snowViews = mutableListOf<View>()
-    /** Cards with a snow cap that a tap knocks off. */
+    /** Cards and buttons with a snow cap that a tap knocks off. */
     private val snowCards = mutableListOf<Pair<View, SnowCapDrawable>>()
     private var warningCount = 0
     private val installedBuild = try { Updater.installedBuild(ctx) } catch (e: Exception) { 0L }
@@ -985,8 +985,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         b.setTextColor(Theme.p.fg)
         if (snow && snowOn) {
             // The button's visible shape is inset in its background (6 dp top, 4 dp sides)
-            b.foreground = SnowCapDrawable(snowUnit(), ui.pxF(6f), ui.pxF(4f), ui.pxF(6f), ui.pxF(4f))
+            val cap = SnowCapDrawable(snowUnit(), ui.pxF(6f), ui.pxF(4f), ui.pxF(6f), ui.pxF(4f))
+            b.foreground = cap
             snowViews.add(b)
+            snowCards.add(b to cap)
         }
     }
 
@@ -1587,9 +1589,11 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 }
                 drawCabinScene(
                     c, scene,
-                    if (cabinHidden) 0 else if (crosses(scene.cabin)) 90 else 255,
+                    if (crosses(scene.cabin)) 90 else 255,
                     if (crosses(scene.snowman)) 90 else 255,
                     rakeT, if (cabinHidden) -1 else windowFrame, sinkT, armT, if (cabinHidden) 0f else door,
+                    // On a visit only the snow round the cabin stays here
+                    sprite = if (cabinHidden) PixelArt.CABIN_SNOW else PixelArt.CABIN,
                 )
             }
             if (ornaments.draw(c, right - ui.pxF(10f), top + ui.pxF(26f), (right - nx) * 0.45f, plotH * 0.38f)) {

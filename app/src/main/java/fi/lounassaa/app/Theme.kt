@@ -337,6 +337,10 @@ object PixelArt {
         "......KRrRRRRRRRRRRKbbbKRrRK..",
         "....WWKKKKKKKKKKKKKKKKKKKKKKWW",
     )
+    /** The cabin without the snow at its corners, and that snow alone (for the visit to the cabin). */
+    val CABIN_BARE = CABIN.mapIndexed { i, r -> if (i == CABIN.size - 1) r.replace('W', '.') else r }.toTypedArray()
+    val CABIN_SNOW = CABIN.mapIndexed { i, r -> if (i == CABIN.size - 1) r.map { if (it == 'W') 'W' else '.' }.joinToString("") else ".".repeat(r.length) }.toTypedArray()
+
     /** Snow rake (a wooden stick with a small head) for the snowman. */
     val RAKE = arrayOf(
         "K.K.K.K",
@@ -878,11 +882,11 @@ private val snowShade = Paint().apply { color = Color.parseColor("#c9d6e0") }
  */
 fun drawCabinScene(
     c: Canvas, s: CabinScene, cabinAlpha: Int, snowmanAlpha: Int, rake: Float, windowFrame: Int, sink: Float = 0f, arm: Float = 1f,
-    door: Float = 0f, snowBank: Boolean = true,
+    door: Float = 0f, snowAlpha: Int = -1, sprite: Array<String> = PixelArt.CABIN,
 ) {
     val px = s.px
     val f = px.toFloat()
-    PixelArt.draw(c, PixelArt.CABIN, s.left, s.bottom - PixelArt.height(PixelArt.CABIN) * px, px, cabinAlpha)
+    PixelArt.draw(c, sprite, s.left, s.bottom - PixelArt.height(PixelArt.CABIN) * px, px, cabinAlpha)
     // Door opening: dark doorway, the door swinging in to a narrow strip on its hinge side
     if (door > 0f) {
         val d = s.door
@@ -931,7 +935,7 @@ fun drawCabinScene(
     // Mounds only against the cabin walls; by the snowman they would blend into it
     val walls = floatArrayOf(5f, 28f)
     var prev = 0
-    snowPaint.alpha = if (snowBank) maxOf(cabinAlpha, snowmanAlpha) else 0
+    snowPaint.alpha = if (snowAlpha >= 0) snowAlpha else maxOf(cabinAlpha, snowmanAlpha)
     snowShade.alpha = snowPaint.alpha
     for (i in -3 until cols) {
         val fi = i.toFloat()

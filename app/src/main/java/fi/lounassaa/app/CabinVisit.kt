@@ -114,8 +114,15 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
         c.translate(dx + (width / 2f - dx) * move, dy + (height / 2f - dy) * move)
         c.scale(k, k)
         c.translate(-dx, -dy)
-        drawCabinScene(c, s, 255, 0, 0f, -1, sink = 1f, arm = 0f, door = open, snowBank = false)
+        drawCabinScene(c, s, 255, 0, 0f, -1, sink = 1f, arm = 0f, door = open, snowAlpha = 0, sprite = PixelArt.CABIN_BARE)
         c.restore()
+    }
+
+    /** The snow round the cabin, where it was: the cabin rises from behind it. [a] 0…1 its opacity. */
+    private fun snowInFront(c: Canvas, s: CabinScene, a: Float) {
+        val al = (255 * a).toInt().coerceIn(0, 255)
+        if (al == 0) return
+        drawCabinScene(c, s, al, 0, 0f, -1, sink = 1f, arm = 0f, snowAlpha = al, sprite = PixelArt.CABIN_SNOW)
     }
 
     /** How much the cabin grows at the end: the doorway then covers the whole screen. */
@@ -128,6 +135,7 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dark)
         val k = Math.pow(maxZoom(s).toDouble(), (a * a).toDouble()).toFloat()
         drawCabin(c, s, k, e, 1f)
+        snowInFront(c, s, 1f - e)
         // The doorway's last bit to black
         if (a > 0.85f) {
             dark.alpha = (255 * ((a - 0.85f) / 0.15f)).toInt().coerceIn(0, 255)
@@ -163,6 +171,7 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
             Phase.IDLE -> return
             Phase.OPEN -> {
                 drawCabin(c, s, 1f, 0f, ease(a(OPEN_MS)))
+                snowInFront(c, s, 1f)
                 if (t >= OPEN_MS) begin(Phase.ZOOM_IN)
             }
             Phase.ZOOM_IN -> {
@@ -202,6 +211,7 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
             }
             Phase.CLOSE -> {
                 drawCabin(c, s, 1f, 0f, 1 - ease(a(CLOSE_MS)))
+                snowInFront(c, s, 1f)
                 if (t >= CLOSE_MS) { begin(Phase.IDLE); return }
             }
         }
