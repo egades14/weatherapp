@@ -45,10 +45,10 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
     private val starPhase = ArrayList<Float>()
 
     // Camera
-    private val cam = V(0.72, 1.45, 0.82)
-    private val yaw = 36.0 * PI / 180
+    private val cam = V(0.82, 1.45, 0.8)
+    private val yaw = 27.0 * PI / 180
     private val pitch = -13.0 * PI / 180
-    private val tanH = tan(42.0 * PI / 180)
+    private val tanH = tan(45.0 * PI / 180)
     private val fwd = V(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
     private val right = V(cos(yaw), 0.0, -sin(yaw))
     private val up = fwd.cross(right)
@@ -64,10 +64,29 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         fun norm() = this * (1.0 / len())
     }
 
+    /** Axis-aligned box; with [r] > 0 its edges are rounded (found by sphere tracing inside the box). */
     private class Box(
         val x0: Double, val y0: Double, val z0: Double, val x1: Double, val y1: Double, val z1: Double,
-        val m: Int, val shadow: Boolean = true,
-    )
+        val m: Int, val shadow: Boolean = true, val r: Double = 0.0,
+        /** Shaped objects: only the points where this holds are solid. */
+        val keep: ((Double, Double, Double) -> Boolean)? = null,
+    ) {
+        private val cx = (x0 + x1) / 2
+        private val cy = (y0 + y1) / 2
+        private val cz = (z0 + z1) / 2
+        private val hx = (x1 - x0) / 2 - r
+        private val hy = (y1 - y0) / 2 - r
+        private val hz = (z1 - z0) / 2 - r
+        fun sdf(x: Double, y: Double, z: Double): Double {
+            val qx = abs(x - cx) - hx
+            val qy = abs(y - cy) - hy
+            val qz = abs(z - cz) - hz
+            val ox = max(qx, 0.0)
+            val oy = max(qy, 0.0)
+            val oz = max(qz, 0.0)
+            return sqrt(ox * ox + oy * oy + oz * oz) + min(max(qx, max(qy, qz)), 0.0) - r
+        }
+    }
 
     private companion object {
         const val RW = 3.0
@@ -77,7 +96,9 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         const val WALL = 1; const val FLOOR = 2; const val CEIL = 3; const val BEAM = 4; const val STONE = 5
         const val FIRE = 6; const val SKY = 7; const val FRAME = 8; const val TABLE = 9; const val CHAIR = 10
         const val FUR = 11; const val CANDLE = 12; const val WOODPILE = 13; const val SLATE = 14
-        const val MANTEL = 15; const val REVEAL = 16; const val SPRIG = 17
+        const val MANTEL = 15; const val REVEAL = 16; const val SPRIG = 17; const val POT = 18; const val BENCH = 19
+        const val HIDE = 20; const val CUSHION = 21; const val CUSHION2 = 22; const val BLANKET = 23; const val CURTAIN = 24
+        const val BASKET = 25
         // Windows: north (x range, y range) and west (z range, y range); glass set back in the log wall
         const val NX0 = 0.75; const val NX1 = 2.65; const val WY0 = 0.72; const val WY1 = 2.08
         const val WZ0 = 3.55; const val WZ1 = 5.05
@@ -114,11 +135,33 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         // Ceiling beams across the room
         add(Box(0.0, 2.12, 1.9, RW, RH, 2.06, BEAM))
         add(Box(0.0, 2.12, 3.95, RW, RH, 4.11, BEAM))
-        // Stone fireplace against the east wall, a wooden mantel shelf on it, the chimney up to the ceiling
-        add(Box(FX, 0.0, 0.3, RW, 1.12, 2.2, STONE))
-        add(Box(FX - 0.07, 1.12, 0.24, RW, 1.18, 2.26, MANTEL))
-        add(Box(2.62, 1.18, 0.75, RW, RH, 1.75, STONE))
-        add(Box(1.98, 0.0, 1.18, FX, 0.05, 2.08, SLATE))
+        // Fieldstone fireplace against the east wall with rounded corners (edges outside the room hidden in
+        // the wall and floor), a log as its mantel with a coffee pot and a sprig on it, the chimney above
+        add(Box(FX, -0.2, 0.3, RW + 0.25, 1.1, 2.2, STONE, r = 0.15))
+        add(Box(FX - 0.09, 1.09, 0.22, RW + 0.2, 1.23, 2.28, MANTEL, r = 0.06))
+        add(Box(2.6, 1.2, 0.8, RW + 0.25, RH + 0.3, 1.75, STONE, r = 0.12))
+        add(Box(1.97, -0.1, 1.16, FX + 0.1, 0.055, 2.1, SLATE, r = 0.04))
+        add(Box(2.42, 1.23, 1.98, 2.56, 1.37, 2.12, POT, r = 0.05))
+        add(Box(2.3, 1.23, 0.55, 2.55, 1.27, 0.9, SPRIG, shadow = false))
+        // Curtains tied at the sides of both windows
+        add(curtain(true, RD, -0.05, NX0 - 0.32, NX0, 1.0))
+        add(curtain(true, RD, -0.05, NX1 + 0.32, NX1, -1.0))
+        add(curtain(false, 0.0, 0.05, WZ0 - 0.32, WZ0, 1.0))
+        add(curtain(false, 0.0, 0.05, WZ1 + 0.32, WZ1, -1.0))
+        // Curtain rods
+        add(Box(NX0 - 0.36, 2.15, RD - 0.08, NX1 + 0.36, 2.19, RD - 0.04, MANTEL))
+        add(Box(0.04, 2.15, WZ0 - 0.36, 0.08, 2.19, WZ1 + 0.36, MANTEL))
+        // Wooden bed-bench under the west window: a reindeer hide on it, cushions, a folded blanket
+        add(Box(0.0, 0.0, 3.38, 0.6, 0.38, 5.32, BENCH))
+        add(Box(-0.05, 0.35, 3.5, 0.58, 0.46, 5.2, HIDE, r = 0.045))
+        add(Box(0.5, 0.14, 3.85, 0.62, 0.44, 4.85, HIDE, r = 0.04))
+        add(Box(0.03, 0.42, 4.92, 0.38, 0.72, 5.27, CUSHION, r = 0.08))
+        add(Box(0.04, 0.42, 4.55, 0.32, 0.67, 4.9, CUSHION2, r = 0.08))
+        add(Box(0.08, 0.44, 3.55, 0.52, 0.56, 3.9, BLANKET, r = 0.035))
+        // Shelf with two baskets on the east wall
+        add(Box(RW - 0.24, 1.52, 2.45, RW, 1.56, 3.4, MANTEL))
+        add(Box(RW - 0.21, 1.56, 2.55, RW - 0.02, 1.76, 2.85, BASKET, r = 0.03))
+        add(Box(RW - 0.2, 1.56, 2.95, RW - 0.03, 1.72, 3.28, BASKET, r = 0.03))
         // Firewood stacked by the fireplace
         add(Box(2.6, 0.0, 2.28, RW, 0.52, 2.86, WOODPILE))
         // Table and its legs
@@ -149,6 +192,8 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
     private val lightB = V(2.26, 0.5, 1.72)
     private val candleL = V(2.09, 1.0, 4.25)
     private val fillL = V(1.9, 0.7, 1.65)
+    private val lampL = V(0.3, 1.5, RD - 0.16)
+    private val winL = listOf(V(0.2, 1.3, (WZ0 + WZ1) / 2), V((NX0 + NX1) / 2, 1.3, RD - 0.2))
     private val candleTips = listOf(V(2.03, 0.96, 4.29), V(2.16, 0.9, 4.21))
 
     // Palette
@@ -157,8 +202,6 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
     private val logDark = rgb("#3a2414")
     private val floorC = rgb("#9a6a3c")
     private val ceilC = rgb("#7a5030")
-    private val stoneC = listOf(rgb("#8c8478"), rgb("#7a746c"), rgb("#9a9080"), rgb("#6e6a66"))
-    private val mortarC = rgb("#4a443e")
     private val rugC = listOf(rgb("#b3242e"), rgb("#e8dcc4"), rgb("#b3242e"), rgb("#7a1820"), rgb("#e8dcc4"), rgb("#4d5f78"))
 
     // ---- Ray casting ----
@@ -194,12 +237,82 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
             if (t0 > t1) return false
         }
         if (axis < 0) return false
+        val keep = b.keep
+        if (keep != null) {
+            // Thin shaped object: the entry face if solid there, else the exit face
+            for (tt in doubleArrayOf(t0, t1)) {
+                if (tt < 1e-4 || tt > tMax) continue
+                val x = o.x + d.x * tt
+                val y = o.y + d.y * tt
+                val z = o.z + d.z * tt
+                if (keep(x, y, z)) {
+                    hit.t = tt
+                    hit.nx = if (axis == 0) sign else 0.0
+                    hit.ny = if (axis == 1) sign else 0.0
+                    hit.nz = if (axis == 2) sign else 0.0
+                    if (tt == t1) { hit.nx = -d.x.sign0(); hit.ny = 0.0; hit.nz = -d.z.sign0() }
+                    hit.box = b
+                    return true
+                }
+            }
+            return false
+        }
+        if (b.r > 0) {
+            // Rounded: march from where the ray enters the box
+            var t = t0
+            for (step in 0 until 64) {
+                val x = o.x + d.x * t
+                val y = o.y + d.y * t
+                val z = o.z + d.z * t
+                val dist = b.sdf(x, y, z)
+                if (dist < 4e-4) {
+                    val e = 1e-3
+                    val gx = b.sdf(x + e, y, z) - b.sdf(x - e, y, z)
+                    val gy = b.sdf(x, y + e, z) - b.sdf(x, y - e, z)
+                    val gz = b.sdf(x, y, z + e) - b.sdf(x, y, z - e)
+                    val gl = sqrt(gx * gx + gy * gy + gz * gz).coerceAtLeast(1e-9)
+                    hit.t = t; hit.nx = gx / gl; hit.ny = gy / gl; hit.nz = gz / gl; hit.box = b
+                    return true
+                }
+                t += dist
+                if (t > t1) return false
+            }
+            return false
+        }
         hit.t = t0
         hit.nx = if (axis == 0) sign else 0.0
         hit.ny = if (axis == 1) sign else 0.0
         hit.nz = if (axis == 2) sign else 0.0
         hit.box = b
         return true
+    }
+
+    private fun Double.sign0() = if (abs(this) < 0.3) 0.0 else kotlin.math.sign(this)
+
+    /**
+     * Curtain at a window's side, tied at half height: [outer] its fixed edge along the wall, [edge] the
+     * window's edge, [dir] +1 if the window lies towards larger values. Flat against the wall.
+     */
+    private fun curtain(alongX: Boolean, wallPos: Double, inward: Double, outer: Double, edge: Double, dir: Double): Box {
+        val top = edge + 0.1 * dir
+        val tieAt = outer + 0.08 * dir
+        val bottom = edge - 0.06 * dir
+        val inner = { y: Double ->
+            val tie = 1.2
+            if (y > tie) tieAt + (top - tieAt) * ((y - tie) / 0.96).coerceIn(0.0, 1.0).let { Math.pow(it, 1.3) }
+            else tieAt + (bottom - tieAt) * ((tie - y) / 0.7).coerceIn(0.0, 1.0).let { Math.pow(it, 0.8) }
+        }
+        val lo = min(outer, edge + 0.16 * dir)
+        val hi = max(outer, edge + 0.16 * dir)
+        val keep = { x: Double, y: Double, z: Double ->
+            val a = if (alongX) x else z
+            val inn = inner(y)
+            if (dir > 0) a >= outer && a <= inn else a <= outer && a >= inn
+        }
+        val d0 = min(wallPos, wallPos + inward)
+        val d1 = max(wallPos, wallPos + inward)
+        return if (alongX) Box(lo, 0.5, d0, hi, 2.16, d1, CURTAIN, keep = keep)
+        else Box(d0, 0.5, lo, d1, 2.16, hi, CURTAIN, keep = keep)
     }
 
     private fun trace(o: V, d: V): Hit {
@@ -236,8 +349,9 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         val wrap = (ndl + 0.15) / 1.15
         val q = p + nv * 0.003
         var vis = 0.0
-        val offs = listOf(V(0.0, 0.0, 0.0), V(0.0, soft, soft), V(0.0, -soft * 0.5, -soft), V(-soft * 0.5, soft * 0.4, -soft * 0.3))
-        for (o in offs) if (!blocked(q, l + o)) vis += 0.25
+        val offs = if (soft == 0.0) listOf(V(0.0, 0.0, 0.0))
+        else listOf(V(0.0, soft, soft), V(0.0, -soft * 0.5, -soft), V(-soft * 0.5, soft * 0.4, -soft * 0.3))
+        for (o in offs) if (!blocked(q, l + o)) vis += 1.0 / offs.size
         return power * wrap * vis / (1 + fall * d2)
     }
 
@@ -304,9 +418,24 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         } else {
             m = b.m
             col = when (m) {
-                STONE -> if (hit.nx < 0 && p.x < FX + 1e-6 && inFire(p.z, p.y)) { m = FIRE; 0 } else stoneColor(p, nv)
+                STONE -> if (nv.x < -0.95 && p.x < FX + 0.01 && inFire(p.z, p.y)) { m = FIRE; 0 } else stoneColor(p, nv)
                 BEAM -> mix(rgb("#6e4526"), logDark, 0.1 + 0.15 * hash((p.x * 9).toInt(), 7))
-                MANTEL -> mix(rgb("#9a6436"), rgb("#7c4e2a"), if (nv.y > 0) 0.0 else 0.5)
+                MANTEL -> mix(rgb("#9a6436"), rgb("#6e4424"), (if (nv.y > 0.5) 0.0 else 0.5) + 0.3 * hash((p.z * 25).toInt(), (p.x * 25).toInt()))
+                POT -> if (p.y > 1.34) rgb("#3a3430") else mix(rgb("#26221f"), rgb("#4a423a"), hash((p.y * 60).toInt(), 3))
+                BENCH -> boardColor(p.y + (if (nv.x != 0.0) 0.0 else p.x), p.z, rgb("#94612f"), 0.13)
+                HIDE -> hideColor(p)
+                CUSHION -> patternColor(p, rgb("#a8222c"), rgb("#ead9bc"), 0.05)
+                CUSHION2 -> patternColor(p, rgb("#5c6470"), rgb("#d8d2c6"), 0.045)
+                BLANKET -> {
+                    val a = ((p.z * 14).toInt() + (p.x * 14).toInt()) % 2 == 0
+                    val stripe = ((p.z * 28).toInt() % 4 == 0) || ((p.x * 28).toInt() % 4 == 0)
+                    if (stripe) rgb("#e2d2b0") else if (a) rgb("#8a2028") else rgb("#6a1a22")
+                }
+                CURTAIN -> curtainColor(p, nv)
+                BASKET -> {
+                    val wv = ((p.y * 60).toInt() + (if (abs(nv.x) > 0.5) p.z else p.x).times(30).toInt()) % 2 == 0
+                    if (wv) rgb("#b08a52") else rgb("#8a6a3a")
+                }
                 SLATE -> mix(rgb("#3a3836"), rgb("#4a4642"), hash((p.x * 8).toInt(), (p.z * 8).toInt()))
                 WOODPILE -> woodpileColor(p, nv)
                 TABLE -> if (nv.y > 0) boardColor(p.z, p.x, rgb("#a8743e"), 0.19) else rgb("#7c5028")
@@ -329,12 +458,14 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         // Light
         fireA[k] = light(p, nv, lightA, 1.25, 0.55, 0.06).toFloat()
         fireB[k] = light(p, nv, lightB, 1.1, 0.55, 0.06).toFloat()
-        candle[k] = light(p, nv, candleL, 0.9, 6.0, 0.02).toFloat()
+        candle[k] = light(p, nv, candleL, 0.9, 6.0, 0.0).toFloat()
         // Warm glow filling the room from the fire (light off the hearth, walls and ceiling), no shadows
         val fd = fillL - p
         val fd2 = fd.dot(fd)
         val fwrap = ((nv.dot(fd) / sqrt(fd2) + 0.6) / 1.6).coerceAtLeast(0.0)
-        fireB[k] += (0.42 * fwrap / (1 + 0.22 * fd2)).toFloat()
+        fireB[k] += (0.55 * fwrap / (1 + 0.22 * fd2)).toFloat()
+        // The oil lamp: steady, so with the candles
+        candle[k] += light(p, nv, lampL, 0.75, 4.0, 0.0).toFloat()
         // Glow round the fire opening on the stones
         if (m == STONE && hit.nx < 0) {
             val dz = max(0.0, max(FZ0 - p.z, p.z - FZ1))
@@ -353,7 +484,14 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         val cx = (i - w / 2.0) / (w / 2.0)
         val cy = (j - h / 2.0) / (h / 2.0)
         val vig = 1 - 0.28 * (cx * cx * 0.8 + cy * cy)
-        amb[k] = (0.12 * ao * vig).toFloat()
+        // Cool snow light through the windows
+        var win = 0.0
+        for (wl in winL) {
+            val wd = wl - p
+            val wd2 = wd.dot(wd)
+            win += 0.3 * ((nv.dot(wd) / sqrt(wd2) + 0.3) / 1.3).coerceAtLeast(0.0) / (1 + 1.6 * wd2)
+        }
+        amb[k] = ((0.14 + win) * ao * vig).toFloat()
         fireA[k] *= (ao * vig).toFloat()
         fireB[k] *= (ao * vig).toFloat()
         candle[k] *= vig.toFloat()
@@ -404,21 +542,65 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         }
     }
 
+    private val stoneC = listOf(
+        rgb("#a08a70"), rgb("#8c7a68"), rgb("#b09a7c"), rgb("#7a6e66"), rgb("#9c8466"), rgb("#857868"), rgb("#a69886"),
+    )
+
+    /** Rounded field stones of different sizes and warm greys in light mortar; soot above the fire. */
     private fun stoneColor(p: V, nv: V): Int {
-        val a = if (nv.x != 0.0) p.z else p.x
-        val y = if (nv.y != 0.0) p.z else p.y
-        val rh = 0.15
-        val row = floor(y / rh).toInt()
-        val fy = y / rh - row
-        val sw = 0.2 + 0.06 * hash(row, 5)
-        val sa = a / sw + hash(row, 9)
-        val col = floor(sa).toInt()
-        val fa = sa - col
-        if (fy < 0.12 || fa < 0.08) return mortarC
-        val c = stoneC[(hash(row, col) * stoneC.size).toInt()]
-        // Rounded stones: lighter in the middle
-        val bulge = 0.8 + 0.28 * sin(PI * (fy - 0.12) / 0.88) * sin(PI * (fa - 0.08) / 0.92)
-        return scale(c, bulge)
+        val ax = abs(nv.x)
+        val ay = abs(nv.y)
+        val az = abs(nv.z)
+        val a = if (ax >= ay && ax >= az) p.z else p.x
+        val y = if (ay > ax && ay > az) p.z else p.y
+        val sa = a / 0.17
+        val sy = y / 0.13
+        val ci = floor(sa).toInt()
+        val cj = floor(sy).toInt()
+        var f1 = 9.0
+        var f2 = 9.0
+        var id = 0
+        for (di in -1..1) for (dj in -1..1) {
+            val i = ci + di
+            val j = cj + dj
+            val px = i + 0.15 + 0.7 * hash(i, j, 31)
+            val py = j + 0.15 + 0.7 * hash(i, j, 32)
+            val dd = sqrt((sa - px) * (sa - px) * 0.9 + (sy - py) * (sy - py))
+            if (dd < f1) { f2 = f1; f1 = dd; id = i * 7919 + j } else if (dd < f2) f2 = dd
+        }
+        val edge = f2 - f1
+        if (edge < 0.1) return rgb("#857a6c")
+        var c = stoneC[(hash(id, 5) * stoneC.size).toInt()]
+        c = scale(c, 0.8 + 0.28 * smooth(0.1, 0.55, edge))
+        // Soot above the opening
+        if (ax > 0.9 && p.z in FZ0 - 0.05..FZ1 + 0.05 && p.y in FY1 - 0.1..FY1 + 0.3) c = mix(c, rgb("#2a2420"), 0.55 * (1 - (p.y - FY1 + 0.1) / 0.4))
+        return c
+    }
+
+    private fun hideColor(p: V): Int {
+        val t = hash((p.x * 70).toInt(), (p.z * 70).toInt(), (p.y * 70).toInt())
+        // Reindeer hide: pale belly along the middle, brown back towards the edges
+        val mid = 1 - min(1.0, abs(p.x - 0.27) / 0.3)
+        val c0 = mix(rgb("#6e5846"), rgb("#cdbda4"), smooth(0.25, 0.75, mid))
+        return mix(c0, rgb("#e6d8c0"), t * 0.25)
+    }
+
+    private fun patternColor(p: V, c0: Int, c1: Int, cell: Double): Int {
+        val i = floor((p.x + p.y) / cell).toInt()
+        val j = floor((p.z + p.y) / cell).toInt()
+        return if ((i + j) % 3 == 0 && hash(i, j) > 0.3) c1 else c0
+    }
+
+    private fun curtainColor(p: V, nv: V): Int {
+        val a = if (abs(nv.x) > abs(nv.z)) p.z else p.x
+        // Folds, and the curtain gathered by a tie at half height
+        val fold = 0.74 + 0.26 * sin(a * 55 + p.y * 3)
+        var c = rgb("#efe4cc")
+        val fi = floor(a / 0.05).toInt()
+        val fj = floor(p.y / 0.06).toInt()
+        if (hash(fi, fj, 41) > 0.82) c = if (hash(fi, fj, 42) > 0.5) rgb("#b0464a") else rgb("#6a8a5a")
+        if (abs(p.y - 1.2) < 0.03) c = rgb("#8a2a2e")
+        return scale(c, fold)
     }
 
     private fun woodpileColor(p: V, nv: V): Int {
@@ -458,8 +640,8 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
     )
     private val valley = -4.6
 
-    private fun fell(az: Double) = valley + 0.8 + 5.2 * exp(-((az - 11) / 9).let { it * it }) + 3.0 * exp(-((az + 4) / 7).let { it * it }) +
-        1.5 * exp(-((az - 26) / 8).let { it * it })
+    private fun fell(az: Double) = valley + 0.7 + 4.6 * exp(-((az - 9) / 15).let { it * it }) + 2.4 * exp(-((az + 13) / 10).let { it * it }) +
+        0.25 * sin(az * 0.7) + 0.12 * sin(az * 1.9 + 1)
 
     private fun treeline(az: Double): Double {
         val c = floor(az / 0.6).toInt()
@@ -492,8 +674,14 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         if (el < tl) return rgb("#0c121e")
         val fh = fell(az)
         if (el < fh) {
-            val t = el / fh
-            return if (fh - el < 0.45) rgb("#46567e") else mix(rgb("#1a233c"), rgb("#2e3c62"), t)
+            // Snow-covered fell in starlight: paler towards the top, the slopes facing left lighter,
+            // scattered dark scrub low down
+            val t = ((el - valley) / (fh - valley)).coerceIn(0.0, 1.0)
+            val slope = fell(az + 0.5) - fell(az - 0.5)
+            var c = mix(rgb("#2c3858"), rgb("#7a8cb4"), t * 0.8 + 0.2 * smooth(0.0, 1.0, (fh - valley) / 5))
+            c = scale(c, (1.0 + slope * 0.35).coerceIn(0.75, 1.2))
+            if (t < 0.45 && hash((az * 2.5).toInt(), (el * 2.5).toInt(), 61) > 0.8) c = mix(c, rgb("#141a2a"), 0.6)
+            return c
         }
         val t = ((el - fh) / 35).coerceIn(0.0, 1.0)
         return mix(rgb("#1c2848"), rgb("#05081a"), t)
@@ -558,7 +746,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
         val fa = flicker(t, 1)
         val fb = flicker(t, 2)
         val fc = 0.9 + 0.1 * sin(t * 9.7) + 0.06 * (noise(t * 8, 3.0, 4) - 0.5)
-        val cool = doubleArrayOf(0.62, 0.68, 1.0)
+        val cool = doubleArrayOf(0.72, 0.7, 0.92)
         val warm = doubleArrayOf(1.3, 0.86, 0.52)
         val levels = 7.0
         val sparkleFrame = floor(t * 8).toInt()
@@ -593,6 +781,7 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
             }
         }
         drawCandleFlames(t)
+        drawLamp(t)
         drawHimmeli(t)
         drawDog()
     }
@@ -637,6 +826,36 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Sprite? = null) {
             put(x, y - 1, rgb("#ffd27a"))
             put(x + sway, y - 2, rgb("#fff3c0"))
             if (noise(t * 5, i * 3.0, 10) > 0.4) put(x, y - 3, rgb("#ffb347"))
+        }
+    }
+
+    private val lampSprite = arrayOf(
+        "..g..",
+        ".gYg.",
+        "gYWYg",
+        "gYOYg",
+        ".gYg.",
+        "..b..",
+        ".bbb.",
+        "bbbbb",
+    )
+
+    /** Oil lamp on the wall: brass base, glass globe with the flame. */
+    private fun drawLamp(t: Double) {
+        val s = project(V(lampL.x, 1.4, RD - 0.06)) ?: return
+        val x0 = floor(s[0]).toInt() - 2
+        val y0 = floor(s[1]).toInt() - 7
+        val glow = 0.9 + 0.1 * sin(t * 3.1)
+        for ((r, row) in lampSprite.withIndex()) for ((q, ch) in row.withIndex()) {
+            val c = when (ch) {
+                'g' -> rgb("#d8b060")
+                'Y' -> scale(rgb("#ffe7a0"), glow)
+                'W' -> rgb("#fffbe8")
+                'O' -> rgb("#ffb347")
+                'b' -> rgb("#a07830")
+                else -> continue
+            }
+            put(x0 + q, y0 + r, c)
         }
     }
 
