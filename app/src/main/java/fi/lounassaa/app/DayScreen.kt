@@ -1169,7 +1169,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val cd = ChartData(
             start, end, now, measured, fc, indoor,
             Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
-            past, au.first, au.second,
+            past, au.first, au.second, Aurora.levelNow(ctx),
         )
         chart.data = cd
         indoorChart?.data = cd
@@ -1229,6 +1229,8 @@ class ChartData(
     /** Northern lights per hour start, 1 possible / 2 likely: observed (up to now) and forecast (from now on). */
     val aurora: Map<Long, Int> = emptyMap(),
     val auroraForecast: Map<Long, Int> = emptyMap(),
+    /** Observed level now (0: none seen, or no observation). */
+    val auroraNow: Int = 0,
 )
 
 /** History: daily highest (reddish) and lowest (bluish) when shown as lines. */
@@ -1448,7 +1450,9 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         // Up to now what was observed, after it the forecast; the two meet softly at now
         fun level(t: Long): Float {
             val o = smooth(d.aurora, t)
-            val f = smooth(d.auroraForecast, t)
+            var f = smooth(d.auroraForecast, t)
+            // Nothing seen now: the forecast fades in over the next hour instead of starting at full strength
+            if (d.auroraNow == 0 && t > d.now) f *= ease((t - d.now).toFloat() / hour)
             return o + (f - o) * ease(0.5f + (t - d.now) / (2f * blend))
         }
         // Darkness the same way: fading in after sunset and out before sunrise
