@@ -12,6 +12,49 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
+/** What falls from the sky. */
+enum class Fall { SNOW, SLEET, RAIN }
+
+/**
+ * What the cabin's windows show: [sun] the sun's elevation (°) at the place, [cloud] 0 clear…1 overcast,
+ * [fog], [fall] with [intensity] 0…1 (light…heavy), [moon] phase 0 new…0.5 full…1, [temp] outdoors (°C,
+ * NaN: no thermometer reading).
+ */
+data class CabinSky(
+    val sun: Double = -30.0,
+    val cloud: Double = 0.0,
+    val fog: Boolean = false,
+    val fall: Fall? = null,
+    val intensity: Double = 0.0,
+    val moon: Double = 0.5,
+    val temp: Double = -12.0,
+) {
+    companion object {
+        /** Fixed skies for trying the cabin out (Dev page). */
+        val PRESETS = listOf(
+            "Selkeä yö, täysikuu" to CabinSky(),
+            "Selkeä yö, kuunsirppi" to CabinSky(moon = 0.2),
+            "Puolipilvinen yö" to CabinSky(cloud = 0.55, moon = 0.6),
+            "Pilvinen yö" to CabinSky(cloud = 1.0),
+            "Hämärä (sininen hetki)" to CabinSky(sun = -5.0, cloud = 0.1, moon = 0.45, temp = -18.0),
+            "Selkeä päivä" to CabinSky(sun = 8.0, temp = -6.0),
+            "Pilvinen päivä" to CabinSky(sun = 6.0, cloud = 1.0, temp = -3.0),
+            "Lumisade, yö" to CabinSky(cloud = 1.0, fall = Fall.SNOW, intensity = 0.5, temp = -8.0),
+            "Sakea lumisade, päivä" to CabinSky(sun = 5.0, cloud = 1.0, fall = Fall.SNOW, intensity = 1.0, temp = -4.0),
+            "Räntä, hämärä" to CabinSky(sun = -4.0, cloud = 1.0, fall = Fall.SLEET, intensity = 0.6, temp = 0.5),
+            "Vesisade, päivä" to CabinSky(sun = 4.0, cloud = 1.0, fall = Fall.RAIN, intensity = 0.6, temp = 3.0),
+            "Sumu, päivä" to CabinSky(sun = 3.0, cloud = 1.0, fog = true, temp = -1.0),
+            "Kova pakkanen, yö" to CabinSky(moon = 0.55, temp = -32.0),
+        )
+
+        /** Moon phase at [ms]: 0 new, 0.5 full (mean synodic month from the new moon of 6.1.2000). */
+        fun moonPhase(ms: Long): Double {
+            val p = ((ms - 947_182_440_000L) / 86_400_000.0 / 29.530588853) % 1.0
+            return if (p < 0) p + 1 else p
+        }
+    }
+}
+
 /**
  * The inside of the little Lapland cabin on a winter night, as pixel art. The room is ray cast once
  * into per-pixel buffers (surface colour, fire and candle light with soft shadows); each frame only
@@ -22,7 +65,7 @@ import kotlin.math.tan
  * the west wall and looks north-east: the big window in the north wall, the table with its chair, the
  * stone fireplace against the east wall, a small window in the west wall at the left edge.
  */
-class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
+class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false, private val sky: CabinSky = CabinSky()) {
 
     /** The frame in ARGB, filled by [render]. */
     val pixels = IntArray(w * h)
@@ -34,6 +77,15 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
     private val fireB = FloatArray(n)
     private val candle = FloatArray(n)
     private val amb = FloatArray(n)
+    private val winLight = FloatArray(n)
+    private val lamp = FloatArray(n)
+    /** Sky pixels under cloud or frost: no stars, no falling snow drawn there. */
+    private val veiled = BooleanArray(n)
+    private val frosted = BooleanArray(n)
+    private var skyX0 = w
+    private var skyX1 = -1
+    private var skyY0 = h
+    private var skyY1 = -1
     private val u = FloatArray(n)
     private val v = FloatArray(n)
     private val depth = FloatArray(n)
@@ -49,6 +101,14 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
     private val dogSize = 1.3
     private val dogCos = cos(dogAngle)
     private val dogSin = sin(dogAngle)
+
+    // The weather outside: daylight 0 night … 1 day, cloudiness, haze from fog or precipitation
+    private val dl = smooth(-14.0, 3.0, sky.sun)
+    private val cf = sky.cloud.coerceIn(0.0, 1.0)
+    private val haze = if (sky.fog) 0.85 else if (sky.fall != null) 0.15 + 0.5 * sky.intensity.coerceIn(0.0, 1.0) else 0.0
+    private val moonUp = dl < 0.6 && cf < 0.95 && !sky.fog
+    private val moonLight = (1 - abs(sky.moon - 0.5) * 2) * (1 - cf) * (1 - dl)
+    private val lampOn = 1 - smooth(0.45, 0.75, dl)
 
     // Camera
     private val cam = V(0.82, 1.45, 0.8)
@@ -428,6 +488,24 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
                     } else {
                         m = SKY
                         col = outside(d)
+                        veiled[k] = cloudAt(d) > 0.5
+                        // Frost creeping in from the panes' edges in hard frost
+                        val reach = if (sky.temp.isNaN()) 0.0 else 0.01 + 0.14 * smooth(-10.0, -30.0, sky.temp)
+                        if (reach > 0.012) {
+                            var e = min(min(a - a0, a1 - a), min(g.y - win.y0, win.y1 - g.y)) - fw
+                            for (c in 1 until win.cols) e = min(e, abs(a - (a0 + span * c / win.cols)) - 0.022)
+                            e = min(e, abs(g.y - win.transom) - 0.02)
+                            val nz = noise(a * 30, g.y * 30, 5) * 0.6 + noise(a * 90, g.y * 90, 6) * 0.4
+                            if (e < reach * (0.35 + nz)) {
+                                val frost = tri(rgb("#8a9ac0"), rgb("#c8c4dc"), rgb("#f2f6fa"))
+                                col = mix(col, frost, 0.5 + 0.35 * (1 - e / reach).coerceIn(0.0, 1.0))
+                                veiled[k] = true
+                                frosted[k] = true
+                            }
+                        }
+                        val x = k % w
+                        val y = k / w
+                        skyX0 = min(skyX0, x); skyX1 = max(skyX1, x); skyY0 = min(skyY0, y); skyY1 = max(skyY1, y)
                     }
                 }
             } else {
@@ -488,8 +566,8 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
         val fd2 = fd.dot(fd)
         val fwrap = ((nv.dot(fd) / sqrt(fd2) + 0.6) / 1.6).coerceAtLeast(0.0)
         fireB[k] += (0.55 * fwrap / (1 + 0.22 * fd2)).toFloat()
-        // The oil lamp: steady, so with the candles
-        candle[k] += light(p, nv, lampL, 0.75, 4.0, 0.0).toFloat()
+        // The oil lamp: steady; out in daylight
+        lamp[k] = light(p, nv, lampL, 0.75, 4.0, 0.0).toFloat()
         // Glow round the fire opening on the stones
         if (m == STONE && hit.nx < 0) {
             val dz = max(0.0, max(FZ0 - p.z, p.z - FZ1))
@@ -515,10 +593,12 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
             val wd2 = wd.dot(wd)
             win += 0.3 * ((nv.dot(wd) / sqrt(wd2) + 0.3) / 1.3).coerceAtLeast(0.0) / (1 + 1.6 * wd2)
         }
-        amb[k] = ((0.14 + win + if (m == DOG) 0.22 else 0.0) * ao * vig).toFloat()
+        amb[k] = ((0.14 + if (m == DOG) 0.22 else 0.0) * ao * vig).toFloat()
+        winLight[k] = (win * ao * vig).toFloat()
         fireA[k] *= (ao * vig).toFloat()
         fireB[k] *= (ao * vig).toFloat()
         candle[k] *= vig.toFloat()
+        lamp[k] *= vig.toFloat()
     }
 
     private fun inFire(z: Double, y: Double): Boolean {
@@ -759,10 +839,39 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
         return valley + hgt * (1 - abs(f - 0.5) * 1.5)
     }
 
-    /** Elevation and azimuth in degrees; returns the colour seen there (no stars). */
+    /** A colour by daylight: night, twilight (blue hour), day. */
+    private fun tri(night: Int, twilight: Int, day: Int): Int =
+        if (dl < 0.5) mix(night, twilight, dl / 0.5) else mix(twilight, day, (dl - 0.5) / 0.5)
+
+    private val overcastC = tri(rgb("#262c3a"), rgb("#646a80"), rgb("#d2d6dc"))
+    private val hazeC = if (sky.fog) tri(rgb("#3a4250"), rgb("#8a8ea0"), rgb("#e4e6ea")) else overcastC
+    private val MOON_AZ = 15.0
+    private val MOON_EL = 4.6
+    private val MOON_R = 1.25
+
+    private fun azEl(d: V) = doubleArrayOf(atan2(d.x, d.z) * 180 / PI, atan2(d.y, sqrt(d.x * d.x + d.z * d.z)) * 180 / PI)
+
+    /** Cloud cover 0…1 in direction [d]: patches when partly cloudy, all of it when overcast. */
+    private fun cloudAt(d: V): Double {
+        if (sky.fog || cf >= 0.95) return 1.0
+        if (cf <= 0.02) return 0.0
+        val (az, el) = azEl(d).let { it[0] to it[1] }
+        val nz = noise(az / 7, el / 2.2, 41) * 0.65 + noise(az / 2.5, el / 1.1, 42) * 0.35
+        return smooth(1 - cf - 0.08, 1 - cf + 0.08, nz)
+    }
+
+    private fun clearSky(el: Double): Int {
+        val hz = tri(rgb("#1c2848"), rgb("#c08aa8"), rgb("#bcd4ee"))
+        val mid = tri(rgb("#101838"), rgb("#5a62a4"), rgb("#86b0e0"))
+        val zen = tri(rgb("#05081a"), rgb("#22306a"), rgb("#4a80c8"))
+        val t = (el / 12).coerceIn(0.0, 1.0)
+        return if (t < 0.4) mix(hz, mid, t / 0.4) else mix(mid, zen, (t - 0.4) / 0.6)
+    }
+
+    /** The colour seen outside in direction [d] (stars and falling snow come per frame). */
     private fun outside(d: V): Int {
-        val az = atan2(d.x, d.z) * 180 / PI
-        val el = atan2(d.y, sqrt(d.x * d.x + d.z * d.z)) * 180 / PI
+        val (az, el) = azEl(d).let { it[0] to it[1] }
+        val moonBoost = 1 + 0.3 * moonLight
         for (s in spruces) {
             val re = el - s.el0
             if (re < 0 || re > s.height) continue
@@ -773,38 +882,66 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
             val dx = az - s.az
             if (abs(dx) < half) {
                 val snow = tf > 0.62 && abs(dx) < half * 0.9 && hash((az * 3).toInt(), (el * 3).toInt()) > 0.35
-                return if (snow) rgb("#7d8fb3") else rgb("#0a1410")
+                val c = if (snow) scale(tri(rgb("#7d8fb3"), rgb("#b0b0c8"), rgb("#e8eef6")), moonBoost) else tri(rgb("#0a1410"), rgb("#142018"), rgb("#1e3a26"))
+                return mix(c, hazeC, haze * 0.4)
             }
         }
-        if (el < valley - 0.6) return mix(rgb("#34416a"), rgb("#56668e"), (valley - el) / 8).let { c ->
-            if (hash((az * 2).toInt(), (el * 4).toInt()) > 0.92) scale(c, 1.08) else c
+        if (el < valley - 0.6) {
+            var c = mix(tri(rgb("#34416a"), rgb("#8a90b0"), rgb("#d8e0ec")), tri(rgb("#56668e"), rgb("#b0b4cc"), rgb("#f4f6fa")), (valley - el) / 8)
+            if (hash((az * 2).toInt(), (el * 4).toInt()) > 0.92) c = scale(c, if (dl > 0.7) 0.94 else 1.08)
+            return mix(scale(c, moonBoost), hazeC, haze * 0.25)
         }
         val tl = treeline(az)
-        if (el < tl) return rgb("#0c121e")
+        if (el < tl) return mix(tri(rgb("#0c121e"), rgb("#1a2030"), rgb("#2a3a30")), hazeC, haze * 0.8)
         val fh = fell(az)
         if (el < fh) {
-            // Snow-covered fell in starlight: paler towards the top, the slopes facing left lighter,
+            // Snow-covered fell: paler towards the top, the slopes facing left lighter (flat under cloud),
             // scattered dark scrub low down
             val t = ((el - valley) / (fh - valley)).coerceIn(0.0, 1.0)
             val slope = fell(az + 0.5) - fell(az - 0.5)
-            var c = mix(rgb("#2c3858"), rgb("#7a8cb4"), t * 0.8 + 0.2 * smooth(0.0, 1.0, (fh - valley) / 5))
-            c = scale(c, (1.0 + slope * 0.35).coerceIn(0.75, 1.2))
-            if (t < 0.45 && hash((az * 2.5).toInt(), (el * 2.5).toInt(), 61) > 0.8) c = mix(c, rgb("#141a2a"), 0.6)
-            return c
+            var c = mix(tri(rgb("#2c3858"), rgb("#6a7090"), rgb("#9aa8c0")), tri(rgb("#7a8cb4"), rgb("#d8bccc"), rgb("#f4f6fa")),
+                t * 0.8 + 0.2 * smooth(0.0, 1.0, (fh - valley) / 5))
+            c = scale(c, (1.0 + slope * 0.35 * (1 - 0.7 * cf)).coerceIn(0.75, 1.2) * moonBoost)
+            if (t < 0.45 && hash((az * 2.5).toInt(), (el * 2.5).toInt(), 61) > 0.8) c = mix(c, tri(rgb("#141a2a"), rgb("#2a3040"), rgb("#4a5a50")), 0.6)
+            return mix(c, hazeC, haze)
         }
-        val t = ((el - fh) / 35).coerceIn(0.0, 1.0)
-        return mix(rgb("#1c2848"), rgb("#05081a"), t)
+        // Sky, the moon in it, clouds over both
+        var c = clearSky(el - fh)
+        if (moonUp) {
+            val mx = (az - MOON_AZ) * cos(el * PI / 180)
+            val my = el - MOON_EL
+            val dist = sqrt(mx * mx + my * my)
+            val glow = (1 - dist / 4.5).coerceAtLeast(0.0)
+            c = mix(c, tri(rgb("#8a9ac8"), rgb("#d8d0e0"), rgb("#ffffff")), 0.4 * glow * glow * (1 - dl))
+            if (dist < MOON_R) {
+                val xr = mx / MOON_R
+                val yr = -my / MOON_R
+                val k = cos(2 * PI * sky.moon)
+                val edge = sqrt(max(0.0, 1 - yr * yr))
+                val lit = if (sky.moon < 0.5) xr > k * edge else xr < -k * edge
+                c = if (lit) {
+                    if (hash((xr * 3 + 5).toInt(), (yr * 3 + 5).toInt(), 71) > 0.75) rgb("#d8d0b4") else rgb("#f6f0d8")
+                } else mix(c, rgb("#3a4460"), 0.25)
+            }
+        }
+        val cl = cloudAt(d)
+        if (cl > 0) {
+            val shade = 0.92 + 0.16 * noise(az / 1.5, el / 0.8, 43)
+            c = mix(c, scale(overcastC, shade), min(1.0, cl * 1.1))
+        }
+        return mix(c, hazeC, haze * 0.6)
     }
 
     private fun placeStars() {
         val cell = 1.5
         val best = HashMap<Long, Pair<Int, Double>>()
         for (k in 0 until n) {
-            if (mat[k] != SKY.toByte()) continue
+            if (mat[k] != SKY.toByte() || veiled[k] || dl > 0.6 || sky.fog) continue
             val d = ray(k % w + 0.5, k / w + 0.5)
             val az = atan2(d.x, d.z) * 180 / PI
             val el = atan2(d.y, sqrt(d.x * d.x + d.z * d.z)) * 180 / PI
             if (el < fell(az) + 0.4) continue
+            if (moonUp && abs(az - MOON_AZ) < 2.5 && abs(el - MOON_EL) < 2.5) continue
             val ca = floor(az / cell).toInt()
             val ce = floor(el / cell).toInt()
             if (hash(ca, ce, 77) > 0.5) continue
@@ -820,8 +957,11 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
             if (pr.second > px * px) continue
             val ca = (key / 100000).toInt()
             val ce = (key % 100000).toInt()
+            // Fewer and fainter in twilight
+            val pw = 0.45 + 0.55 * hash(ca, ce, 3) * hash(ca, ce, 4)
+            if (dl > 0.25 && pw < 0.75) continue
             starIdx.add(pr.first)
-            starPow.add((0.45 + 0.55 * hash(ca, ce, 3) * hash(ca, ce, 4)).toFloat())
+            starPow.add((pw * (1 - smooth(0.2, 0.6, dl) * 0.6)).toFloat())
             starPhase.add((hash(ca, ce, 5) * 2 * PI).toFloat())
         }
     }
@@ -855,20 +995,24 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
         val fa = flicker(t, 1)
         val fb = flicker(t, 2)
         val fc = 0.9 + 0.1 * sin(t * 9.7) + 0.06 * (noise(t * 8, 3.0, 4) - 0.5)
-        val cool = doubleArrayOf(0.72, 0.7, 0.92)
+        val cool = doubleArrayOf(0.72 + 0.26 * dl, 0.7 + 0.28 * dl, 0.92 + 0.08 * dl)
         val warm = doubleArrayOf(1.3, 0.86, 0.52)
+        // Daylight through the windows (or moonlight off the snow); the oil lamp is out by day
+        val winScale = 1.0 + 0.8 * moonLight + dl * 7.0 * (1 - 0.35 * cf) * (1 - 0.5 * haze)
+        val dayAmb = 0.1 * dl
         val levels = 7.0
         val sparkleFrame = floor(t * 8).toInt()
         for (k in 0 until n) {
             val m = mat[k].toInt()
             if (m == SKY) { pixels[k] = base[k]; continue }
             if (m == FIRE) { pixels[k] = fireColor(u[k].toDouble(), v[k].toDouble(), t); continue }
-            val fire = fa * fireA[k] + fb * fireB[k] + fc * candle[k]
-            var l = amb[k] + fire
+            val fire = fa * fireA[k] + fb * fireB[k] + fc * candle[k] + lampOn * lamp[k]
+            val cold = amb[k] * (1 + dayAmb / 0.14) + winScale * winLight[k]
+            var l = cold + fire
             if (m == CANDLE) l += 0.5
             // Banded, dithered light like pixel art
             l = floor(l * levels + dither[k]) / levels
-            val wt = (fire / (amb[k] + fire + 1e-4)).coerceIn(0.0, 1.0)
+            val wt = (fire / (cold + fire + 1e-4)).coerceIn(0.0, 1.0)
             val c = base[k]
             val kr = l * (cool[0] + (warm[0] - cool[0]) * wt)
             val kg = l * (cool[1] + (warm[1] - cool[1]) * wt)
@@ -898,6 +1042,8 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
                 }
             }
         }
+        drawFall(t)
+        drawThermometer()
         drawCandleFlames(t)
         drawLamp(t)
         drawHimmeli(t)
@@ -946,6 +1092,64 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
         }
     }
 
+    /** Snow, sleet or rain falling past the windows (only on the clear glass), slanting with the wind. */
+    private fun drawFall(t: Double) {
+        val f = sky.fall ?: return
+        if (skyX1 < skyX0) return
+        val bw = skyX1 - skyX0 + 1
+        val bh = skyY1 - skyY0 + 1
+        val inten = sky.intensity.coerceIn(0.05, 1.0)
+        val count = (bw * bh * (0.015 + 0.07 * inten)).toInt()
+        val flakeC = tri(rgb("#c8d0e8"), rgb("#e0dcec"), rgb("#ffffff"))
+        val dropC = tri(rgb("#7a88a4"), rgb("#a0a8c0"), rgb("#c4ccd8"))
+        for (q in 0 until count) {
+            val near = hash(q, 1) > 0.6
+            val rain = f == Fall.RAIN || (f == Fall.SLEET && hash(q, 4) > 0.5)
+            val vy = if (rain) (if (near) 75.0 else 50.0) else (if (near) 10.0 else 6.0) * (0.8 + 0.4 * hash(q, 5))
+            val vx = vy * (if (rain) 0.15 else 0.25 + 0.3 * inten)
+            val sway = if (rain) 0.0 else sin(t * 1.6 + q) * 0.9
+            val x = skyX0 + ((hash(q, 2) * bw + vx * t + sway) % bw + bw) % bw
+            val y = skyY0 + ((hash(q, 3) * bh + vy * t) % bh + bh) % bh
+            val len = if (rain) (if (near) 3 else 2) else 1
+            for (s in 0 until len) {
+                val px = floor(x - s * 0.2).toInt()
+                val py = floor(y).toInt() - s
+                if (px < 0 || py < 0 || px >= w || py >= h) continue
+                val k = py * w + px
+                if (mat[k] != SKY.toByte() || frosted[k]) continue
+                pixels[k] = mix(pixels[k], if (rain) dropC else flakeC, if (rain) 0.45 else if (near) 0.95 else 0.7)
+                if (!rain && near && px + 1 < w && mat[k + 1] == SKY.toByte()) pixels[k + 1] = mix(pixels[k + 1], flakeC, 0.6)
+            }
+        }
+    }
+
+    /** Window thermometer outside the big window's right pane: the red column shows the outdoor temperature. */
+    private fun drawThermometer() {
+        val temp = sky.temp
+        if (temp.isNaN()) return
+        val s = project(V(2.44, 1.22, RD + DEPTH_IN_WALL + 0.03)) ?: return
+        val x0 = floor(s[0]).toInt() - 1
+        val y0 = floor(s[1]).toInt() - 10
+        val plate = mix(tri(rgb("#6e6c78"), rgb("#a8a4b4"), rgb("#ecece6")), rgb("#a08060"), 0.15 * (1 - dl))
+        val tube = tri(rgb("#8a8a94"), rgb("#c0bec8"), rgb("#f8f8f4"))
+        val red = tri(rgb("#8a1a20"), rgb("#b02028"), rgb("#d8242e"))
+        // -40…+30 °C over the tube's 9 pixels
+        val top = (8 - ((temp + 40) / 70 * 8)).toInt().coerceIn(0, 8)
+        for (r in 0 until 11) for (q in 0 until 3) {
+            val c = when {
+                r >= 9 -> if (q == 1 || r == 9) red else plate
+                q == 1 -> if (r >= top) red else tube
+                // Marks at +20, 0 (darker) and -20
+                else -> if (q == 0 && r == 3) scale(plate, 0.5) else if (q == 0 && (r == 1 || r == 6)) scale(plate, 0.75) else plate
+            }
+            val x = x0 + q
+            val y = y0 + r
+            if (x < 0 || y < 0 || x >= w || y >= h) continue
+            val k = y * w + x
+            if (mat[k] == SKY.toByte() && !frosted[k]) pixels[k] = c
+        }
+    }
+
     private val lampSprite = arrayOf(
         "..g..",
         ".gYg.",
@@ -963,12 +1167,13 @@ class CabinInterior(val w: Int, val h: Int, private val dog: Boolean = false) {
         val x0 = floor(s[0]).toInt() - 2
         val y0 = floor(s[1]).toInt() - 7
         val glow = 0.9 + 0.1 * sin(t * 3.1)
+        val lit = lampOn > 0.5
         for ((r, row) in lampSprite.withIndex()) for ((q, ch) in row.withIndex()) {
             val c = when (ch) {
                 'g' -> rgb("#d8b060")
-                'Y' -> scale(rgb("#ffe7a0"), glow)
-                'W' -> rgb("#fffbe8")
-                'O' -> rgb("#ffb347")
+                'Y' -> if (lit) scale(rgb("#ffe7a0"), glow) else rgb("#b8b4a8")
+                'W' -> if (lit) rgb("#fffbe8") else rgb("#9a968c")
+                'O' -> if (lit) rgb("#ffb347") else rgb("#8a8478")
                 'b' -> rgb("#a07830")
                 else -> continue
             }

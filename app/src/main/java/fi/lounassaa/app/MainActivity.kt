@@ -79,7 +79,7 @@ class MainActivity : PanelActivity() {
                 Theme.setTinsel(this, Theme.tinsel(this)) // rebuild the main view
                 toast(if (on) "Testipainike näkyvissä" else "Testipainike piilotettu")
             },
-            android.view.View(this),
+            button("Mökin sää") { chooseCabinWeather() },
         ))
 
         col.addView(title("Virheet"))
@@ -96,6 +96,20 @@ class MainActivity : PanelActivity() {
     }
 
     /** Theme list. Later a seasonal button in the main view will offer the theme of the season. */
+    /** The cabin's windows: the real weather, or a fixed sky for trying them out. */
+    private fun chooseCabinWeather() {
+        val labels = (listOf("Oikea sää") + CabinSky.PRESETS.map { it.first }).toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Mökin sää")
+            .setSingleChoiceItems(labels, Prefs.cabinWeather(this)) { d, i ->
+                Prefs.setCabinWeather(this, i)
+                toast("Mökin sää: ${labels[i]}")
+                d.dismiss()
+            }
+            .setNegativeButton("Sulje", null)
+            .show()
+    }
+
     private fun chooseTheme() {
         val themes = ThemeId.values()
         val labels = themes.map { t ->

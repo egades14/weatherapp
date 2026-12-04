@@ -133,3 +133,36 @@ class PerDayTest {
         assertEquals(-21.0, days[1].min, 0.001)
     }
 }
+
+class CabinSkyTest {
+    @Test
+    fun sunElevationAtNoonAndMidnight() {
+        // Helsinki, midsummer: about 53° at solar noon, just below the horizon at midnight
+        val noon = java.time.Instant.parse("2026-06-21T10:20:00Z").toEpochMilli()
+        val e = Sun.elevation(noon, 60.17, 24.94)
+        assertTrue("noon $e", e in 51.0..54.0)
+        val night = java.time.Instant.parse("2026-06-21T22:20:00Z").toEpochMilli()
+        assertTrue("midnight", Sun.elevation(night, 60.17, 24.94) in -8.0..0.0)
+        // Äkäslompolo in December: the sun stays below the horizon at noon
+        val kaamos = java.time.Instant.parse("2026-12-20T10:00:00Z").toEpochMilli()
+        assertTrue("kaamos", Sun.elevation(kaamos, 67.6, 24.15) < 0)
+    }
+
+    @Test
+    fun moonPhase() {
+        // Full moon 24.12.2026 ~01:28 UTC, new moon 9.12.2026 ~00:52 UTC
+        val full = CabinSky.moonPhase(java.time.Instant.parse("2026-12-24T01:28:00Z").toEpochMilli())
+        assertTrue("full $full", kotlin.math.abs(full - 0.5) < 0.04)
+        val new = CabinSky.moonPhase(java.time.Instant.parse("2026-12-09T00:52:00Z").toEpochMilli())
+        assertTrue("new $new", new < 0.04 || new > 0.96)
+    }
+
+    @Test
+    fun everyPresetRenders() {
+        for ((name, sky) in CabinSky.PRESETS) {
+            val ci = CabinInterior(64, 40, false, sky)
+            ci.render(0.7)
+            assertTrue(name, ci.pixels.toSet().size > 20)
+        }
+    }
+}

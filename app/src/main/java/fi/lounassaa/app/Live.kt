@@ -68,6 +68,9 @@ object Prefs {
         sp(c).edit().putLong("backupResultAt", at).putString("backupResult", text).apply()
     /** Test button in the main view's corner (Christmas timers to 3 s). */
     fun testButton(c: Context) = sp(c).getBoolean("testButton", true)
+    /** The cabin's weather: 0 the real one, otherwise a fixed sky from [CabinSky.PRESETS] (index + 1). */
+    fun cabinWeather(c: Context) = sp(c).getInt("cabinWeather", 0)
+    fun setCabinWeather(c: Context, v: Int) = sp(c).edit().putInt("cabinWeather", v).apply()
     fun setTestButton(c: Context, v: Boolean) = sp(c).edit().putBoolean("testButton", v).apply()
     fun tinsel(c: Context) = sp(c).getBoolean("tinsel", false)
     fun setTinsel(c: Context, v: Boolean) = sp(c).edit().putBoolean("tinsel", v).apply()

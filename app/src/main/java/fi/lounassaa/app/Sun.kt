@@ -90,6 +90,16 @@ object Sun {
         return minutes
     }
 
+    /** The sun's elevation in degrees (geometric, no refraction) at [ms] for [lat], [lon]. */
+    fun elevation(ms: Long, lat: Double, lon: Double): Double {
+        val t = julianCentury(ms / 86_400_000.0 + 2440587.5)
+        val dec = declination(t)
+        val minutesUtc = Math.floorMod(ms, 86_400_000L) / 60_000.0
+        val ha = (minutesUtc + equationOfTime(t) + 4 * lon) / 4 - 180
+        val cosZ = sin(rad(lat)) * sin(rad(dec)) + cos(rad(lat)) * cos(rad(dec)) * cos(rad(ha))
+        return 90 - deg(acos(cosZ.coerceIn(-1.0, 1.0)))
+    }
+
     fun day(date: LocalDate, lat: Double, lon: Double): SunDay {
         val jd0 = date.toEpochDay() + 2440587.5
         val noon = julianCentury(jd0 + (720.0 - 4.0 * lon) / 1440.0)

@@ -484,7 +484,48 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         if (o.busy) return
         val top = s.bottom - PixelArt.height(PixelArt.CABIN) * s.px
         val r = toOverlay(chart, android.graphics.RectF(s.left, top, s.left + 1f, s.bottom), o)
-        o.enter(CabinScene(s.px, r.left, r.bottom), dogRun?.inCabin == true)
+        o.enter(CabinScene(s.px, r.left, r.bottom), dogRun?.inCabin == true, cabinSky())
+    }
+
+    /**
+     * The weather for the cabin's windows, now: daylight from the sun's elevation at the place, clouds and
+     * fog from the forecast symbol, precipitation from radar or forecast, the moon's phase, the outdoor
+     * sensor (or the forecast) on the thermometer. A fixed sky from the Dev page wins.
+     */
+    private fun cabinSky(): CabinSky {
+        val now = System.currentTimeMillis()
+        val preset = Prefs.cabinWeather(ctx)
+        CabinSky.PRESETS.getOrNull(preset - 1)?.let { return it.second }
+        val lat = Prefs.lat(ctx)
+        val lon = Prefs.lon(ctx)
+        val db = Db.get(ctx)
+        val latest = db.latestForecastFetch(lat, lon)
+        val fc = if (latest > 0) db.forecast(latest, now - 2 * 3600_000L, now + 3 * 3600_000L) else emptyList()
+        val cur = fc.lastOrNull { it.ts <= now } ?: fc.firstOrNull()
+        val sym = cur?.symbol ?: ""
+        val nc = Weather.nowcast?.takeIf { kotlin.math.abs(it.lat - lat) < 0.001 && kotlin.math.abs(it.lon - lon) < 0.001 }
+        val mm = Weather.precipNow(nc, fc, now) ?: cur?.precip ?: 0.0
+        val fog = sym.startsWith("fog")
+        val wet = mm >= 0.05 || listOf("rain", "snow", "sleet", "drizzle").any { sym.contains(it) }
+        val cloud = when {
+            fog || wet || sym.startsWith("cloudy") -> 1.0
+            sym.startsWith("clearsky") -> 0.0
+            sym.startsWith("fair") -> 0.25
+            sym.startsWith("partlycloudy") -> 0.55
+            else -> 0.4
+        }
+        val fall = if (!wet) null else when (Weather.kindFor(sym, cur?.temp ?: Double.NaN)) {
+            PrecipKind.SNOW -> Fall.SNOW
+            PrecipKind.SLEET -> Fall.SLEET
+            PrecipKind.RAIN -> Fall.RAIN
+        }
+        val o = Prefs.outdoor(ctx)?.let { Live.latest[it] }
+        val temp = if (o != null && now - o.ts < Health.SENSOR_STALE_MS) o.r.tempC else Weather.tempAt(fc, now) ?: Double.NaN
+        return CabinSky(
+            Sun.elevation(now, lat, lon), cloud, fog, fall,
+            if (wet) kotlin.math.sqrt(maxOf(mm, 0.1) / 4).coerceIn(0.1, 1.0) else 0.0,
+            CabinSky.moonPhase(now), temp,
+        )
     }
 
     /** Test button: every pending Christmas timer runs out in three seconds. */

@@ -52,8 +52,8 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
 
     private val leave = Runnable { if (phase == Phase.INSIDE || phase == Phase.FADE_IN) begin(Phase.FADE_OUT) }
 
-    /** [s] the cabin in this view's coordinates; [dog] whether the dog is in the cabin just now. */
-    fun enter(s: CabinScene, dog: Boolean) {
+    /** [s] the cabin in this view's coordinates; [dog] whether the dog is in the cabin just now; [sky] the weather outside. */
+    fun enter(s: CabinScene, dog: Boolean, sky: CabinSky) {
         if (busy || width == 0) return
         scene = s
         dogInside = dog
@@ -65,7 +65,7 @@ class CabinVisitOverlay(ctx: Context) : View(ctx) {
         val ih = (height + pixelScale - 1) / pixelScale
         // The room is ray cast once; that takes a moment, so it is done while the cabin grows
         Thread {
-            try { ready = CabinInterior(iw, ih, dog) } catch (e: Throwable) { failed = true }
+            try { ready = CabinInterior(iw, ih, dog, sky) } catch (e: Throwable) { failed = true }
         }.start()
         onVisit?.invoke(true)
         begin(Phase.OPEN)
