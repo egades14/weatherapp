@@ -1300,8 +1300,8 @@ class BellsView(ctx: Context) : View(ctx) {
             BirdState.HOP -> postDelayed({ if (bird == BirdState.HOP) birdTo(BirdState.PERCH) }, HOP_MS)
             BirdState.PERCH -> postDelayed(leaveRun, PERCH_MS)
             BirdState.FLY -> {
-                // Off in a random direction, mostly upwards
-                val a = Math.toRadians(-165.0 + rnd.nextDouble() * 150.0)
+                // Off in any direction
+                val a = rnd.nextDouble() * 2 * Math.PI
                 flyDx = Math.cos(a)
                 flyDy = Math.sin(a)
                 postDelayed({ if (bird == BirdState.FLY) { birdTo(BirdState.HIDDEN); scheduleBird() } }, FLY_MS)
