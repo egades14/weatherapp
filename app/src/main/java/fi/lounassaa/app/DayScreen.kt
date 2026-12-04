@@ -1165,10 +1165,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val zone = java.time.ZoneId.systemDefault()
         sunLine?.text = Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone)
         val past = db.pastForecast(start, now, lat, lon)
+        val au = Aurora.hours(ctx, start, end, now)
         val cd = ChartData(
             start, end, now, measured, fc, indoor,
             Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
-            past, Aurora.hours(ctx, start, end, now),
+            past, au.first, au.second,
         )
         chart.data = cd
         indoorChart?.data = cd
@@ -1225,8 +1226,9 @@ class ChartData(
     val sunEvents: List<Pair<Long, Boolean>> = emptyList(),
     /** Past hours: the forecast as it stood before each hour. */
     val pastForecast: List<FcPoint> = emptyList(),
-    /** Northern lights per hour start, 1 possible / 2 likely: observed in the past, forecast ahead. */
+    /** Northern lights per hour start, 1 possible / 2 likely: observed (up to now) and forecast (from now on). */
     val aurora: Map<Long, Int> = emptyMap(),
+    val auroraForecast: Map<Long, Int> = emptyMap(),
 )
 
 /** History: daily highest (reddish) and lowest (bluish) when shown as lines. */
@@ -1413,7 +1415,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
      * level, or nothing) instead of starting and stopping on the hour.
      */
     private fun drawAurora(c: Canvas, d: ChartData, left: Float, right: Float, top: Float, bottom: Float) {
-        if (d.aurora.isEmpty()) return
+        if (d.aurora.isEmpty() && d.auroraForecast.isEmpty()) return
         val plotH = bottom - top
         val key = top * 100_000f + plotH
         val clamp = android.graphics.Shader.TileMode.CLAMP
@@ -1430,9 +1432,10 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         val step = ui.pxF(3f)
         val hour = 3600_000L
         val blend = 12 * 60_000L
-        fun lvl(h: Long) = (d.aurora[h] ?: 0).toFloat()
+        fun ease(f: Float) = f.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
         // Level as a smooth value: each hour's level, easing into the next over a few minutes either side
-        fun level(t: Long): Float {
+        fun smooth(m: Map<Long, Int>, t: Long): Float {
+            fun lvl(h: Long) = (m[h] ?: 0).toFloat()
             val h = t - Math.floorMod(t, hour)
             val into = t - h
             val (a, b, f) = when {
@@ -1440,8 +1443,13 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 into > hour - blend -> Triple(lvl(h), lvl(h + hour), (into - (hour - blend)) / (2f * blend))
                 else -> return lvl(h)
             }
-            val e = f * f * (3 - 2 * f)
-            return a + (b - a) * e
+            return a + (b - a) * ease(f)
+        }
+        // Up to now what was observed, after it the forecast; the two meet softly at now
+        fun level(t: Long): Float {
+            val o = smooth(d.aurora, t)
+            val f = smooth(d.auroraForecast, t)
+            return o + (f - o) * ease(0.5f + (t - d.now) / (2f * blend))
         }
         // Darkness the same way: fading in after sunset and out before sunrise
         fun darkness(t: Long): Float {
@@ -1670,7 +1678,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             }
         }
         // Northern lights in the legend when the chart shows them
-        if (d.aurora.keys.any { hr -> hr < d.end && hr + 3600_000L > d.start && d.dark.any { hr + 3600_000L > it.first && hr < it.second } }) {
+        if ((d.aurora.keys + d.auroraForecast.keys).any { hr -> hr < d.end && hr + 3600_000L > d.start && d.dark.any { hr + 3600_000L > it.first && hr < it.second } }) {
             val sq = ui.pxF(12f)
             auroraPaint.shader = null
             // Swatch: green rising into violet, as in the veil

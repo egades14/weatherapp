@@ -139,21 +139,27 @@ object Aurora {
     }
 
     /**
-     * Level per hour from [start] to [end] (hour starts): past hours from observations (their highest
-     * level), hours from now on from the forecast. No observation: 0.
+     * Levels per hour start from [start] to [end]: observed (highest observation in the hour, up to
+     * now) and forecast (from the current hour on). Hours without either are left out.
      */
-    fun hours(c: Context, start: Long, end: Long, now: Long): Map<Long, Int> {
+    fun hours(c: Context, start: Long, end: Long, now: Long): Pair<Map<Long, Int>, Map<Long, Int>> {
         val obs = Db.get(c).auroraSince(start)
         val kp = kpForecast(c)
-        val out = HashMap<Long, Int>()
+        val seen = HashMap<Long, Int>()
+        val ahead = HashMap<Long, Int>()
         var h = start - Math.floorMod(start, 3600_000L)
         while (h < end) {
-            val seen = obs.filter { it.first >= h && it.first < h + 3600_000L }.maxOfOrNull { it.second }
-            val lvl = if (h + 3600_000L <= now) seen ?: 0 else maxOf(seen ?: 0, forecastLevel(c, maxOf(h, now), kp))
-            if (lvl > 0) out[h] = lvl
+            if (h <= now) {
+                val o = obs.filter { it.first >= h && it.first < h + 3600_000L }.maxOfOrNull { it.second } ?: 0
+                if (o > 0) seen[h] = o
+            }
+            if (h + 3600_000L > now) {
+                val f = forecastLevel(c, maxOf(h, now), kp)
+                if (f > 0) ahead[h] = f
+            }
             h += 3600_000L
         }
-        return out
+        return seen to ahead
     }
 
     // ---------- fetching ----------
