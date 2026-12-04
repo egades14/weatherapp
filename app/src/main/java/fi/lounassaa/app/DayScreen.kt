@@ -169,20 +169,28 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun buildRoot(): View {
         val frame = object : android.widget.FrameLayout(ctx) {
             private var knocked: SnowCapDrawable? = null
+            private var rung: BellsView? = null
 
-            // A tap on a card's snow cap knocks the snow off that card; nothing under it reacts
+            // The bells (they hang over the cards' edges) take a tap first, then a card's snow cap: the
+            // snow falls off that card; nothing under them reacts
             override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
                 if (e.actionMasked != android.view.MotionEvent.ACTION_DOWN) return false
-                knocked = capAt(e.x, e.y, this)
-                return knocked != null
+                rung = bellsAt(e.x, e.y, this)
+                knocked = if (rung == null) capAt(e.x, e.y, this) else null
+                return rung != null || knocked != null
             }
 
             @android.annotation.SuppressLint("ClickableViewAccessibility")
             override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-                val cap = knocked ?: return super.onTouchEvent(e)
+                if (rung == null && knocked == null) return super.onTouchEvent(e)
                 when (e.actionMasked) {
-                    android.view.MotionEvent.ACTION_UP -> { cap.knock(); knocked = null }
-                    android.view.MotionEvent.ACTION_CANCEL -> knocked = null
+                    android.view.MotionEvent.ACTION_UP -> {
+                        rung?.let { b -> val p = toView(b, e.x, e.y, this); b.tap(p.first, p.second) }
+                        knocked?.knock()
+                        rung = null
+                        knocked = null
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> { rung = null; knocked = null }
                 }
                 return true
             }
@@ -480,6 +488,21 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     }
 
     /** Test button: every pending Christmas timer runs out in three seconds. */
+    /** ([x], [y]) in [root] as coordinates in [v]. */
+    private fun toView(v: View, x: Float, y: Float, root: View): Pair<Float, Float> {
+        val r = toOverlay(root, android.graphics.RectF(x, y, x, y), v)
+        return r.left to r.top
+    }
+
+    /** The bells, if ([x], [y]) in [root] is on them (not on their see-through gaps); not while something is open on top. */
+    private fun bellsAt(x: Float, y: Float, root: View): BellsView? {
+        val b = bells ?: return null
+        if (::overlay.isInitialized && overlay.visibility == View.VISIBLE) return null
+        if (cabinVisit?.busy == true) return null
+        val p = toView(b, x, y, root)
+        return if (b.hits(p.first, p.second)) b else null
+    }
+
     /** The intact snow cap of a shown card at ([x], [y]) in [root], if any (not while something is open on top). */
     private fun capAt(x: Float, y: Float, root: View): SnowCapDrawable? {
         if (::overlay.isInitialized && overlay.visibility == View.VISIBLE) return null
@@ -674,7 +697,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         // Christmas: bells and spruce sprigs left of the buttons when at most one warning is shown
         bells = if (Theme.christmas && ui.mode != LayoutMode.COMPACT) BellsView(ctx).apply { visibility = View.GONE } else null
         bells?.let {
-            header.addView(it, LinearLayout.LayoutParams(ui.px(196f), ui.px(80f)).apply { rightMargin = ui.px(48f) })
+            header.addView(it, LinearLayout.LayoutParams(ui.px(280f), ui.px(80f)).apply { rightMargin = ui.px(24f) })
             // Drawn over the cards below where it reaches past the header
             header.outlineProvider = null
             header.translationZ = ui.pxF(2f)

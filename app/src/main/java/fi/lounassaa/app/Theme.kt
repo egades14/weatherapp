@@ -1244,8 +1244,8 @@ class BellsView(ctx: Context) : View(ctx) {
     private var birdSeed = 0
     private var flyDx = 0.0
     private var flyDy = 0.0
-    private var lastX = 0f
-    private var lastY = 0f
+    /** When the bird sings its next notes (uptime ms), while it is out. */
+    private val songs = ArrayList<Long>()
     private val rnd = java.util.Random()
     private val appear = Runnable { birdTo(BirdState.PEEK) }
     private val leaveRun = Runnable {
@@ -1260,6 +1260,8 @@ class BellsView(ctx: Context) : View(ctx) {
         val NOTES = arrayOf(
             arrayOf("..GG.", "..G.G", "..G..", "..G..", ".GG..", "GGG..", "GG..."),
             arrayOf("..GGGGG", "..G...G", "..G...G", "..G...G", ".GG..GG", "GGG.GGG", "GG..GG."),
+            // The bird's: small
+            arrayOf("..GG", "..G.", "..G.", "GGG.", "GG.."),
         )
         const val NOTE_LIFE = 1900L
         const val NEEDLE_LIFE = 1400L
@@ -1286,6 +1288,13 @@ class BellsView(ctx: Context) : View(ctx) {
         birdAt = android.os.SystemClock.uptimeMillis()
         birdSeed = rnd.nextInt(10_000)
         removeCallbacks(leaveRun)
+        songs.clear()
+        if (s == BirdState.PEEK || s == BirdState.PERCH) {
+            // A few notes at random moments while it is out
+            val n = 2 + rnd.nextInt(3)
+            for (i in 0 until n) songs.add(birdAt + 1200L + rnd.nextInt(7500))
+            songs.sort()
+        }
         when (s) {
             BirdState.PEEK -> postDelayed(leaveRun, PEEK_MS)
             BirdState.HOP -> postDelayed({ if (bird == BirdState.HOP) birdTo(BirdState.PERCH) }, HOP_MS)
@@ -1353,40 +1362,59 @@ class BellsView(ctx: Context) : View(ctx) {
     }
 
     init {
-        // A tap rings the bells: they swing and knock together, notes fly out, a couple of needles drop
         scheduleBird()
-        setOnClickListener {
-            val now = android.os.SystemClock.uptimeMillis()
-            // On the bird: it hops onto the sprig, or if already there, flies off
-            val pose = birdPose(now)
-            val px = maxOf(1, width / BellsArt.W)
-            val ax = (lastX - (width - BellsArt.W * px) / 2f) / px
-            val ay = lastY / px
-            if (pose != null && ax in pose.x - 3f..pose.x + BellsArt.BIRD_W + 3f && ay in pose.y - 3f..minOf(pose.y + BellsArt.BIRD_H, pose.clipY) + 3f) {
-                if (bird == BirdState.PEEK) birdTo(BirdState.HOP) else if (bird == BirdState.PERCH) birdTo(BirdState.FLY)
-                return@setOnClickListener
-            }
-            ringAt = now
-            taps++
-            val sw = bellSwing(0.0)
-            for (i in 0 until 4) {
-                val left = i % 2 == 0
-                val m = art.mouth(left, if (left) sw[0] else sw[1])
-                val side = if (left) -1.0 else 1.0
-                bits.add(Bit(m[0], m[1] - 4, side * (4.0 + 3 * i), -(15.0 + 4 * (i % 3)), now + i * 320L, i % 2, null))
-            }
-            for (nd in art.drop(2, taps)) bits.add(Bit(nd.midX, nd.midY, (nd.midX - 32) * 0.12, -4.0, now + 120, -1, nd))
-            removeCallbacks(regrow)
-            postDelayed(regrow, 2 * 60_000L)
-            invalidate()
-        }
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { lastX = e.x; lastY = e.y }
-        return super.onTouchEvent(e)
+    /** Art pixel under ([x], [y]) in this view's coordinates (may lie below the view: the art reaches past it). */
+    private fun artAt(x: Float, y: Float): Pair<Float, Float> {
+        val px = maxOf(1, width / BellsArt.W)
+        return ((x - (width - BellsArt.W * px) / 2f) / px) to (y / px)
     }
+
+    private fun onBird(x: Float, y: Float): Boolean {
+        val pose = birdPose(android.os.SystemClock.uptimeMillis()) ?: return false
+        val (ax, ay) = artAt(x, y)
+        return ax in pose.x - 3f..pose.x + BellsArt.BIRD_W + 3f && ay in pose.y - 3f..minOf(pose.y + BellsArt.BIRD_H, pose.clipY) + 3f
+    }
+
+    /** Whether ([x], [y]) is on the bells, sprigs, bow or bird (not their see-through gaps). */
+    fun hits(x: Float, y: Float): Boolean {
+        if (!isShown) return false
+        if (onBird(x, y)) return true
+        val (ax, ay) = artAt(x, y)
+        for (dy in -1..1) for (dx in -1..1) {
+            val q = kotlin.math.floor(ax).toInt() + dx
+            val r = kotlin.math.floor(ay).toInt() + dy
+            if (q in 0 until BellsArt.W && r in 0 until BellsArt.H && art.pixels[r * BellsArt.W + q] != 0) return true
+        }
+        return false
+    }
+
+    /**
+     * A tap at ([x], [y]): on the bird it hops onto the sprig (or, already there, flies off); elsewhere the
+     * bells ring: they swing and knock together, notes fly out, a couple of needles drop.
+     */
+    fun tap(x: Float, y: Float) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (onBird(x, y)) {
+            if (bird == BirdState.PEEK) birdTo(BirdState.HOP) else if (bird == BirdState.PERCH) birdTo(BirdState.FLY)
+            return
+        }
+        ringAt = now
+        taps++
+        val sw = bellSwing(0.0)
+        for (i in 0 until 4) {
+            val left = i % 2 == 0
+            val m = art.mouth(left, if (left) sw[0] else sw[1])
+            val side = if (left) -1.0 else 1.0
+            bits.add(Bit(m[0], m[1] - 4, side * (4.0 + 3 * i), -(15.0 + 4 * (i % 3)), now + i * 320L, i % 2, null))
+        }
+        for (nd in art.drop(2, taps)) bits.add(Bit(nd.midX, nd.midY, (nd.midX - 32) * 0.12, -4.0, now + 120, -1, nd))
+        removeCallbacks(regrow)
+        postDelayed(regrow, 2 * 60_000L)
+        invalidate()
+    }
+
 
     override fun onDetachedFromWindow() {
         removeCallbacks(regrow)
@@ -1409,7 +1437,15 @@ class BellsView(ctx: Context) : View(ctx) {
         val sw = bellSwing(t)
         // The sprigs shiver for a moment
         val shake = if (t in 0.0..0.5 && ((t * 24).toInt() % 2 == 1)) 1 else 0
-        art.render(sw[0], sw[1], sw[2], sw[3], shake, birdPose(now))
+        val pose = birdPose(now)
+        art.render(sw[0], sw[1], sw[2], sw[3], shake, pose)
+        // The bird sings: small notes from its beak
+        if (pose != null && songs.isNotEmpty() && now >= songs[0]) {
+            songs.removeAt(0)
+            val left = pose.flip
+            val bx = pose.x + if (left) -1.0 else BellsArt.BIRD_W.toDouble()
+            bits.add(Bit(bx, pose.y - 2.0, if (left) -5.0 else 5.0, -11.0, now, 2, null))
+        }
         bmp.setPixels(art.pixels, 0, BellsArt.W, 0, 0, BellsArt.W, BellsArt.H)
         val ox = ((width - BellsArt.W * px) / 2).toFloat()
         val oy = 0f
@@ -1442,7 +1478,9 @@ class BellsView(ctx: Context) : View(ctx) {
                 val glyph = NOTES[b.note]
                 val gx = kotlin.math.floor(x).toFloat()
                 val gy = kotlin.math.floor(y).toFloat()
-                for ((layer, color) in listOf(1 to Color.parseColor("#3a2606"), 0 to Color.parseColor("#ffe08a"))) {
+                val colors = if (b.note == 2) listOf(1 to Color.parseColor("#1c2430"), 0 to Color.parseColor("#e8f0ff"))
+                else listOf(1 to Color.parseColor("#3a2606"), 0 to Color.parseColor("#ffe08a"))
+                for ((layer, color) in colors) {
                     dot.color = color
                     dot.alpha = (255 * fade).toInt()
                     for ((r, row) in glyph.withIndex()) for ((q, ch) in row.withIndex()) {
