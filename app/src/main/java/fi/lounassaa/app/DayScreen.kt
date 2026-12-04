@@ -59,7 +59,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private lateinit var date: TextView
     private lateinit var outTemp: TextView
     private lateinit var updateButton: Button
-    private var bells: View? = null
+    private var bells: BellsView? = null
     private var smokeOverlay: SmokeOverlayView? = null
     private var beamOverlay: BeamOverlayView? = null
     private var lastStarTap = 0L
@@ -497,6 +497,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         indoorChart?.fastForward()
         sleighView?.fastForward()
         dogRun?.fastForward()
+        bells?.fastForward()
         if (lastStarTap != 0L) lastStarTap = System.currentTimeMillis() - 10 * 60_000L + 3000L
         android.widget.Toast.makeText(ctx, "Ajastimet: 3 s", android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -673,7 +674,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         // Christmas: bells and spruce sprigs left of the buttons when at most one warning is shown
         bells = if (Theme.christmas && ui.mode != LayoutMode.COMPACT) BellsView(ctx).apply { visibility = View.GONE } else null
         bells?.let {
-            header.addView(it, LinearLayout.LayoutParams(ui.px(140f), ui.px(80f)).apply { rightMargin = ui.px(64f) })
+            header.addView(it, LinearLayout.LayoutParams(ui.px(196f), ui.px(80f)).apply { rightMargin = ui.px(48f) })
+            // Drawn over the cards below where it reaches past the header
+            header.outlineProvider = null
+            header.translationZ = ui.pxF(2f)
             // Notes and needles fly past its edges
             snowViews.add(it)
         }

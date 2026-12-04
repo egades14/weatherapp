@@ -49,6 +49,29 @@ class BellsArt {
             "..KrK.....KrK..",
             "..KK.......KK..",
         )
+        /** A great tit facing right: black head, white cheek, olive back, blue-grey wing, yellow front. */
+        val BIRD = arrayOf(
+            "....KKKK...",
+            "...KBBBBK..",
+            "..KBBBBEBK.",
+            "..KBWWWBBKk",
+            ".KGBWWWWBK.",
+            "KbGGBBYYYK.",
+            "KbbGGYBYYK.",
+            ".KbbGYBYK..",
+            "..KKKYBK...",
+            "....K.K....",
+        )
+        /** Wing pixels over the body when flying: raised, then lowered. */
+        val WING_UP = listOf(3 to -2, 4 to -2, 2 to -1, 3 to -1, 4 to -1, 5 to -1, 3 to 0, 4 to 0, 5 to 0, 4 to 1, 5 to 1)
+        val WING_DOWN = listOf(4 to 6, 5 to 6, 3 to 7, 4 to 7, 5 to 7, 2 to 8, 3 to 8, 4 to 8, 2 to 9, 3 to 9)
+        val BIRD_COLORS = mapOf(
+            'K' to rgb("#141210"), 'B' to rgb("#1c1c1e"), 'W' to rgb("#f4f2ea"), 'E' to rgb("#e8e8e8"), 'k' to rgb("#4a4642"),
+            'G' to rgb("#7a9440"), 'b' to rgb("#6a86a8"), 'Y' to rgb("#f2d23c"),
+        )
+        val BIRD_W = BIRD[0].length
+        val BIRD_H = BIRD.size
+
         private val BOW_COLORS = mapOf('K' to rgb("#1a1410"), 'R' to rgb("#d2283c"), 'r' to rgb("#8e1525"), 'W' to rgb("#ff8a8a"))
     }
 
@@ -58,6 +81,31 @@ class BellsArt {
         val midX get() = (x0 + x1) / 2
         val midY get() = (y0 + y1) / 2
         val angle get() = kotlin.math.atan2(y1 - y0, x1 - x0)
+    }
+
+    /**
+     * The bird's pose: top-left at ([x], [y]) art pixels, [flip] faces left; [behind] the sprigs, drawn only
+     * above [clipY]; [wing] 0 folded, 1 up, 2 down; [hop] the body raised a pixel (a little bob).
+     */
+    class Bird(val x: Int, val y: Int, val flip: Boolean, val behind: Boolean, val clipY: Int = H, val wing: Int = 0)
+
+    /** Calls [put] for each pixel of the bird in [pose]. */
+    fun birdPixels(pose: Bird, put: (Int, Int, Int) -> Unit) {
+        for ((r, row) in BIRD.withIndex()) for ((q, ch) in row.withIndex()) {
+            if (pose.wing != 0 && r == BIRD_H - 1) continue
+            val c = BIRD_COLORS[ch] ?: continue
+            val x = pose.x + if (pose.flip) BIRD_W - 1 - q else q
+            put(x, pose.y + r, c)
+        }
+        val wing = when (pose.wing) { 1 -> WING_UP; 2 -> WING_DOWN; else -> emptyList() }
+        for ((q, r) in wing) {
+            val x = pose.x + if (pose.flip) BIRD_W - 1 - q else q
+            put(x, pose.y + r, if ((q + r) % 3 == 0) BIRD_COLORS.getValue('K') else BIRD_COLORS.getValue('b'))
+        }
+    }
+
+    private fun drawBird(pose: Bird) = birdPixels(pose) { x, y, c ->
+        if (x in 0 until W && y in 0 until H && y < pose.clipY) pixels[y * W + x] = c
     }
 
     val pixels = IntArray(W * H)
@@ -198,12 +246,13 @@ class BellsArt {
     }
 
     /** Draws the bells at angles [aL], [aR] (radians) with clappers off by [clapL], [clapR]; sprigs shifted [shake]. */
-    fun render(aL: Double, aR: Double, clapL: Double, clapR: Double, shake: Int = 0) {
+    fun render(aL: Double, aR: Double, clapL: Double, clapR: Double, shake: Int = 0, bird: Bird? = null) {
         if (sprigDirty) buildSprigs()
         pixels.fill(0)
+        if (bird != null && bird.behind) drawBird(bird)
         for (y in 0 until H) for (x in 0 until W) {
             val sx = x - shake
-            if (sx in 0 until W) pixels[y * W + x] = sprigBuf[y * W + sx]
+            if (sx in 0 until W && sprigBuf[y * W + sx] != 0) pixels[y * W + x] = sprigBuf[y * W + sx]
         }
         // Bells: the left one first, the right one in front of it; each with a dark outline
         val bell = IntArray(W * H)
@@ -236,6 +285,7 @@ class BellsArt {
             if (x in 0 until W && y in 0 until H) pixels[y * W + x] = c
         }
         for ((cx, cy) in listOf(23 to 9, 25 to 11, 21 to 11, 41 to 9, 43 to 11)) berry(cx, cy)
+        if (bird != null && !bird.behind) drawBird(bird)
     }
 
     private fun berry(cx: Int, cy: Int) {

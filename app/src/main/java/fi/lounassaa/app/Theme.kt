@@ -1236,6 +1236,26 @@ class BellsView(ctx: Context) : View(ctx) {
     private val bits = ArrayList<Bit>()
     private val regrow = Runnable { art.regrow(); invalidate() }
 
+    // A great tit now and then peeks out from behind the right sprig; a tap makes it hop onto the sprig,
+    // and after a while it flies off
+    private enum class BirdState { HIDDEN, PEEK, HOP, PERCH, FLY }
+    private var bird = BirdState.HIDDEN
+    private var birdAt = 0L
+    private var birdSeed = 0
+    private var flyDx = 0.0
+    private var flyDy = 0.0
+    private var lastX = 0f
+    private var lastY = 0f
+    private val rnd = java.util.Random()
+    private val appear = Runnable { birdTo(BirdState.PEEK) }
+    private val leaveRun = Runnable {
+        when (bird) {
+            BirdState.PEEK -> { birdTo(BirdState.HIDDEN); scheduleBird() }
+            BirdState.PERCH -> birdTo(BirdState.FLY)
+            else -> {}
+        }
+    }
+
     private companion object {
         val NOTES = arrayOf(
             arrayOf("..GG.", "..G.G", "..G..", "..G..", ".GG..", "GGG..", "GG..."),
@@ -1243,12 +1263,107 @@ class BellsView(ctx: Context) : View(ctx) {
         )
         const val NOTE_LIFE = 1900L
         const val NEEDLE_LIFE = 1400L
+        const val RISE = 600L
+        const val PEEK_MS = 10_000L
+        const val HOP_MS = 450L
+        const val PERCH_MS = 10_000L
+        const val FLY_MS = 2200L
+        // Art positions: peeking behind the right sprig (hidden below [PEEK_CLIP]), perched on it
+        const val PEEK_X = 53
+        const val PEEK_Y = 4
+        const val PEEK_CLIP = 13
+        const val PERCH_X = 45
+        const val PERCH_Y = 1
     }
 
-    init {
+    private fun scheduleBird(ms: Long = 120_000L + rnd.nextInt(180_001)) {
+        removeCallbacks(appear)
+        postDelayed(appear, ms)
+    }
+
+    private fun birdTo(s: BirdState) {
+        bird = s
+        birdAt = android.os.SystemClock.uptimeMillis()
+        birdSeed = rnd.nextInt(10_000)
+        removeCallbacks(leaveRun)
+        when (s) {
+            BirdState.PEEK -> postDelayed(leaveRun, PEEK_MS)
+            BirdState.HOP -> postDelayed({ if (bird == BirdState.HOP) birdTo(BirdState.PERCH) }, HOP_MS)
+            BirdState.PERCH -> postDelayed(leaveRun, PERCH_MS)
+            BirdState.FLY -> {
+                // Off in a random direction, mostly upwards
+                val a = Math.toRadians(-165.0 + rnd.nextDouble() * 150.0)
+                flyDx = Math.cos(a)
+                flyDy = Math.sin(a)
+                postDelayed({ if (bird == BirdState.FLY) { birdTo(BirdState.HIDDEN); scheduleBird() } }, FLY_MS)
+            }
+            BirdState.HIDDEN -> {}
+        }
+        invalidate()
+    }
+
+    /** Test button: the bird comes in three seconds, fallen needles grow back. */
+    fun fastForward() {
+        if (bird == BirdState.HIDDEN) scheduleBird(3000L)
+        removeCallbacks(regrow)
+        postDelayed(regrow, 3000L)
+    }
+
+    private fun hash(a: Int, b: Int): Double {
+        var x = a * 374761393 + b * 668265263
+        x = (x xor (x ushr 13)) * 1274126177
+        return ((x xor (x ushr 16)) and 0xffff) / 65536.0
+    }
+
+    /** Facing left or right [ms] into a pose: turns its head now and then. */
+    private fun looking(ms: Long, startLeft: Boolean): Boolean {
+        var t = 0L
+        var left = startLeft
+        var i = 0
+        while (true) {
+            t += 900L + (hash(birdSeed, i) * 1600).toLong()
+            if (t > ms) return left
+            left = !left
+            i++
+        }
+    }
+
+    /** The bird's pose in the art now (null when hidden or flying). */
+    private fun birdPose(now: Long): BellsArt.Bird? {
+        val ms = now - birdAt
+        return when (bird) {
+            BirdState.PEEK -> {
+                val up = minOf(ms, PEEK_MS - ms).coerceAtLeast(0L)
+                val rise = (up / RISE.toFloat()).coerceIn(0f, 1f)
+                val bob = if ((ms / 200) % 9 == 4L) 1 else 0
+                BellsArt.Bird(PEEK_X, PEEK_Y + bob + kotlin.math.round((1 - rise) * 9).toInt(), looking(ms, true), true, PEEK_CLIP)
+            }
+            BirdState.HOP -> {
+                val a = (ms / HOP_MS.toFloat()).coerceIn(0f, 1f)
+                val x = PEEK_X + (PERCH_X - PEEK_X) * a
+                val y = PEEK_Y + (PERCH_Y - PEEK_Y) * a - 6 * 4 * a * (1 - a)
+                BellsArt.Bird(kotlin.math.round(x).toInt(), kotlin.math.round(y).toInt(), true, false, wing = if (a < 0.7f) 1 else 0)
+            }
+            BirdState.PERCH -> {
+                val bob = if ((ms / 180) % 11 == 3L) -1 else 0
+                BellsArt.Bird(PERCH_X, PERCH_Y + bob, looking(ms, true), false)
+            }
+            else -> null
+        }
+    }
         // A tap rings the bells: they swing and knock together, notes fly out, a couple of needles drop
+        scheduleBird()
         setOnClickListener {
             val now = android.os.SystemClock.uptimeMillis()
+            // On the bird: it hops onto the sprig, or if already there, flies off
+            val pose = birdPose(now)
+            val px = maxOf(1, width / BellsArt.W)
+            val ax = (lastX - (width - BellsArt.W * px) / 2f) / px
+            val ay = lastY / px
+            if (pose != null && ax in pose.x - 3f..pose.x + BellsArt.BIRD_W + 3f && ay in pose.y - 3f..minOf(pose.y + BellsArt.BIRD_H, pose.clipY) + 3f) {
+                if (bird == BirdState.PEEK) birdTo(BirdState.HOP) else if (bird == BirdState.PERCH) birdTo(BirdState.FLY)
+                return@setOnClickListener
+            }
             ringAt = now
             taps++
             val sw = bellSwing(0.0)
@@ -1265,23 +1380,37 @@ class BellsView(ctx: Context) : View(ctx) {
         }
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) { lastX = e.x; lastY = e.y }
+        return super.onTouchEvent(e)
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(regrow)
+        removeCallbacks(appear)
+        removeCallbacks(leaveRun)
         super.onDetachedFromWindow()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (bird == BirdState.HIDDEN) scheduleBird()
+    }
+
     override fun onDraw(c: Canvas) {
-        val px = minOf(width / BellsArt.W, height / BellsArt.H)
+        // As wide as the view; the art may reach below it over the cards' edges
+        val px = width / BellsArt.W
         if (px < 1) return
         val now = android.os.SystemClock.uptimeMillis()
         val t = if (ringAt < 0) -1.0 else (now - ringAt) / 1000.0
         val sw = bellSwing(t)
         // The sprigs shiver for a moment
         val shake = if (t in 0.0..0.5 && ((t * 24).toInt() % 2 == 1)) 1 else 0
-        art.render(sw[0], sw[1], sw[2], sw[3], shake)
+        art.render(sw[0], sw[1], sw[2], sw[3], shake, birdPose(now))
         bmp.setPixels(art.pixels, 0, BellsArt.W, 0, 0, BellsArt.W, BellsArt.H)
         val ox = ((width - BellsArt.W * px) / 2).toFloat()
-        val oy = ((height - BellsArt.H * px) / 2).toFloat()
+        val oy = 0f
         val f = px.toFloat()
         c.drawBitmap(bmp, null, android.graphics.RectF(ox, oy, ox + BellsArt.W * f, oy + BellsArt.H * f), bmpPaint)
         // Notes and falling needles; they may fly out of the view (its parents do not clip)
@@ -1323,7 +1452,22 @@ class BellsView(ctx: Context) : View(ctx) {
                 }
             }
         }
-        if (bits.isNotEmpty() || t in 0.0..3.6) postInvalidateOnAnimation()
+        // Flying off: out past the view's edges, wings beating
+        if (bird == BirdState.FLY) {
+            val ft = (now - birdAt) / 1000.0
+            val d = 25 * ft + 70 * ft * ft
+            val x = PERCH_X + flyDx * d
+            val y = PERCH_Y + flyDy * d + 2 * kotlin.math.sin(ft * 14)
+            val fade = ((FLY_MS / 1000.0 - ft) / 0.5).coerceIn(0.0, 1.0)
+            val pose = BellsArt.Bird(kotlin.math.round(x).toInt(), kotlin.math.round(y).toInt(), flyDx < 0, false, wing = if ((now / 70) % 2 == 0L) 1 else 2)
+            dot.alpha = 255
+            art.birdPixels(pose) { qx, qy, col ->
+                dot.color = col
+                dot.alpha = (255 * fade).toInt()
+                c.drawRect(ox + qx * f, oy + qy * f, ox + (qx + 1) * f, oy + (qy + 1) * f, dot)
+            }
+        }
+        if (bits.isNotEmpty() || t in 0.0..3.6 || bird != BirdState.HIDDEN) postInvalidateOnAnimation()
     }
 }
 
