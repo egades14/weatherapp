@@ -1418,12 +1418,12 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         val key = top * 100_000f + plotH
         val clamp = android.graphics.Shader.TileMode.CLAMP
         val sh = auroraShaders?.takeIf { it.first == key }?.second ?: arrayOf<android.graphics.Shader>(
-            android.graphics.LinearGradient(0f, top, 0f, top + plotH * 0.24f,
-                intArrayOf(Color.argb(90, 170, 110, 255), Color.argb(110, 90, 210, 220), Color.argb(130, 80, 255, 160), Color.argb(0, 80, 255, 160)),
+            android.graphics.LinearGradient(0f, top, 0f, top + plotH * 0.11f,
+                intArrayOf(Color.argb(45, 170, 110, 255), Color.argb(55, 90, 210, 220), Color.argb(65, 80, 255, 160), Color.argb(0, 80, 255, 160)),
                 floatArrayOf(0f, 0.3f, 0.6f, 1f), clamp),
-            android.graphics.LinearGradient(0f, top, 0f, top + plotH * 0.44f,
-                intArrayOf(Color.argb(150, 230, 80, 200), Color.argb(170, 170, 90, 255), Color.argb(170, 110, 130, 255),
-                    Color.argb(190, 80, 230, 200), Color.argb(200, 90, 255, 160), Color.argb(0, 90, 255, 160)),
+            android.graphics.LinearGradient(0f, top, 0f, top + plotH * 0.2f,
+                intArrayOf(Color.argb(80, 230, 80, 200), Color.argb(90, 170, 90, 255), Color.argb(90, 110, 130, 255),
+                    Color.argb(100, 80, 230, 200), Color.argb(105, 90, 255, 160), Color.argb(0, 90, 255, 160)),
                 floatArrayOf(0f, 0.2f, 0.42f, 0.6f, 0.75f, 1f), clamp),
         ).also { auroraShaders = key to it }
         val span = (d.end - d.start).toFloat()
@@ -1463,7 +1463,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 auroraPaint.alpha = (255 * a1).toInt()
                 c.save()
                 c.scale(1f, wave * (0.6f + 0.4f * a1), 0f, top)
-                c.drawRect(px, top, x1, top + plotH * 0.24f, auroraPaint)
+                c.drawRect(px, top, x1, top + plotH * 0.11f, auroraPaint)
                 c.restore()
                 val a2 = (l - 1f).coerceIn(0f, 1f)
                 if (a2 > 0.01f) {
@@ -1471,7 +1471,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                     auroraPaint.alpha = (255 * a2).toInt()
                     c.save()
                     c.scale(1f, wave, 0f, top)
-                    c.drawRect(px, top, x1, top + plotH * 0.44f, auroraPaint)
+                    c.drawRect(px, top, x1, top + plotH * 0.2f, auroraPaint)
                     c.restore()
                 }
             }
