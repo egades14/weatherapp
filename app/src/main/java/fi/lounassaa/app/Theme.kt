@@ -1351,6 +1351,8 @@ class BellsView(ctx: Context) : View(ctx) {
             else -> null
         }
     }
+
+    init {
         // A tap rings the bells: they swing and knock together, notes fly out, a couple of needles drop
         scheduleBird()
         setOnClickListener {
