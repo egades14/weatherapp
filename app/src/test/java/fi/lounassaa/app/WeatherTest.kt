@@ -127,3 +127,44 @@ class UpdaterTest {
         org.junit.Assert.assertNull(Updater.parseRelease("""{"tag_name":"v1","assets":[]}"""))
     }
 }
+
+class AuroraTest {
+    @org.junit.Test
+    fun kpForecastBothFormats() {
+        val objects = """[{"time_tag":"2026-12-03T21:00:00","kp":2.0,"observed":"estimated","noaa_scale":null},
+            {"time_tag":"2026-12-01T00:00:00","kp":1.0,"observed":"observed","noaa_scale":null},
+            {"time_tag":"2026-12-05T18:00:00","kp":3.67,"observed":"predicted","noaa_scale":null}]"""
+        val a = Aurora.parseKp(objects)
+        org.junit.Assert.assertEquals(2, a.size)
+        org.junit.Assert.assertEquals(java.time.Instant.parse("2026-12-05T18:00:00Z").toEpochMilli(), a[1].first)
+        val arrays = """[["time_tag","kp","observed","noaa_scale"],["2026-12-05 18:00:00","4.33","predicted",null]]"""
+        org.junit.Assert.assertEquals(4.33, Aurora.parseKp(arrays)[0].second, 1e-9)
+    }
+
+    @org.junit.Test
+    fun levels() {
+        // Lapland: Kp 2 possible, 4 likely; south: 4 / 6
+        org.junit.Assert.assertEquals(1, Aurora.levelFromKp(2.3, 67.6))
+        org.junit.Assert.assertEquals(2, Aurora.levelFromKp(4.0, 67.6))
+        org.junit.Assert.assertEquals(0, Aurora.levelFromKp(3.0, 60.2))
+        org.junit.Assert.assertEquals(2, Aurora.levelFromKp(6.0, 60.2))
+        org.junit.Assert.assertEquals(0, Aurora.levelFromActivity(68.0, 12.0))
+        org.junit.Assert.assertEquals(1, Aurora.levelFromActivity(68.0, 40.0))
+        org.junit.Assert.assertEquals(2, Aurora.levelFromActivity(68.0, 120.0))
+        org.junit.Assert.assertEquals("MUO", Aurora.nearest(67.60, 24.15).code)
+        org.junit.Assert.assertEquals("NUR", Aurora.nearest(60.17, 24.94).code)
+    }
+
+    @org.junit.Test
+    fun magnetometerParseAndActivity() {
+        fun el(t: String, p: String, v: Double) = """<wfs:member><BsWfs:BsWfsElement gml:id="x"><BsWfs:Location><gml:Point><gml:pos>68.02000 23.53000 </gml:pos></gml:Point></BsWfs:Location><BsWfs:Time>$t</BsWfs:Time><BsWfs:ParameterName>$p</BsWfs:ParameterName><BsWfs:ParameterValue>$v</BsWfs:ParameterValue></BsWfs:BsWfsElement></wfs:member>"""
+        val xml = (0 until 12).joinToString("") { i ->
+            val t = "2026-12-04T16:%02d:00Z".format(i)
+            el(t, "MAGNX_PT1M_AVG", -70.0 + i * 3) + el(t, "MAGNY_PT1M_AVG", 10.0 - i * 4)
+        } + el("2026-12-04T16:12:00Z", "MAGNX_PT1M_AVG", Double.NaN)
+        val v = Aurora.parseMagnetometer(xml)
+        org.junit.Assert.assertEquals(24, v.size)
+        // Last 10 minutes: X swings 27, Y 36 → 45 nT
+        org.junit.Assert.assertEquals(45.0, Aurora.activity(v)!!, 0.01)
+    }
+}

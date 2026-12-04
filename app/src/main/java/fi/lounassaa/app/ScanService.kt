@@ -103,6 +103,7 @@ class ScanService : Service() {
     private val weatherTick = object : Runnable {
         override fun run() {
             Weather.maybeFetchForecast(this@ScanService)
+            Aurora.maybeFetch(this@ScanService)
             Warnings.maybeFetch(this@ScanService, !lowPower)
             Updater.maybeCheck(this@ScanService)
             Backup.maybeRun(this@ScanService)

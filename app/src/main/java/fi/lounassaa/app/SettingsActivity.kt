@@ -120,6 +120,12 @@ class SettingsActivity : PanelActivity() {
         col.addView(smallButton("Varmuuskopioi nyt") {
             Backup.run(this) { msg -> runOnUiThread { toast(msg) } }
         })
+
+        col.addView(title("Lähteet"))
+        col.addView(text(15f,
+            "Sääennuste ja tutkaennuste: MET Norway\n" +
+                "Säävaroitukset ja revontulihavainnot (magnetometrit): Ilmatieteen laitos, avoin data, CC BY 4.0\n" +
+                "Revontuliennuste (Kp-ennuste): NOAA Space Weather Prediction Center"))
     }
 
     private lateinit var backupView: TextView

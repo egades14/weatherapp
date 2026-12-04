@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 5) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 6) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -39,6 +39,29 @@ class Db private constructor(ctx: Context) :
         createForecast(db)
         createNamedays(db)
         createRestaurantOrder(db)
+        createAurora(db)
+    }
+
+    /** Aurora observations: magnetometer station, activity (nT), observed and forecast level 0–2. */
+    private fun createAurora(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE aurora(ts INTEGER PRIMARY KEY, station TEXT, activity REAL, level INTEGER NOT NULL, forecast INTEGER NOT NULL)")
+    }
+
+    @Synchronized
+    fun insertAurora(ts: Long, station: String, activity: Double, level: Int, forecast: Int) {
+        writableDatabase.insertWithOnConflict("aurora", null, ContentValues().apply {
+            put("ts", ts); put("station", station); put("activity", activity); put("level", level); put("forecast", forecast)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Observed aurora levels since [ts], oldest first. */
+    @Synchronized
+    fun auroraSince(ts: Long): List<Pair<Long, Int>> = readableDatabase.rawQuery(
+        "SELECT ts, level FROM aurora WHERE ts >= ? ORDER BY ts", arrayOf(ts.toString())
+    ).use { cur ->
+        val out = ArrayList<Pair<Long, Int>>()
+        while (cur.moveToNext()) out.add(cur.getLong(0) to cur.getInt(1))
+        out
     }
 
     private fun createRestaurantOrder(db: SQLiteDatabase) {
@@ -69,6 +92,7 @@ class Db private constructor(ctx: Context) :
         if (oldVersion < 2) createForecast(db)
         if (oldVersion < 4) createNamedays(db)
         if (oldVersion < 5) createRestaurantOrder(db)
+        if (oldVersion < 6) createAurora(db)
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
