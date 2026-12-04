@@ -487,12 +487,6 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         o.enter(CabinScene(s.px, r.left, r.bottom), dogRun?.inCabin == true, cabinSky())
     }
 
-    /** Cloud, fog or precipitation in an hour's forecast symbol: auroras would not be seen. */
-    private fun skyHidden(p: FcPoint): Boolean {
-        val s = p.symbol
-        return s.startsWith("cloudy") || s.startsWith("fog") || listOf("rain", "snow", "sleet", "drizzle", "thunder").any { s.contains(it) }
-    }
-
     /**
      * The weather for the cabin's windows, now: daylight from the sun's elevation at the place, clouds and
      * fog from the forecast symbol, precipitation from radar or forecast, the moon's phase, the outdoor
@@ -1171,12 +1165,10 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val zone = java.time.ZoneId.systemDefault()
         sunLine?.text = Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone)
         val past = db.pastForecast(start, now, lat, lon)
-        // Hours when the sky is hidden: from the forecast as it stood (past) and the forecast (ahead)
-        val overcast = (past + fc).filter { skyHidden(it) }.map { it.ts - Math.floorMod(it.ts, 3600_000L) }.toSet()
         val cd = ChartData(
             start, end, now, measured, fc, indoor,
             Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
-            past, Aurora.hours(ctx, start, end, now), overcast,
+            past, Aurora.hours(ctx, start, end, now),
         )
         chart.data = cd
         indoorChart?.data = cd
@@ -1235,8 +1227,6 @@ class ChartData(
     val pastForecast: List<FcPoint> = emptyList(),
     /** Northern lights per hour start, 1 possible / 2 likely: observed in the past, forecast ahead. */
     val aurora: Map<Long, Int> = emptyMap(),
-    /** Hour starts when cloud, fog or precipitation hides the sky. */
-    val overcast: Set<Long> = emptySet(),
 )
 
 /** History: daily highest (reddish) and lowest (bluish) when shown as lines. */
@@ -1414,64 +1404,82 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     private val hourLine = Paint(grid).apply { color = Theme.p.hourLine }
     private val darkPaint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
     private val auroraPaint = Paint()
-    private val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 214, 222, 232) }
-    private val cloudEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 40, 48, 60) }
     private var auroraShaders: Pair<Float, Array<android.graphics.Shader>>? = null
 
     /**
-     * Northern lights in the night shading: a green veil hanging from the top, low and faint when
-     * possible, higher and brighter (violet at the top) when likely; its lower edge waves gently.
-     * Where cloud hides the sky the veil is dimmed, with one cloud in the middle of each such stretch.
+     * Northern lights in the night shading: a veil hanging from the top, green below and violet to
+     * magenta higher up; low and faint when possible, taller and brighter when likely. Its lower edge
+     * waves gently. Hour to hour, and at dusk and dawn, it blends quickly into its neighbour (another
+     * level, or nothing) instead of starting and stopping on the hour.
      */
     private fun drawAurora(c: Canvas, d: ChartData, left: Float, right: Float, top: Float, bottom: Float) {
         if (d.aurora.isEmpty()) return
         val plotH = bottom - top
         val key = top * 100_000f + plotH
+        val clamp = android.graphics.Shader.TileMode.CLAMP
         val sh = auroraShaders?.takeIf { it.first == key }?.second ?: arrayOf<android.graphics.Shader>(
             android.graphics.LinearGradient(0f, top, 0f, top + plotH * 0.24f,
-                intArrayOf(Color.argb(120, 80, 255, 160), Color.argb(0, 80, 255, 160)), null, android.graphics.Shader.TileMode.CLAMP),
+                intArrayOf(Color.argb(90, 170, 110, 255), Color.argb(110, 90, 210, 220), Color.argb(130, 80, 255, 160), Color.argb(0, 80, 255, 160)),
+                floatArrayOf(0f, 0.3f, 0.6f, 1f), clamp),
             android.graphics.LinearGradient(0f, top, 0f, top + plotH * 0.44f,
-                intArrayOf(Color.argb(150, 190, 110, 255), Color.argb(190, 90, 255, 170), Color.argb(0, 90, 255, 170)),
-                floatArrayOf(0f, 0.22f, 1f), android.graphics.Shader.TileMode.CLAMP),
+                intArrayOf(Color.argb(150, 230, 80, 200), Color.argb(170, 170, 90, 255), Color.argb(170, 110, 130, 255),
+                    Color.argb(190, 80, 230, 200), Color.argb(200, 90, 255, 160), Color.argb(0, 90, 255, 160)),
+                floatArrayOf(0f, 0.2f, 0.42f, 0.6f, 0.75f, 1f), clamp),
         ).also { auroraShaders = key to it }
         val span = (d.end - d.start).toFloat()
         val step = ui.pxF(3f)
-        val runs = ArrayList<Pair<Float, Float>>()
-        var runStart = -1f
+        val hour = 3600_000L
+        val blend = 12 * 60_000L
+        fun lvl(h: Long) = (d.aurora[h] ?: 0).toFloat()
+        // Level as a smooth value: each hour's level, easing into the next over a few minutes either side
+        fun level(t: Long): Float {
+            val h = t - Math.floorMod(t, hour)
+            val into = t - h
+            val (a, b, f) = when {
+                into < blend -> Triple(lvl(h - hour), lvl(h), 0.5f + into / (2f * blend))
+                into > hour - blend -> Triple(lvl(h), lvl(h + hour), (into - (hour - blend)) / (2f * blend))
+                else -> return lvl(h)
+            }
+            val e = f * f * (3 - 2 * f)
+            return a + (b - a) * e
+        }
+        // Darkness the same way: fading in after sunset and out before sunrise
+        fun darkness(t: Long): Float {
+            val iv = d.dark.firstOrNull { t >= it.first && t <= it.second } ?: return 0f
+            val edge = minOf(t - iv.first, iv.second - t).toFloat() / (20 * 60_000L)
+            return edge.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        }
         var px = left
         while (px < right) {
             val t = d.start + ((px + step / 2 - left) / (right - left) * span).toLong()
-            val hr = t - Math.floorMod(t, 3600_000L)
-            val lvl = d.aurora[hr] ?: 0
-            val shown = lvl > 0 && d.dark.any { t >= it.first && t <= it.second }
-            val cloudy = hr in d.overcast
-            if (shown) {
-                val base = if (lvl == 1) 0.2f else 0.38f
+            val l = level(t) * darkness(t)
+            if (l > 0.01f) {
                 val wave = 1f + 0.12f * kotlin.math.sin(px / ui.pxF(23f)) + 0.06f * kotlin.math.sin(px / ui.pxF(7f) + 1f)
-                auroraPaint.shader = sh[lvl - 1]
-                auroraPaint.alpha = if (cloudy) 80 else 255
-                c.drawRect(px, top, minOf(px + step, right), top + plotH * base * wave, auroraPaint)
+                val x1 = minOf(px + step, right)
+                // Possible: the low veil; likely: the tall one over it
+                // Each column's gradient is stretched to its own length, so it fades out softly at the wavy edge
+                val a1 = l.coerceIn(0f, 1f)
+                auroraPaint.shader = sh[0]
+                auroraPaint.alpha = (255 * a1).toInt()
+                c.save()
+                c.scale(1f, wave * (0.6f + 0.4f * a1), 0f, top)
+                c.drawRect(px, top, x1, top + plotH * 0.24f, auroraPaint)
+                c.restore()
+                val a2 = (l - 1f).coerceIn(0f, 1f)
+                if (a2 > 0.01f) {
+                    auroraPaint.shader = sh[1]
+                    auroraPaint.alpha = (255 * a2).toInt()
+                    c.save()
+                    c.scale(1f, wave, 0f, top)
+                    c.drawRect(px, top, x1, top + plotH * 0.44f, auroraPaint)
+                    c.restore()
+                }
             }
-            val inRun = shown && cloudy
-            if (inRun && runStart < 0) runStart = px
-            if (!inRun && runStart >= 0) { runs.add(runStart to px); runStart = -1f }
             px += step
         }
-        if (runStart >= 0) runs.add(runStart to right)
         auroraPaint.shader = null
-        for ((a, b) in runs) drawCloud(c, (a + b) / 2, top + plotH * 0.11f)
     }
 
-    /** A small cloud icon centred at ([cx], [cy]). */
-    private fun drawCloud(c: Canvas, cx: Float, cy: Float) {
-        val u = ui.pxF(1f)
-        for ((p, grow) in listOf(cloudEdge to 1.2f * u, cloudPaint to 0f)) {
-            c.drawCircle(cx - 6 * u, cy + 2 * u, 5 * u + grow, p)
-            c.drawCircle(cx + 1 * u, cy - 2 * u, 7 * u + grow, p)
-            c.drawCircle(cx + 8 * u, cy + 2 * u, 5 * u + grow, p)
-            c.drawRoundRect(cx - 11 * u - grow, cy + 1 * u - grow, cx + 13 * u + grow, cy + 7 * u + grow, 3 * u, 3 * u, p)
-        }
-    }
     /** Sunrise yellow, sunset deep orange-red (≥ 5:1 on every card colour). */
     private val risePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#ffd166")
@@ -1665,8 +1673,12 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         if (d.aurora.keys.any { hr -> hr < d.end && hr + 3600_000L > d.start && d.dark.any { hr + 3600_000L > it.first && hr < it.second } }) {
             val sq = ui.pxF(12f)
             auroraPaint.shader = null
-            auroraPaint.color = Color.argb(200, 90, 255, 170)
+            // Swatch: green rising into violet, as in the veil
+            auroraPaint.shader = android.graphics.LinearGradient(0f, ly + sq / 2, 0f, ly - sq / 2,
+                Color.argb(230, 90, 255, 160), Color.argb(230, 190, 90, 255), android.graphics.Shader.TileMode.CLAMP)
+            auroraPaint.alpha = 255
             c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, auroraPaint)
+            auroraPaint.shader = null
             c.drawText("Revontulet", lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
             lx += sq + ui.pxF(6f) + label.measureText("Revontulet") + ui.pxF(14f)
         }
