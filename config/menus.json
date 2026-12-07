@@ -1,5 +1,42 @@
 {
   "schema": 1,
-  "updated": "2026-11-29T19:00:00+02:00",
-  "menus": {}
+  "updated": "2026-12-07T15:01:00+02:00",
+  "menus": {
+    "yllaskaltio": {
+      "source": "https://a.storyblok.com/f/279002/x/529e52954f/lh-yllaskaltio-lounasmenu-fi-26-27.pdf",
+      "days": {
+        "2026-12-07": "Kasvissosekeitto · Pasta ja bolognesekastike · Paneroitu broileri · Pesto-kasvistortellinit · BBQ-porsaankylki · Nakit",
+        "2026-12-08": "Maa-artisokkakeitto · Turskatempura · Liha-juurespata · Kananugetit · Kebabliha tomaattikastikkeessa · Kikherne-kasvispata",
+        "2026-12-09": "Porkkanasosekeitto · Kievin kana · Chili con carne · Herne-palsternakkapihvit · Kalapuikot · Mac & Cheese",
+        "2026-12-10": "Kasvissosekeitto · Paneroitu kampela · Jauhelihapihvit ja ruskea kastike · Pinaattiraviolit ja paistettu lehtikaali · Juustokuorrutettu uunimakkara · Kanakebab",
+        "2026-12-11": "Kukkakaalikeitto · Linssi-porkkanapaistos · Nyhtöpossu · Lasagne · Porkkanarösti · Turskatempura · Chicken popsit",
+        "2026-12-12": "Myskikurpitsakeitto · Kirjolohi ja Café de Paris -kastike · Lammaspyörykät ja paistettu sipuli · Paahdetut kaurapyörykät · Paneroidut kananfileet · Nakit",
+        "2026-12-13": "Palsternakkakeitto · Kana ja kasvikset · Ruisleivitetty seiti · Soijapapubulgurvehnälehtikaalipaistos · Mausteinen porsas · Kebabliha ja valkosipulikastike"
+      }
+    },
+    "saaga-biegga": {
+      "source": "https://a.storyblok.com/f/279002/x/35f3e5e9ac/lh-saaga-yllas-lounas-koko-viikko_en_26-27.pdf",
+      "days": {
+        "2026-12-07": "Kasvissosekeitto · Pasta ja bolognesekastike · Paneroitu broileri · Pesto-kasvistortellinit · BBQ-porsaankylki · Nakit",
+        "2026-12-08": "Maa-artisokkakeitto · Turskatempura · Liha-juurespata · Kananugetit · Kebabliha tomaattikastikkeessa · Kikherne-kasvispata",
+        "2026-12-09": "Porkkanasosekeitto · Kievin kana · Chili con carne · Herne-palsternakkapihvit · Kalapuikot · Mac & Cheese",
+        "2026-12-10": "Kasvissosekeitto · Paneroitu kampela · Jauhelihapihvit ja ruskea kastike · Pinaattiraviolit ja paistettu lehtikaali · Juustokuorrutettu uunimakkara · Kanakebab",
+        "2026-12-11": "Kukkakaalikeitto · Linssi-porkkanapaistos · Nyhtöpossu · Lasagne · Porkkanarösti · Turskatempura · Chicken popsit",
+        "2026-12-12": "Myskikurpitsakeitto · Kirjolohi ja Café de Paris -kastike · Lammaspyörykät ja paistettu sipuli · Paahdetut kaurapyörykät · Paneroidut kananfileet · Nakit",
+        "2026-12-13": "Palsternakkakeitto · Kana ja kasvikset · Ruisleivitetty seiti · Soijapapubulgurvehnälehtikaalipaistos · Mausteinen porsas · Kebabliha ja valkosipulikastike"
+      }
+    },
+    "pirtukirkko": {
+      "source": "https://a.storyblok.com/f/279002/x/580b6f3f63/akashotel-yllas-lunch-en-26-27-02122026.pdf",
+      "days": {
+        "2026-12-07": "Kasvissosekeitto · Pasta ja bolognesekastike · Paneroitu broileri · Pesto-kasvistortellinit · BBQ-porsaankylki · Nakit",
+        "2026-12-08": "Maa-artisokkakeitto · Turskatempura · Liha-juurespata · Kananugetit · Kebabliha tomaattikastikkeessa · Kikherne-kuskuspaistos",
+        "2026-12-09": "Porkkanasosekeitto · Kievin kana · Chili con carne · Herne-palsternakkapihvit · Kalapuikot · Mac & Cheese",
+        "2026-12-10": "Kasvissosekeitto · Paneroitu kampela · Jauhelihapihvit ja ruskea kastike · Pinaattiraviolit ja paistettu lehtikaali · Juustokuorrutettu uunimakkara · Kanakebab",
+        "2026-12-11": "Kukkakaalikeitto · Linssi-porkkanapaistos · Nyhtöpossu · Lasagne · Porkkanarösti · Turskatempura · Chicken popsit",
+        "2026-12-12": "Myskikurpitsakeitto · Kirjolohi ja Café de Paris -kastike · Lammaspyörykät ja paistettu sipuli · Paahdetut kaurapyörykät · Paneroidut kananfileet · Nakit",
+        "2026-12-13": "Palsternakkakeitto · Kana ja kasvikset · Ruisleivitetty seiti · Soijapapubulgurvehnälehtikaalipaistos · Mausteinen porsas · Kebabliha ja valkosipulikastike"
+      }
+    }
+  }
 }

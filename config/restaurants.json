@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-29",
+  "updated": "2026-12-07",
   "restaurants": [
     {
       "id": "kalakauppa",
@@ -21,7 +21,9 @@
         { "from": "2026-11-29", "to": "2027-01-02", "days": "ma-su", "hours": "12–16" },
         { "from": "2027-01-03", "to": "2027-04-17", "days": "ma-su", "hours": "12–15" }
       ],
-      "exceptions": [{ "date": "2026-12-31", "hours": "12–15" }]
+      "exceptions": [{ "date": "2026-12-31", "hours": "12–15" }],
+      "publishesMenu": true,
+      "menuUrl": "https://a.storyblok.com/f/279002/x/529e52954f/lh-yllaskaltio-lounasmenu-fi-26-27.pdf"
     },
     {
       "id": "saaga-biegga",
@@ -30,6 +32,8 @@
       "text": "Lounasbuffet",
       "price": "19 €, lapset 4–12 v. 9,50 €",
       "seasons": [{ "from": "2026-11-30", "to": "2027-04-25", "days": "ma-su", "hours": "12–15" }],
+      "publishesMenu": true,
+      "menuUrl": "https://a.storyblok.com/f/279002/x/35f3e5e9ac/lh-saaga-yllas-lounas-koko-viikko_en_26-27.pdf",
       "note": "Kauden loppupäivä arvioitu"
     },
     {
@@ -60,7 +64,9 @@
       "seasons": [
         { "from": "2026-11-29", "to": "2027-01-02", "days": "ma-su", "hours": "12–16" },
         { "from": "2027-01-03", "to": "2027-03-05", "days": "ma-su", "hours": "12–14" }
-      ]
+      ],
+      "publishesMenu": true,
+      "menuUrl": "https://a.storyblok.com/f/279002/x/580b6f3f63/akashotel-yllas-lunch-en-26-27-02122026.pdf"
     },
     {
       "id": "kuerkievari",
