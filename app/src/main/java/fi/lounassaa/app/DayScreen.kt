@@ -53,6 +53,10 @@ private const val MAX_DAYS_AHEAD = 6
 /** Where the header buttons lead. [Screen] = the page to open. */
 enum class Screen { SETTINGS, DEV }
 
+/** Cards' corner radius and (Christmas) edge width, dp. */
+const val CARD_RADIUS = 8f
+const val CARD_EDGE = 4.5f
+
 class DayScreen(private val ctx: Context, private val ui: Ui, private val open: (Screen) -> Unit) {
     private val compact = ui.mode == LayoutMode.COMPACT
     private lateinit var clock: TextView
@@ -132,16 +136,16 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun card(v: View, snowInside: Float = 8f) {
         v.background = GradientDrawable().apply {
             setColor(CARD)
-            cornerRadius = ui.pxF(14f)
+            cornerRadius = ui.pxF(CARD_RADIUS)
             // Christmas: red edge
-            if (Theme.christmas) setStroke(ui.px(3f), Theme.RED)
+            if (Theme.christmas) setStroke(ui.px(CARD_EDGE), Theme.RED)
         }
         val ph = ui.px(16f)
         val pv = ui.px(6f)
         v.setPadding(ph, pv, ph, pv)
         if (snowOn) {
             // Inside the card at most [snowInside] dp: the titles start below that
-            val cap = SnowCapDrawable(snowUnit(), ui.pxF(snowInside), ui.pxF(14f))
+            val cap = SnowCapDrawable(snowUnit(), ui.pxF(snowInside), ui.pxF(CARD_RADIUS))
             v.foreground = cap
             snowViews.add(v)
             snowCards.add(v to cap)
@@ -1641,7 +1645,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val r = ui.pxF(14f)
+        val r = ui.pxF(CARD_RADIUS)
         c.drawRoundRect(0f, 0f, w, h, r, r, bg)
         history?.let {
             drawHistory(c, w, h, it)
@@ -2103,7 +2107,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val r = ui.pxF(14f)
+        val r = ui.pxF(CARD_RADIUS)
         c.drawRoundRect(0f, 0f, w, h, r, r, bg)
         history?.let { hd ->
             dogRect = null
