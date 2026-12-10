@@ -56,3 +56,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+// Unit tests read the test vectors shared with the firmware and the web app: rerun when they change
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("shared/ruuvi-vectors.json"))
+}

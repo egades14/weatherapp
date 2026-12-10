@@ -1,0 +1,22 @@
+# Privacy check on every push to any branch and on every pull request, whatever the change touches.
+# Fails on location data or private words (rules: CLAUDE.md); the log shows only file:line.
+name: Privacy
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Yksityisyystarkistus (paikkatiedot ja yksityiset sanat)
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+        run: tools/privacy-check.sh

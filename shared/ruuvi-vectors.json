@@ -1,0 +1,62 @@
+{
+  "description": "RuuviTag data format 5 (RAWv2) test vectors and plausibility limits shared by the Android app, the recorder firmware and the Apps Script web app. hex = manufacturer data without the company id 0x0499. Every component's tests read this file; change values here, not in the tests.",
+  "source": "https://docs.ruuvi.com/communication/bluetooth-advertisements/data-format-5-rawv2",
+  "valid": [
+    {
+      "name": "ruuvi-spec-valid",
+      "hex": "0512FC5394C37C0004FFFC040CAC364200CDCBB8334C884F",
+      "tempC": 24.3,
+      "humidity": 53.49,
+      "pressureHpa": 1000.44,
+      "voltage": 2.977,
+      "txPowerDbm": 4,
+      "movement": 66,
+      "seq": 205,
+      "accXg": 0.004,
+      "accYg": -0.004,
+      "accZg": 1.036,
+      "mac": "CB:B8:33:4C:88:4F"
+    },
+    {
+      "name": "maximum-measurements",
+      "hex": "057FFFFFFEFFFE0000000000000000000000000000000000",
+      "tempC": 163.835,
+      "humidity": 163.835,
+      "pressureHpa": 1155.34,
+      "voltage": 1.6,
+      "txPowerDbm": -40,
+      "movement": 0,
+      "seq": 0
+    },
+    {
+      "name": "minimum-measurements",
+      "hex": "058001000000000000000000000000000000000000000000",
+      "tempC": -163.835,
+      "humidity": 0.0,
+      "pressureHpa": 500.0,
+      "voltage": 1.6,
+      "txPowerDbm": -40,
+      "movement": 0,
+      "seq": 0
+    }
+  ],
+  "invalid": [
+    { "name": "temperature-not-available", "hex": "058000FFFFFFFF000000000000000000000000000000000000" },
+    { "name": "humidity-not-available", "hex": "0512FCFFFFC37C0004FFFC040CAC364200CDCBB8334C884F" },
+    { "name": "pressure-not-available", "hex": "0512FC5394FFFF0004FFFC040CAC364200CDCBB8334C884F" },
+    { "name": "power-not-available", "hex": "0512FC5394C37C0004FFFC040CFFFF4200CDCBB8334C884F" },
+    { "name": "wrong-format", "hex": "0312FC5394C37C0004FFFC040CAC364200CDCBB8334C884F" },
+    { "name": "too-short", "hex": "0512FC5394C37C" }
+  ],
+  "limits": {
+    "description": "Readings outside these inclusive ranges are rejected as impossible.",
+    "tempMinC": -60,
+    "tempMaxC": 60,
+    "humidityMin": 0,
+    "humidityMax": 100,
+    "pressureMinHpa": 850,
+    "pressureMaxHpa": 1090,
+    "voltageMinV": 1.6,
+    "voltageMaxV": 3.7
+  }
+}

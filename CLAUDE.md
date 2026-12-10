@@ -22,7 +22,8 @@ historia, julkaisut, APK, firmware ja GitHub Pages ovat julkisia.
   ulkopuolella (GitHub-salaisuus `PRIVATE_PATTERNS`, paikallisesti `~/.config/lounassaa/private-patterns`).
 - Älä ohita tarkistusta (`--no-verify`). Jos se hälyttää, poista tieto. Julkinen vertailutieto
   merkitään rivikommentilla `privacy:allow`.
-- Sama tarkistus ajetaan CI:ssä ennen buildia; hälytys pysäyttää APK:n julkaisun.
+- Sama tarkistus ajetaan CI:ssä jokaisessa pushissa ja PR:ssä (`privacy.yml`) sekä ennen
+  Android-buildia, jolloin hälytys pysäyttää myös APK:n julkaisun.
 - Jos tietoa on jo päätynyt julkiseksi, kerro käyttäjälle heti.
 
 Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".

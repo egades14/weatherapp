@@ -1,9 +1,23 @@
 name: Build
 
+# Android: tests and a signed APK (build-N). Changes that touch only the recorder firmware or the
+# web app do not build the app; privacy.yml checks every push regardless.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'esp32/**'
+      - 'web/**'
+      - '.github/workflows/firmware.yml'
+      - '.github/workflows/web.yml'
+      - '.github/workflows/privacy.yml'
   pull_request:
+    paths-ignore:
+      - 'esp32/**'
+      - 'web/**'
+      - '.github/workflows/firmware.yml'
+      - '.github/workflows/web.yml'
+      - '.github/workflows/privacy.yml'
   workflow_dispatch:
 
 permissions:

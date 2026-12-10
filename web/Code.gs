@@ -3,7 +3,7 @@
  *
  * Verkkosovellus, joka ajetaan kansion omistajan (tai muokkausoikeuden haltijan) tunnuksilla ja
  * kirjoittaa tabletin lähettämät tiedostot kansioon. Tabletti tarvitsee vain sovelluksen osoitteen ja
- * salaisen avaimen. Ohjeet: backup/README.md.
+ * salaisen avaimen. Ohjeet: web/README.md.
  *
  * Skriptin ominaisuudet (Project Settings → Script properties):
  *   FOLDER_ID  Drive-kansion tunnus (kansion osoitteen loppuosa)

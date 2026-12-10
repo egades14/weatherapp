@@ -12,7 +12,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Backup to a Google Drive folder through a small Google Apps Script web app (backup/apps-script.gs in the
+ * Backup to a Google Drive folder through a small Google Apps Script web app (web/Code.gs in the
  * repository) that runs as the folder's owner and writes the files there. The tablet needs only the web
  * app's address and a shared secret, both stored on the tablet only.
  *
