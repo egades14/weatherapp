@@ -1,9 +1,41 @@
 # Google Apps Script -verkkosovellus
 
-Kansiossa on Lounassään Apps Script -verkkosovellus (`Code.gs`). Nyt se vastaanottaa tabletin
-varmuuskopiot; kotitallentajan lukemien vastaanotto ja verkkosivu lisätään myöhemmin samaan
-sovellukseen. Koodi oli aiemmin kansiossa `backup/` nimellä `apps-script.gs`. Jos skripti on jo
-käytössä, siirto ei vaadi toimia, koska koodi on sama.
+Kansiossa on Lounassään Apps Script -verkkosovellus. Sama sovellus
+
+- vastaanottaa tabletin varmuuskopiot (alla),
+- vastaanottaa kotitallentajan lukemat, tilan ja sääennusteen ja tallentaa lukemat Driveen,
+- näyttää verkkosivun, jolta lukemat ja ennusteen näkee puhelimella.
+
+| Tiedosto | Sisältö |
+| --- | --- |
+| `Code.gs` | palvelinkoodi; versio on muuttujassa `VERSION` |
+| `Page.html` | verkkosivu |
+| `appsscript.json` | projektin asetukset clasp-työkalua varten |
+| `.claspignore` | rajaa clasp-viennin kolmeen yllä olevaan tiedostoon |
+| `test/` | testit: `node --test web/test/*.test.js` (Node.js 22, ei paketteja) |
+
+Koodi oli aiemmin kansiossa `backup/` nimellä `apps-script.gs`.
+
+### Skriptin ominaisuudet
+
+| Ominaisuus | Asettaja | Sisältö |
+| --- | --- | --- |
+| `FOLDER_ID` | sinä | Drive-kansion tunnus |
+| `KEY` | sinä | tabletin varmuuskopioavain |
+| `RECORDER_KEY` | `luoAvaimet` | tallentajan avain, joka annetaan tallentajan asetussivulla |
+| `VIEW_KEY` | `luoAvaimet` | sivun avain; sivun osoite on verkkosovelluksen osoite ja perään `?k=` ja avain |
+| `TAGS` | sinä, valinnainen | anturien nimet JSONina, esimerkiksi `{"C2:3A:1B:00:11:22": "Ulkona"}` |
+| `LATEST`, `RECORDER_STATUS`, `FORECAST` | skripti | uusimmat lukemat, tallentajan tila ja ennuste |
+
+Editorin Suorita-valikossa on kaksi apufunktiota: `luoAvaimet` luo puuttuvat avaimet ja näyttää ne
+suorituslokissa, ja `tarkistaAsetukset` tarkistaa asetukset ja luo tallentajan kansion.
+
+### Kotitallentajan tiedostot
+
+Lukemat menevät Drive-kansion alikansioon `tallentaja` päiväkohtaisiin tiedostoihin
+`mittaukset-VVVV-KK-PP.csv`. Sarakkeet ovat samat kuin tabletin varmuuskopiossa; aika on Suomen aikaa
+UTC-poikkeamineen (esimerkiksi `2026-12-10T21:53:00+02:00`), jotta kesäajan päättymisen kahdesti
+toistuva tunti pysyy yksiselitteisenä. Rivejä vain lisätään, ja sama aika ja anturi tallentuu vain kerran.
 
 ## Varmuuskopiointi Google Driveen
 
