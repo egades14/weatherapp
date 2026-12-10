@@ -10,7 +10,17 @@ permissions:
   contents: write
 
 jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Yksityisyystarkistus (paikkatiedot ja yksityiset sanat)
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+        run: tools/privacy-check.sh
+
   build:
+    needs: privacy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

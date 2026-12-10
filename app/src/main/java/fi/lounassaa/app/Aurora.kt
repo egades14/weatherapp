@@ -30,10 +30,10 @@ object Aurora {
     data class Station(val code: String, val lat: Double, val lon: Double)
 
     val STATIONS = listOf(
-        Station("KEV", 69.76, 27.01), Station("MAS", 69.46, 23.70), Station("KIL", 69.02, 20.79),
-        Station("IVA", 68.56, 27.29), Station("MUO", 68.02, 23.53), Station("PEL", 66.90, 24.08),
-        Station("RAN", 65.90, 26.41), Station("OUJ", 64.52, 27.23), Station("MEK", 62.77, 30.97),
-        Station("HAN", 62.25, 26.60), Station("NUR", 60.50, 24.65), Station("TAR", 58.26, 26.46),
+        Station("KEV", 69.76, 27.01), Station("MAS", 69.46, 23.70), Station("KIL", 69.02, 20.79),  // privacy:allow public FMI station
+        Station("IVA", 68.56, 27.29), Station("MUO", 68.02, 23.53), Station("PEL", 66.90, 24.08),  // privacy:allow public FMI station
+        Station("RAN", 65.90, 26.41), Station("OUJ", 64.52, 27.23), Station("MEK", 62.77, 30.97),  // privacy:allow public FMI station
+        Station("HAN", 62.25, 26.60), Station("NUR", 60.50, 24.65), Station("TAR", 58.26, 26.46),  // privacy:allow public FMI station
     )
 
     // ---------- pure, unit tested ----------
