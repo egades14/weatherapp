@@ -1,10 +1,17 @@
-# Varmuuskopiointi Google Driveen
+# Google Apps Script -verkkosovellus
+
+Kansiossa on Lounassään Apps Script -verkkosovellus (`Code.gs`). Nyt se vastaanottaa tabletin
+varmuuskopiot; kotitallentajan lukemien vastaanotto ja verkkosivu lisätään myöhemmin samaan
+sovellukseen. Koodi oli aiemmin kansiossa `backup/` nimellä `apps-script.gs`. Jos skripti on jo
+käytössä, siirto ei vaadi toimia, koska koodi on sama.
+
+## Varmuuskopiointi Google Driveen
 
 Tabletti lähettää varmuuskopiot pienelle Google Apps Script -verkkosovellukselle, joka kirjoittaa ne
 Drive-kansioon. Sovellus ajetaan kansioon kirjoitusoikeudet omaavan Google-tilin tunnuksilla, joten
 tabletin ei tarvitse kirjautua Driveen.
 
-## Mitä lähetetään
+### Mitä lähetetään
 
 Joka yö kello 3 jälkeen (epäonnistuessa uusi yritys tunnin välein):
 
@@ -16,11 +23,11 @@ Päiväkohtaisia tiedostoja ei koskaan korvata, joten virheellinen data ei voi p
 Ensimmäisellä kerralla lähetetään enintään 30 edellistä päivää, 14 päivää kerrallaan.
 Tiedostot menevät kansion alikansioon, jonka nimi on tabletin asetuksissa (oletus "tabletti").
 
-## Käyttöönotto
+### Käyttöönotto
 
 1. Luo Driveen kansio (tai käytä jaettua kansiota, johon sinulla on muokkausoikeus). Kopioi kansion
    osoitteesta tunnus: `https://drive.google.com/drive/folders/TÄMÄ_OSA`.
-2. Avaa https://script.google.com ja luo uusi projekti. Liitä tiedoston `apps-script.gs` sisältö
+2. Avaa https://script.google.com ja luo uusi projekti. Liitä tiedoston `Code.gs` sisältö
    editoriin ja tallenna.
 3. Project Settings → Script properties → lisää
    - `FOLDER_ID` = kansion tunnus
@@ -35,7 +42,7 @@ Tiedostot menevät kansion alikansioon, jonka nimi on tabletin asetuksissa (olet
 Osoite ja avain tallentuvat vain tablettiin; niitä ei ole tässä julkisessa repossa. "Anyone"-pääsy
 tarkoittaa, että osoitteen tietävä voi lähettää pyyntöjä, mutta ilman avainta skripti hylkää ne.
 
-## Kansion vaihto ennen luovutusta
+### Kansion vaihto ennen luovutusta
 
 Vaihda skriptin `FOLDER_ID` jaetun kansion tunnukseksi (tai tee uusi skripti saajan kanssa jaettuun
 kansioon) ja päivitä tabletin asetukset, jos osoite tai avain muuttuu. Laitteen kansion nimen voi
