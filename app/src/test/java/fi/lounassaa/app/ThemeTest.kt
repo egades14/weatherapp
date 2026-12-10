@@ -143,9 +143,9 @@ class CabinSkyTest {
         assertTrue("noon $e", e in 51.0..54.0)
         val night = java.time.Instant.parse("2026-06-21T22:20:00Z").toEpochMilli()
         assertTrue("midnight", Sun.elevation(night, 60.17, 24.94) in -8.0..0.0)
-        // Äkäslompolo in December: the sun stays below the horizon at noon
+        // Utsjoki in December: the sun stays below the horizon at noon
         val kaamos = java.time.Instant.parse("2026-12-20T10:00:00Z").toEpochMilli()
-        assertTrue("kaamos", Sun.elevation(kaamos, 67.6, 24.15) < 0)
+        assertTrue("kaamos", Sun.elevation(kaamos, 69.908, 27.028) < 0)
     }
 
     @Test

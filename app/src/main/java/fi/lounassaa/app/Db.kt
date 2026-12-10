@@ -96,7 +96,8 @@ class Db private constructor(ctx: Context) :
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
-            db.execSQL("UPDATE forecast SET lat = 67.602, lon = 24.153")
+            // Old rows had no place; drop them and fetch again for the chosen place
+            db.execSQL("DELETE FROM forecast")
         }
     }
 

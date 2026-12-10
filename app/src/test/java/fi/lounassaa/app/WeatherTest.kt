@@ -144,14 +144,14 @@ class AuroraTest {
     @org.junit.Test
     fun levels() {
         // Lapland: Kp 2 possible, 4 likely; south: 4 / 6
-        org.junit.Assert.assertEquals(1, Aurora.levelFromKp(2.3, 67.6))
-        org.junit.Assert.assertEquals(2, Aurora.levelFromKp(4.0, 67.6))
+        org.junit.Assert.assertEquals(1, Aurora.levelFromKp(2.3, 67.4))
+        org.junit.Assert.assertEquals(2, Aurora.levelFromKp(4.0, 67.4))
         org.junit.Assert.assertEquals(0, Aurora.levelFromKp(3.0, 60.2))
         org.junit.Assert.assertEquals(2, Aurora.levelFromKp(6.0, 60.2))
         org.junit.Assert.assertEquals(0, Aurora.levelFromActivity(68.0, 12.0))
         org.junit.Assert.assertEquals(1, Aurora.levelFromActivity(68.0, 40.0))
         org.junit.Assert.assertEquals(2, Aurora.levelFromActivity(68.0, 120.0))
-        org.junit.Assert.assertEquals("MUO", Aurora.nearest(67.60, 24.15).code)
+        org.junit.Assert.assertEquals("KEV", Aurora.nearest(69.908, 27.028).code)
         org.junit.Assert.assertEquals("NUR", Aurora.nearest(60.17, 24.94).code)
     }
 

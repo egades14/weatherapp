@@ -17,10 +17,15 @@ object Prefs {
     fun indoor(c: Context): String? = sp(c).getString("indoor", null)
     fun setOutdoor(c: Context, mac: String?) = sp(c).edit().putString("outdoor", mac).apply()
     fun setIndoor(c: Context, mac: String?) = sp(c).edit().putString("indoor", mac).apply()
-    /** Forecast location. Default: Äkäslompolo, village centre. Changed from the place search. */
-    fun lat(c: Context): Double = sp(c).getString("placeLat", null)?.toDoubleOrNull() ?: 67.6020
-    fun lon(c: Context): Double = sp(c).getString("placeLon", null)?.toDoubleOrNull() ?: 24.1530
-    fun placeName(c: Context): String = sp(c).getString("placeName", null) ?: "Äkäslompolo"
+    /**
+     * Forecast location, chosen with the place search and stored on this device only. There is no
+     * default: locations never go into the public repository. Without one, lat/lon are NaN and
+     * nothing that needs a place is fetched or computed.
+     */
+    fun hasPlace(c: Context): Boolean = lat(c).isFinite() && lon(c).isFinite()
+    fun lat(c: Context): Double = sp(c).getString("placeLat", null)?.toDoubleOrNull() ?: Double.NaN
+    fun lon(c: Context): Double = sp(c).getString("placeLon", null)?.toDoubleOrNull() ?: Double.NaN
+    fun placeName(c: Context): String = sp(c).getString("placeName", null) ?: "Paikka valitsematta"
     fun setPlace(c: Context, p: Place) = sp(c).edit()
         .putString("placeName", p.name)
         .putString("placeLat", p.lat.toString())

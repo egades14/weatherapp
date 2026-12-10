@@ -141,8 +141,8 @@ object Backup {
             }))
             put("asetukset", JSONObject().apply {
                 put("paikka", Prefs.placeName(c))
-                put("lat", Prefs.lat(c))
-                put("lon", Prefs.lon(c))
+                put("lat", if (Prefs.hasPlace(c)) Prefs.lat(c) else JSONObject.NULL)
+                put("lon", if (Prefs.hasPlace(c)) Prefs.lon(c) else JSONObject.NULL)
                 put("ulkoanturi", Prefs.outdoor(c) ?: JSONObject.NULL)
                 put("sisaanturi", Prefs.indoor(c) ?: JSONObject.NULL)
                 put("yotila", Prefs.nightEnabled(c))

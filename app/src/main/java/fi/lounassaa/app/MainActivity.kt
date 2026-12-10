@@ -52,8 +52,12 @@ class MainActivity : PanelActivity() {
             },
             button("Tarkista päivitys nyt") { checkUpdate() },
             button("Simuloi varoituksia (10 min)") {
-                Warnings.simulate(Prefs.lat(this), Prefs.lon(this))
-                Db.get(this).logEvent("varoitussimulaatio")
+                if (Prefs.hasPlace(this)) {
+                    Warnings.simulate(Prefs.lat(this), Prefs.lon(this))
+                    Db.get(this).logEvent("varoitussimulaatio")
+                } else {
+                    Db.get(this).logEvent("varoitussimulaatio", "paikka valitsematta")
+                }
                 startActivity(Intent(this, DayActivity::class.java))
             },
             button("Pysäytä seuranta") {

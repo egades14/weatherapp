@@ -526,7 +526,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val o = Prefs.outdoor(ctx)?.let { Live.latest[it] }
         val temp = if (o != null && now - o.ts < Health.SENSOR_STALE_MS) o.r.tempC else Weather.tempAt(fc, now) ?: Double.NaN
         return CabinSky(
-            Sun.elevation(now, lat, lon), cloud, fog, fall,
+            if (Prefs.hasPlace(ctx)) Sun.elevation(now, lat, lon) else -30.0, cloud, fog, fall,
             if (wet) kotlin.math.sqrt(maxOf(mm, 0.1) / 4).coerceIn(0.1, 1.0) else 0.0,
             CabinSky.moonPhase(now), temp, Aurora.levelNow(ctx),
         )
@@ -1167,12 +1167,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val fc = if (latest > 0) db.forecast(latest, now - 2 * 3600_000L, now + 48 * 3600_000L) else emptyList()
         val indoor = Prefs.indoor(ctx)?.let { db.temps(it, start, now) } ?: emptyList()
         val zone = java.time.ZoneId.systemDefault()
-        sunLine?.text = Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone)
+        val place = Prefs.hasPlace(ctx)
+        sunLine?.text = if (place) Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone) else "Valitse paikka Asetuksista"
         val past = db.pastForecast(start, now, lat, lon)
         val au = Aurora.hours(ctx, start, end, now)
         val cd = ChartData(
             start, end, now, measured, fc, indoor,
-            Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
+            if (place) Sun.darkIntervals(start, end, lat, lon, zone) else emptyList(),
+            if (place) Sun.events(start, end, lat, lon, zone) else emptyList(),
             past, au.first, au.second, Aurora.levelNow(ctx),
         )
         chart.data = cd

@@ -128,6 +128,7 @@ object Aurora {
 
     /** Forecast level at [ts] for the place. */
     fun forecastLevel(c: Context, ts: Long, kp: List<Pair<Long, Double>> = kpForecast(c)): Int {
+        if (!Prefs.hasPlace(c)) return 0
         val block = kp.lastOrNull { it.first <= ts && ts < it.first + 3 * 3600_000L } ?: return 0
         return levelFromKp(block.second, Prefs.lat(c))
     }
@@ -172,7 +173,7 @@ object Aurora {
             lastKpTry = now
             exec.execute { fetchKp(c) }
         }
-        if (now - lastObsTry >= OBS_EVERY && Sun.elevation(now, Prefs.lat(c), Prefs.lon(c)) < -6.0) {
+        if (now - lastObsTry >= OBS_EVERY && Prefs.hasPlace(c) && Sun.elevation(now, Prefs.lat(c), Prefs.lon(c)) < -6.0) {
             lastObsTry = now
             exec.execute { fetchObservation(c) }
         }

@@ -202,6 +202,7 @@ object Weather {
     }
 
     private fun fetchForecast(ctx: Context) {
+        if (!Prefs.hasPlace(ctx)) return
         val db = Db.get(ctx)
         try {
             val lat = Prefs.lat(ctx)
@@ -248,6 +249,7 @@ object Weather {
     }
 
     private fun fetchNowcast(ctx: Context) {
+        if (!Prefs.hasPlace(ctx)) return
         try {
             val lat = Prefs.lat(ctx)
             val lon = Prefs.lon(ctx)

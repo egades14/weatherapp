@@ -456,8 +456,9 @@ class SettingsActivity : PanelActivity() {
         permCheck.isChecked = allPermissions()
         trackCheck.isChecked = ScanService.running
         dreamCheck.isChecked = dreamSelected()
-        placeView.text = "Ennusteen ja aurinkoaikojen paikka: ${Prefs.placeName(this)} (" +
+        placeView.text = if (Prefs.hasPlace(this)) "Ennusteen ja aurinkoaikojen paikka: ${Prefs.placeName(this)} (" +
             String.format(Locale("fi", "FI"), "%.4f° N, %.4f° E", Prefs.lat(this), Prefs.lon(this)) + ")"
+        else "Ennusteen ja aurinkoaikojen paikkaa ei ole valittu. Hae paikka alta."
 
         val nightOn = Prefs.nightEnabled(this)
         nightCheck.isChecked = nightOn

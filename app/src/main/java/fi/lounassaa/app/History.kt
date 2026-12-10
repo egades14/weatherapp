@@ -77,7 +77,7 @@ object History {
         val out = series(Prefs.outdoor(c))
         val ind = series(Prefs.indoor(c))
         // Night shading only while single nights stay readable
-        val dark = if (end - start <= 31 * 86_400_000L) Sun.darkIntervals(start, end, Prefs.lat(c), Prefs.lon(c), zone) else emptyList()
+        val dark = if (end - start <= 31 * 86_400_000L && Prefs.hasPlace(c)) Sun.darkIntervals(start, end, Prefs.lat(c), Prefs.lon(c), zone) else emptyList()
         return HistoryData(start, end, label(start, end, zone), out, ind, b, dark, daily)
     }
 
