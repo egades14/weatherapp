@@ -13,6 +13,7 @@ Kansiossa on Lounassään Apps Script -verkkosovellus. Sama sovellus
 | `appsscript.json` | projektin asetukset clasp-työkalua varten |
 | `.claspignore` | rajaa clasp-viennin kolmeen yllä olevaan tiedostoon |
 | `test/` | testit: `node --test web/test/*.test.js` (Node.js 22, ei paketteja) |
+| `test/preview.js` | sivu esimerkkidatalla selaimeen ilman Googlea: `node web/test/preview.js esikatselu.html` |
 
 Koodi oli aiemmin kansiossa `backup/` nimellä `apps-script.gs`.
 

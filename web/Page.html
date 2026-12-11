@@ -3,12 +3,547 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f4f6; --card: #ffffff; --fg: #1b1c1f; --muted: #5f6368; --line: #d5d8dc; --grid: #e7e9ec;
+    --warn-bg: #fdecea; --warn-fg: #8c1d18; --accent: #0b57d0;
+    --s0: #1a73e8; --s1: #e8710a; --s2: #188038; --s3: #a142f4; --s4: #d01884; --s5: #007b83; --s6: #b06000; --s7: #5f6368;
+    --sun: #f4a300; --moon: #b69200; --cloud: #b8bdc3; --cloud-dark: #80868b; --rain: #1a73e8; --snow: #6e9fe0; --bolt: #f4a300;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111214; --card: #1d1e21; --fg: #e8eaed; --muted: #9aa0a6; --line: #3c4043; --grid: #2b2d30;
+      --warn-bg: #3b1e1c; --warn-fg: #f6aea9; --accent: #8ab4f8;
+      --s0: #8ab4f8; --s1: #fcad70; --s2: #81c995; --s3: #d7aefb; --s4: #ff8bcb; --s5: #78d9ec; --s6: #fdd663; --s7: #bdc1c6;
+      --sun: #fdd663; --moon: #e6d37a; --cloud: #9aa0a6; --cloud-dark: #c4c7cc; --rain: #8ab4f8; --snow: #d2e3fc; --bolt: #fdd663;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 12px 12px 32px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 2px 12px; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: .875rem; }
+  .card { background: var(--card); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .warn { background: var(--warn-bg); color: var(--warn-fg); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 600; }
+  .sensors { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .sensors .card { margin: 0; border-top: 4px solid var(--c); }
+  .name { font-weight: 600; overflow-wrap: anywhere; }
+  .big { font-size: 2.3rem; font-weight: 600; line-height: 1.1; margin: 6px 0 4px; letter-spacing: -.01em; }
+  .stale .big { color: var(--muted); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { font: inherit; font-size: .875rem; border: 0; background: none; color: var(--fg); padding: 4px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--card); }
+  .chart { position: relative; touch-action: pan-y; }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .tip { min-height: 1.3em; margin-bottom: 4px; }
+  .series { margin-top: 10px; }
+  .series .row { margin-bottom: 0; flex-wrap: wrap; }
+  .dot::before { content: ""; display: inline-block; width: 12px; height: 3px; border-radius: 2px; background: var(--c); vertical-align: middle; margin-right: 6px; }
+  .hours { display: flex; overflow-x: auto; gap: 2px; padding-bottom: 6px; scroll-snap-type: x proximity; }
+  .hour { flex: 0 0 52px; text-align: center; scroll-snap-align: start; }
+  .hour .t { font-size: .8rem; color: var(--muted); }
+  .hour .v { font-weight: 600; }
+  .hour .mm { font-size: .75rem; color: var(--rain); min-height: 1.1em; }
+  .day { flex: 0 0 auto; writing-mode: vertical-rl; transform: rotate(180deg); font-size: .75rem; color: var(--muted); border-right: 1px solid var(--line); padding: 0 4px; margin: 0 4px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  .bad { color: var(--warn-fg); font-weight: 600; }
+  footer { text-align: center; margin-top: 16px; }
+</style>
 </head>
 <body>
-<p id="msg">Ladataan…</p>
+<main id="app"><p class="muted">Ladataan…</p></main>
 <script>
 var BOOT = /*BOOT*/null;
-document.getElementById('msg').textContent = BOOT ? 'Tallentajan sivu (tulossa)' : 'Ei tietoja';
+
+/** Formatting, weather symbols and the chart: pure functions, tested in Node (web/test/page.test.js). */
+var LQ = (function () {
+  'use strict';
+  var TZ = 'Europe/Helsinki';
+  var STALE_S = 15 * 60;
+  var FORECAST_MAX_AGE_S = 6 * 3600;
+  var formats = {};
+
+  function dateFormat(opts) {
+    var k = JSON.stringify(opts);
+    if (!formats[k]) formats[k] = new Intl.DateTimeFormat('fi-FI', Object.assign({ timeZone: TZ, hourCycle: 'h23' }, opts));
+    return formats[k];
+  }
+  function parts(t) {
+    var p = {};
+    dateFormat({ year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', weekday: 'short' })
+      .formatToParts(new Date(t * 1000)).forEach(function (x) { p[x.type] = x.value; });
+    return p;
+  }
+  function num(v, decimals) {
+    return new Intl.NumberFormat('fi-FI', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(v);
+  }
+  function temp(v, decimals) {
+    return num(v, decimals === undefined ? 1 : decimals) + '\u00a0°C';
+  }
+  function clock(t) {
+    var p = parts(t);
+    return p.hour + '.' + p.minute;
+  }
+  function hourOf(t) {
+    return Number(parts(t).hour);
+  }
+  function dayKey(t) {
+    var p = parts(t);
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  function dayLabel(t) {
+    var p = parts(t);
+    return p.weekday + ' ' + p.day + '.' + p.month + '.';
+  }
+  /** "juuri nyt", "5 min sitten", "2 t 10 min sitten", "3 vrk sitten". */
+  function ago(seconds) {
+    if (seconds < 90) return 'juuri nyt';
+    var m = Math.round(seconds / 60);
+    if (m < 60) return m + ' min sitten';
+    var h = Math.floor(m / 60);
+    if (h < 48) return h + ' t ' + (m % 60) + ' min sitten';
+    return Math.floor(h / 24) + ' vrk sitten';
+  }
+  function duration(seconds) {
+    var m = Math.floor(seconds / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+    if (d > 0) return d + ' vrk ' + (h % 24) + ' t';
+    if (h > 0) return h + ' t ' + (m % 60) + ' min';
+    return m + ' min';
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  /** The same rule as the tablet (Health.lowBattery): cold lowers a CR2477's voltage. */
+  function lowBattery(volt, tempC) {
+    if (tempC <= -20) return volt < 2.0;
+    if (tempC < 0) return volt < 2.3;
+    return volt < 2.5;
+  }
+  function signalText(rssi) {
+    if (rssi >= -60) return 'erinomainen';
+    if (rssi >= -70) return 'hyvä';
+    if (rssi >= -80) return 'kohtalainen';
+    return 'heikko';
+  }
+
+  /** Sensors in the order of the TAGS names, then by MAC: [{mac, name, color}]. */
+  function sensors(data) {
+    var macs = [];
+    function add(m) { if (macs.indexOf(m) < 0) macs.push(m); }
+    Object.keys(data.names || {}).forEach(function (m) {
+      if ((data.latest || {})[m] || (data.series || {})[m]) add(m);
+    });
+    Object.keys(data.latest || {}).concat(Object.keys(data.series || {})).sort().forEach(add);
+    return macs.map(function (m, i) {
+      return { mac: m, name: (data.names || {})[m] || m, color: 'var(--s' + (i % 8) + ')' };
+    });
+  }
+
+  // ---------- weather symbols (MET symbol codes, drawn here; no Yr icons) ----------
+
+  var PRECIP = {
+    rain: ['heikkoa sadetta', 'sadetta', 'voimakasta sadetta'],
+    sleet: ['heikkoa räntää', 'räntää', 'voimakasta räntää'],
+    snow: ['heikkoa lumisadetta', 'lumisadetta', 'voimakasta lumisadetta']
+  };
+  var SHOWERS = {
+    rain: ['heikkoja sadekuuroja', 'sadekuuroja', 'voimakkaita sadekuuroja'],
+    sleet: ['heikkoja räntäkuuroja', 'räntäkuuroja', 'voimakkaita räntäkuuroja'],
+    snow: ['heikkoja lumikuuroja', 'lumikuuroja', 'voimakkaita lumikuuroja']
+  };
+  var SKY = { clear: 'selkeää', fair: 'enimmäkseen selkeää', partly: 'puolipilvistä', cloudy: 'pilvistä', fog: 'sumua' };
+
+  /** A MET symbol code as parts and a Finnish description; null if not a known code. */
+  function describe(code) {
+    var c = String(code || '');
+    var m = c.match(/^([a-z]+?)(?:_(day|night|polartwilight))?$/);
+    if (!m) return null;
+    var base = m[1];
+    var variant = m[2] || '';
+    var thunder = base.indexOf('thunder') >= 0;
+    var type = base.indexOf('sleet') >= 0 ? 'sleet' : base.indexOf('snow') >= 0 ? 'snow' : base.indexOf('rain') >= 0 ? 'rain' : '';
+    var level = !type ? 0 : /^light/.test(base) ? 1 : /^heavy/.test(base) ? 3 : 2;
+    var showers = base.indexOf('showers') >= 0;
+    var sky = { clearsky: 'clear', fair: 'fair', partlycloudy: 'partly', cloudy: 'cloudy', fog: 'fog' }[base] ||
+      (type ? (showers ? 'partly' : 'cloudy') : '');
+    if (!sky) return null;
+    var text = type ? (showers ? SHOWERS : PRECIP)[type][level - 1] : SKY[sky];
+    if (thunder) text += ', ukkosta';
+    return { sky: sky, variant: variant, type: type, level: level, showers: showers, thunder: thunder, text: text };
+  }
+
+  function sun(cx, cy, r) {
+    var s = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="var(--sun)"/>';
+    for (var i = 0; i < 8; i++) {
+      var a = i * Math.PI / 4, x1 = cx + Math.cos(a) * (r + 3), y1 = cy + Math.sin(a) * (r + 3);
+      var x2 = cx + Math.cos(a) * (r + 7), y2 = cy + Math.sin(a) * (r + 7);
+      s += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
+        '" stroke="var(--sun)" stroke-width="2.5" stroke-linecap="round"/>';
+    }
+    return s;
+  }
+  function moon(cx, cy, r) {
+    var x = (cx + r * 0.3).toFixed(1);  // the crescent's visual middle at cx
+    return '<path d="M' + x + ' ' + (cy - r) + 'A' + r + ' ' + r + ' 0 1 0 ' + x + ' ' + (cy + r) + 'A' + (r * 0.45).toFixed(1) +
+      ' ' + r + ' 0 1 1 ' + x + ' ' + (cy - r) + 'Z" fill="var(--moon)"/>';
+  }
+  function twilight(cx, cy, r) {
+    return '<path d="M' + (cx - r) + ' ' + cy + 'A' + r + ' ' + r + ' 0 0 1 ' + (cx + r) + ' ' + cy + 'Z" fill="var(--sun)"/>' +
+      '<line x1="' + (cx - r - 5) + '" y1="' + cy + '" x2="' + (cx + r + 5) + '" y2="' + cy +
+      '" stroke="var(--sun)" stroke-width="2.5" stroke-linecap="round"/>';
+  }
+  function cloud(x, y, w, dark) {
+    var k = w / 30, fill = dark ? 'var(--cloud-dark)' : 'var(--cloud)';
+    function c(cx, cy, r) { return '<circle cx="' + (x + cx * k).toFixed(1) + '" cy="' + (y + cy * k).toFixed(1) + '" r="' + (r * k).toFixed(1) + '" fill="' + fill + '"/>'; }
+    return c(8, 12, 6) + c(16, 8, 8) + c(24, 12, 6) +
+      '<rect x="' + (x + 8 * k).toFixed(1) + '" y="' + (y + 10 * k).toFixed(1) + '" width="' + (16 * k).toFixed(1) +
+      '" height="' + (8 * k).toFixed(1) + '" fill="' + fill + '"/>';
+  }
+  function drops(type, level) {
+    var n = level + 1, s = '';
+    for (var i = 0; i < n; i++) {
+      var x = 24 - (n - 1) * 4.5 + i * 9, y = 36 + (i % 2) * 3;
+      var kind = type === 'sleet' ? (i % 2 ? 'snow' : 'rain') : type;
+      if (kind === 'rain') {
+        s += '<line x1="' + (x + 2) + '" y1="' + y + '" x2="' + (x - 1) + '" y2="' + (y + 7) + '" stroke="var(--rain)" stroke-width="2.5" stroke-linecap="round"/>';
+      } else {
+        s += '<g stroke="var(--snow)" stroke-width="2" stroke-linecap="round">' +
+          '<line x1="' + (x - 3) + '" y1="' + (y + 3) + '" x2="' + (x + 3) + '" y2="' + (y + 3) + '"/>' +
+          '<line x1="' + (x - 1.5) + '" y1="' + (y + 0.4) + '" x2="' + (x + 1.5) + '" y2="' + (y + 5.6) + '"/>' +
+          '<line x1="' + (x + 1.5) + '" y1="' + (y + 0.4) + '" x2="' + (x - 1.5) + '" y2="' + (y + 5.6) + '"/></g>';
+      }
+    }
+    return s;
+  }
+  /** An SVG icon for a MET symbol code; an empty string if the code is unknown. */
+  function icon(code, size) {
+    var d = describe(code);
+    if (!d) return '';
+    var body = '', wet = !!d.type || d.thunder;
+    var light = function (cx, cy, r) {
+      return d.variant === 'night' ? moon(cx, cy, r) : d.variant === 'polartwilight' ? twilight(cx, cy + r * 0.4, r) : sun(cx, cy, r);
+    };
+    if (d.sky === 'fog') {
+      for (var i = 0; i < 4; i++) body += '<line x1="' + (8 + (i % 2) * 4) + '" y1="' + (14 + i * 7) + '" x2="' + (40 - (i % 2) * 4) + '" y2="' + (14 + i * 7) + '" stroke="var(--cloud-dark)" stroke-width="3" stroke-linecap="round"/>';
+    } else if (d.sky === 'clear') {
+      body = light(24, wet ? 16 : 24, 9);
+    } else if (d.sky === 'fair') {
+      body = light(20, wet ? 14 : 20, 9) + cloud(22, wet ? 16 : 22, 20, false);
+    } else if (d.sky === 'partly') {
+      body = light(17, wet ? 12 : 16, 8) + cloud(10, wet ? 9 : 14, 34, wet);
+    } else {
+      body = cloud(6, wet ? 4 : 10, 36, wet);
+    }
+    if (d.type) body += drops(d.type, d.level);
+    if (d.thunder) body += '<path d="M27 28 L20 38 L25 38 L21 47 L31 35 L26 35 L30 28 Z" fill="var(--bolt)"/>';
+    return '<svg viewBox="0 0 48 48" width="' + size + '" height="' + size + '" role="img" aria-label="' + esc(d.text) + '"><title>' +
+      esc(d.text) + '</title>' + body + '</svg>';
+  }
+
+  // ---------- chart ----------
+
+  function niceStep(range) {
+    var steps = [0.5, 1, 2, 5, 10, 20];
+    for (var i = 0; i < steps.length; i++) if (range / steps[i] <= 6) return steps[i];
+    return 50;
+  }
+  /** Y axis: bounds rounded to the step, at least 4 °C high. */
+  function yAxis(min, max) {
+    if (!isFinite(min) || !isFinite(max)) { min = 0; max = 10; }
+    var mid = (min + max) / 2;
+    if (max - min < 4) { min = mid - 2; max = mid + 2; }
+    var step = niceStep(max - min);
+    var lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+    var ticks = [];
+    for (var v = lo; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 10) / 10);
+    return { lo: lo, hi: hi, ticks: ticks };
+  }
+  /**
+   * X ticks in Finnish time: [{t, label, grid, major}]. 24 h: a line and a label every three hours.
+   * 7 days: a line at midnight and the day's name at noon, only the weekday on narrow charts.
+   */
+  function xTicks(from, to, days, narrow) {
+    var out = [];
+    for (var t = Math.ceil(from / 3600) * 3600; t <= to; t += 3600) {
+      var h = hourOf(t);
+      if (days > 1) {
+        if (h === 0) out.push({ t: t, label: '', grid: true, major: true });
+        if (h === 12) out.push({ t: t, label: narrow ? parts(t).weekday : dayLabel(t), grid: false, major: false });
+      } else if (h % 3 === 0) {
+        out.push({ t: t, label: String(h).padStart(2, '0'), grid: true, major: h === 0 });
+      }
+    }
+    return out;
+  }
+  /** Points split where data is missing for longer than 2.5 steps. */
+  function segments(points, step) {
+    var out = [], cur = [];
+    points.forEach(function (p, i) {
+      if (i && p[0] - points[i - 1][0] > step * 2.5) { out.push(cur); cur = []; }
+      cur.push(p);
+    });
+    if (cur.length) out.push(cur);
+    return out;
+  }
+  /** A temperature chart of the sensors in `list` as an SVG string; geometry for the pointer in .geom. */
+  function chart(data, list, width, height) {
+    height = height || 160;
+    var left = 40, right = 10, top = 8, bottom = 24;
+    var from = data.now - data.days * 86400, to = data.now;
+    var min = Infinity, max = -Infinity;
+    list.forEach(function (s) {
+      (data.series[s.mac] || []).forEach(function (p) { min = Math.min(min, p[1]); max = Math.max(max, p[1]); });
+    });
+    var ya = yAxis(min, max);
+    var X = function (t) { return left + (t - from) / (to - from) * (width - left - right); };
+    var Y = function (v) { return top + (ya.hi - v) / (ya.hi - ya.lo) * (height - top - bottom); };
+    var svg = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Lämpötila ' +
+      (data.days > 1 ? '7 vuorokautta' : '24 tuntia') + '">';
+    ya.ticks.forEach(function (v) {
+      var y = Y(v).toFixed(1), zero = Math.abs(v) < 1e-9;
+      svg += '<line x1="' + left + '" x2="' + (width - right) + '" y1="' + y + '" y2="' + y + '" stroke="' +
+        (zero ? 'var(--muted)' : 'var(--grid)') + '" stroke-width="' + (zero ? 1.2 : 1) + '"/>' +
+        '<text x="' + (left - 6) + '" y="' + (Number(y) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' +
+        num(v, v % 1 ? 1 : 0) + '°</text>';
+    });
+    xTicks(from, to, data.days, width < 560).forEach(function (k) {
+      var x = X(k.t).toFixed(1);
+      if (k.grid) {
+        svg += '<line x1="' + x + '" x2="' + x + '" y1="' + top + '" y2="' + (height - bottom) + '" stroke="var(--grid)"' +
+          (k.major ? '' : ' stroke-dasharray="2 3"') + '/>';
+      }
+      if (k.label) {
+        svg += '<text x="' + x + '" y="' + (height - 7) + '" text-anchor="middle" font-size="11" fill="var(--muted)">' + esc(k.label) + '</text>';
+      }
+    });
+    list.forEach(function (s) {
+      segments(data.series[s.mac] || [], data.step).forEach(function (seg) {
+        var d = seg.map(function (p, i) { return (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); }).join('');
+        svg += seg.length > 1
+          ? '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round"/>'
+          : '<circle cx="' + X(seg[0][0]).toFixed(1) + '" cy="' + Y(seg[0][1]).toFixed(1) + '" r="2" fill="' + s.color + '"/>';
+      });
+    });
+    svg += '<line class="cursor" x1="0" x2="0" y1="' + top + '" y2="' + (height - bottom) + '" stroke="var(--fg)" stroke-width="1" visibility="hidden"/>';
+    svg += '</svg>';
+    return { svg: svg, geom: { left: left, right: right, width: width, from: from, to: to } };
+  }
+  /** The averages nearest to time t (within 1.5 steps) for each sensor. */
+  function valuesAt(data, list, t) {
+    return list.map(function (s) {
+      var best = null;
+      (data.series[s.mac] || []).forEach(function (p) {
+        if (Math.abs(p[0] - t) <= data.step * 1.5 && (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t))) best = p;
+      });
+      return best ? { name: s.name, v: best[1], t: best[0] } : null;
+    }).filter(Boolean);
+  }
+
+  // ---------- page ----------
+
+  function latestTime(data) {
+    var t = 0;
+    Object.keys(data.latest || {}).forEach(function (m) { t = Math.max(t, data.latest[m].t || 0); });
+    return t;
+  }
+  function forecastHours(data) {
+    var f = data.forecast;
+    if (!f || !f.hours || data.now - f.fetched > FORECAST_MAX_AGE_S) return [];
+    return f.hours.filter(function (h) { return h[0] + 3600 > data.now; });
+  }
+
+  function sensorCards(data, list) {
+    var html = '<div class="sensors">';
+    list.forEach(function (s) {
+      var l = (data.latest || {})[s.mac];
+      if (!l) return;
+      var stale = data.now - l.t > STALE_S;
+      html += '<div class="card' + (stale ? ' stale' : '') + '" style="--c:' + s.color + '">' +
+        '<div class="name">' + esc(s.name) + '</div>' +
+        '<div class="big">' + temp(l.temp) + '</div>' +
+        '<div>' + num(l.hum, 0) + '\u00a0% · ' + num(l.pres, 0) + '\u00a0hPa</div>' +
+        '<div class="small muted">' + (stale ? ago(data.now - l.t) : 'klo ' + clock(l.t)) + '</div>' +
+        '</div>';
+    });
+    return html + '</div>';
+  }
+
+  /** "alin −17,1° klo 04.10 · ylin −10,9° klo 13.40"; with seven days the day instead of the time. */
+  function extremesText(data, mac) {
+    var e = (data.extremes || {})[mac];
+    if (!e) return '';
+    var when = function (t) { return data.days > 1 ? dayLabel(t) : 'klo ' + clock(t); };
+    return 'alin ' + num(e.min[1], 1) + '° ' + when(e.min[0]) + ' · ylin ' + num(e.max[1], 1) + '° ' + when(e.max[0]);
+  }
+
+  function forecastCard(data) {
+    var hours = forecastHours(data);
+    if (!hours.length) return '';
+    var html = '<section class="card"><div class="row"><h2>Ennuste</h2><span class="small muted">MET Norway, haettu klo ' +
+      clock(data.forecast.fetched) + '</span></div><div class="hours">';
+    var day = dayKey(data.now);
+    hours.forEach(function (h) {
+      if (dayKey(h[0]) !== day) {
+        day = dayKey(h[0]);
+        html += '<div class="day">' + esc(dayLabel(h[0])) + '</div>';
+      }
+      html += '<div class="hour"><div class="t">' + String(hourOf(h[0])).padStart(2, '0') + '</div>' +
+        (icon(h[2], 36) || '<svg width="36" height="36"></svg>') +
+        '<div class="v">' + num(Math.round(h[1]), 0) + '°</div>' +
+        '<div class="mm">' + (h[3] >= 0.1 ? num(h[3], 1) : '') + '</div></div>';
+    });
+    return html + '</div><div class="small muted">Sademäärä millimetreinä tunnissa.</div></section>';
+  }
+
+  function statusCard(data, list) {
+    var st = data.status;
+    var rows = [];
+    function row(label, value, bad) { rows.push('<dt>' + esc(label) + '</dt><dd' + (bad ? ' class="bad"' : '') + '>' + value + '</dd>'); }
+    if (!st) {
+      row('Yhteys', 'ei vielä yhteyttä');
+    } else {
+      var s = st.status || {};
+      row('Viimeisin yhteys', esc(ago(data.now - st.received) + ' (klo ' + clock(st.received) + ')'), data.now - st.received > STALE_S);
+      if (st.fw) row('Firmware', esc(st.fw) + (s.uptime ? ', käynnissä ' + esc(duration(s.uptime)) : ''));
+      if (typeof s.rssi === 'number' && s.rssi < 0) row('Wi-Fi-signaali', num(s.rssi, 0) + '\u00a0dBm, ' + signalText(s.rssi), s.rssi < -80);
+      if (typeof s.queue === 'number') row('Lähettämättä', num(s.queue, 0) + ' lukemaa', s.queue > 30);
+      if (s.dropped) row('Pudotettu', num(s.dropped, 0) + ' lukemaa (jono täynnä tai kello puuttui)', true);
+      if (s.rejected) row('Hylätty', num(s.rejected, 0) + ' mahdotonta lukemaa');
+      if (s.fc && s.fc !== 'ok' && s.fc !== 'ei paikkaa') row('Ennuste', esc(s.fc), true);
+      if (s.err) row('Virhe', esc(s.err), true);
+      if (s.reset && ['poweron', 'sw', 'ext'].indexOf(s.reset) < 0) row('Edellinen käynnistys', esc(s.reset), true);
+    }
+    list.forEach(function (sn) {
+      var l = (data.latest || {})[sn.mac];
+      if (!l) return;
+      var low = lowBattery(l.volt, l.temp);
+      row(sn.name === sn.mac ? sn.mac : sn.name, 'paristo ' + num(l.volt, 2) + '\u00a0V' + (low ? ', vaihda paristo' : '') +
+        (typeof l.rssi === 'number' ? ', signaali ' + num(l.rssi, 0) + '\u00a0dBm' : ''), low);
+    });
+    var unnamed = list.some(function (sn) { return sn.name === sn.mac; });
+    return '<section class="card"><h2>Tallentaja</h2><dl>' + rows.join('') + '</dl>' +
+      (unnamed ? '<p class="small muted">Anturit saa nimettyä skriptin TAGS-ominaisuudella.</p>' : '') + '</section>';
+  }
+
+  /** The whole page except the chart, which needs the width of the screen. */
+  function page(data, list, refreshed, error) {
+    var html = '<header><h1>Lounassää</h1><span class="small muted">' +
+      (error ? '<span class="bad">' + esc(error) + '</span>' : 'päivitetty klo ' + clock(refreshed)) + '</span></header>';
+    var latest = latestTime(data);
+    if (!latest) {
+      html += '<div class="warn">Tallentaja ei ole vielä lähettänyt lukemia.</div>';
+    } else if (data.now - latest > STALE_S) {
+      html += '<div class="warn">Uusin lukema on ' + esc(ago(data.now - latest)) + '. Tallentaja ei ole lähettänyt lukemia.</div>';
+    }
+    html += sensorCards(data, list);
+    html += '<section class="card"><div class="row"><h2>Lämpötila</h2><div class="seg" role="group" aria-label="Jakso">' +
+      '<button type="button" data-days="1" aria-pressed="' + (data.days === 1) + '">24 h</button>' +
+      '<button type="button" data-days="7" aria-pressed="' + (data.days === 7) + '">7 vrk</button></div></div>' +
+      '<div class="tip small muted" id="tip">Kosketa graafia nähdäksesi lukemat.</div>' +
+      list.map(function (s, i) {
+        return '<div class="series"><div class="row small"><span class="dot name" style="--c:' + s.color + '">' + esc(s.name) +
+          '</span><span class="muted">' + esc(extremesText(data, s.mac)) + '</span></div><div class="chart" data-i="' + i + '"></div></div>';
+      }).join('') + '</section>';
+    html += forecastCard(data);
+    html += statusCard(data, list);
+    html += '<footer class="small muted">Sääennuste: MET Norway · ' + esc(data.version) + '</footer>';
+    return html;
+  }
+
+  return {
+    temp: temp, num: num, clock: clock, dayLabel: dayLabel, ago: ago, duration: duration, esc: esc,
+    lowBattery: lowBattery, describe: describe, icon: icon, yAxis: yAxis, xTicks: xTicks, segments: segments,
+    chart: chart, valuesAt: valuesAt, sensors: sensors, forecastHours: forecastHours, extremesText: extremesText, page: page,
+    REFRESH_MS: 5 * 60 * 1000
+  };
+})();
+
+if (typeof document !== 'undefined' && BOOT) {
+  (function () {
+    'use strict';
+    var key = BOOT.key;
+    var data = BOOT.data;
+    var refreshed = data.now;
+    var error = '';
+    var app = document.getElementById('app');
+    var current = null;
+
+    function drawChart() {
+      var list = LQ.sensors(data);
+      Array.prototype.forEach.call(document.querySelectorAll('.chart[data-i]'), function (box) {
+        var s = list[Number(box.getAttribute('data-i'))];
+        if (!s) return;
+        current = LQ.chart(data, [s], Math.max(280, Math.round(box.clientWidth || 600)), 160);
+        box.innerHTML = current.svg;
+      });
+    }
+    function render() {
+      app.innerHTML = LQ.page(data, LQ.sensors(data), refreshed, error);
+      drawChart();
+    }
+    function load(days) {
+      google.script.run
+        .withSuccessHandler(function (d) {
+          data = d;
+          refreshed = Math.floor(Date.now() / 1000);
+          error = '';
+          render();
+        })
+        .withFailureHandler(function () {
+          error = 'Päivitys epäonnistui klo ' + LQ.clock(Math.floor(Date.now() / 1000)) + ', uusi yritys pian';
+          render();
+        })
+        .pageData(key, days);
+    }
+    function showAt(box, clientX) {
+      var tip = document.getElementById('tip');
+      if (!tip || !current) return;
+      var r = box.getBoundingClientRect();
+      var g = current.geom;
+      var x = (clientX - r.left) / r.width * g.width;
+      if (x < g.left || x > g.width - g.right) return;
+      var t = g.from + (x - g.left) / (g.width - g.left - g.right) * (g.to - g.from);
+      var values = LQ.valuesAt(data, LQ.sensors(data), t);
+      Array.prototype.forEach.call(document.querySelectorAll('.chart .cursor'), function (c) {
+        c.setAttribute('x1', x.toFixed(1));
+        c.setAttribute('x2', x.toFixed(1));
+        c.setAttribute('visibility', values.length ? 'visible' : 'hidden');
+      });
+      tip.textContent = values.length
+        ? (data.days > 1 ? LQ.dayLabel(values[0].t) + ' ' : '') + 'klo ' + LQ.clock(values[0].t) + ': ' +
+          values.map(function (v) { return v.name + ' ' + LQ.temp(v.v); }).join(' · ')
+        : 'Ei lukemia tältä hetkeltä.';
+    }
+
+    app.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-days]');
+      if (b) load(Number(b.getAttribute('data-days')));
+    });
+    function onPointer(e) {
+      var box = e.target.closest('.chart');
+      if (box) showAt(box, e.clientX);
+    }
+    app.addEventListener('pointermove', onPointer);
+    app.addEventListener('pointerdown', onPointer);
+    window.addEventListener('resize', drawChart);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && Date.now() / 1000 - refreshed > LQ.REFRESH_MS / 1000) load(data.days);
+    });
+    setInterval(function () { if (!document.hidden) load(data.days); }, LQ.REFRESH_MS);
+    render();
+  })();
+} else if (typeof document !== 'undefined') {
+  document.getElementById('app').innerHTML = '<p>Ei tietoja.</p>';
+}
 </script>
 </body>
 </html>
