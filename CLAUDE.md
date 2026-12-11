@@ -23,7 +23,24 @@ historia, julkaisut, APK, firmware ja GitHub Pages ovat julkisia.
 - Älä ohita tarkistusta (`--no-verify`). Jos se hälyttää, poista tieto. Julkinen vertailutieto
   merkitään rivikommentilla `privacy:allow`.
 - Sama tarkistus ajetaan CI:ssä jokaisessa pushissa ja PR:ssä (`privacy.yml`) sekä ennen
-  Android-buildia, jolloin hälytys pysäyttää myös APK:n julkaisun.
+  Android-buildia, jolloin hälytys pysäyttää myös APK:n julkaisun. Testikansioiden lukuja se ei
+  tutki, koska testit käyttävät vain julkisia vertailupaikkoja; yksityiset sanat se tutkii niistäkin.
 - Jos tietoa on jo päätynyt julkiseksi, kerro käyttäjälle heti.
 
 Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".
+
+## Ylläpito
+
+- **Testit:** Android `gradle testDebugUnitTest`, verkkosovellus `node --test web/test/*.test.js`,
+  firmwaren ydin `make -C esp32 test`. Firmware käännetään vain CI:ssä (`firmware.yml`).
+- **`shared/ruuvi-vectors.json`** on Ruuvi-testivektorien ja arvorajojen ainoa lähde; kaikkien osien
+  testit tarkistavat rajansa siitä.
+- **`web/Code.gs`:** muuta `VERSION` jokaisessa muutoksessa. Funktio, jonka nimi ei pääty alaviivaan, on
+  kutsuttavissa sivulta (`google.script.run`): sellaisen pitää tarkistaa avain, ja testi luettelee sallitut.
+  Verkkosovellus päivitetään Googlelle käsin; kerro käyttäjälle aina, kun `Code.gs` tai `Page.html` muuttuu.
+- **Tiedonsiirron muoto:** tallentajan lähetyksen `format` (nyt 1) kasvaa vain yhteensopimattomissa
+  muutoksissa, ja skripti hyväksyy silloin vanhan ja uuden muodon, kunnes kortit on päivitetty.
+  Jonotiedostojen otsakkeessa on oma versionsa.
+- **Julkaisut:** APK on `build-N` ja merkitään uusimmaksi; firmware on `fw-N` eikä koskaan uusin, koska
+  tabletin päivitystarkistus käyttää `releases/latest`-osoitetta.
+- **Juurivarmenteet:** `esp32/tools/make_certs.py`; viikoittainen tarkistus kertoo, jos palvelin vaihtaa varmentajaa.

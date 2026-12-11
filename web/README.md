@@ -31,6 +31,12 @@ Koodi oli aiemmin kansiossa `backup/` nimellä `apps-script.gs`.
 Editorin Suorita-valikossa on kaksi apufunktiota: `luoAvaimet` luo puuttuvat avaimet ja näyttää ne
 suorituslokissa, ja `tarkistaAsetukset` tarkistaa asetukset ja luo tallentajan kansion.
 
+### Päivitys
+
+Kotitallentajan käyttöönotto ja skriptin päivitys: [esp32/README.md](../esp32/README.md#käyttöönotto),
+kohta 3. Päivitä aina sekä `Code.gs` että `Page.html` ja tee käyttöönotosta uusi versio, jolloin osoite
+pysyy samana. Sivun alareunassa näkyy käytössä oleva versio (`VERSION`).
+
 ### Kotitallentajan tiedostot
 
 Lukemat menevät Drive-kansion alikansioon `tallentaja` päiväkohtaisiin tiedostoihin
