@@ -39,11 +39,16 @@ object RuuviParser {
 
 /** Rejects values that cannot be real, so garbage never reaches the database. */
 object Plausible {
-    fun check(r: RuuviReading): String? = when {
-        r.tempC < -60.0 || r.tempC > 60.0 -> "lämpötila ${r.tempC}"
-        r.humidity < 0.0 || r.humidity > 100.0 -> "kosteus ${r.humidity}"
-        r.pressureHpa < 850.0 || r.pressureHpa > 1090.0 -> "ilmanpaine ${r.pressureHpa}"
+    fun check(r: RuuviReading): String? = checkValues(r.tempC, r.humidity, r.pressureHpa) ?: when {
         r.voltage < 1.6 || r.voltage > 3.7 -> "jännite ${r.voltage}"
+        else -> null
+    }
+
+    /** The same limits for entries read from a tag's memory, where humidity or pressure may be missing. */
+    fun checkValues(tempC: Double, humidity: Double?, pressureHpa: Double?): String? = when {
+        tempC.isNaN() || tempC < -60.0 || tempC > 60.0 -> "lämpötila $tempC"
+        humidity != null && (humidity.isNaN() || humidity < 0.0 || humidity > 100.0) -> "kosteus $humidity"
+        pressureHpa != null && (pressureHpa.isNaN() || pressureHpa < 850.0 || pressureHpa > 1090.0) -> "ilmanpaine $pressureHpa"
         else -> null
     }
 }

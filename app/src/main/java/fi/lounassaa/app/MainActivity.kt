@@ -84,6 +84,10 @@ class MainActivity : PanelActivity() {
                 toast(if (on) "Testipainike näkyvissä" else "Testipainike piilotettu")
             },
             button("Mökin sää") { chooseCabinWeather() },
+            button("Paikkaa aukot nyt") {
+                toast("Haetaan anturien muistista…")
+                TagSync.runNow(this) { line -> runOnUiThread { toast(line) } }
+            },
         ))
 
         col.addView(title("Virheet"))
@@ -265,6 +269,7 @@ class MainActivity : PanelActivity() {
             append("Seuranta: ${if (ScanService.running) "käynnissä" else "pysäytetty"}\n")
             append("Näytön sammutus: ${if (dpm.isAdminActive(admin)) "käytössä" else "ei käytössä"}\n")
             append("Tallennettuja mittauksia: ${db.count()}\n")
+            append(TagSync.status(this@MainActivity) + "\n")
             append("Virheitä 24 h: ${db.errorCountSince(now - 24 * 3600 * 1000L)}")
         }
         val errors = db.recentErrors(15)

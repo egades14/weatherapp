@@ -107,6 +107,7 @@ class ScanService : Service() {
             Warnings.maybeFetch(this@ScanService, !lowPower)
             Updater.maybeCheck(this@ScanService)
             Backup.maybeRun(this@ScanService)
+            TagSync.maybeRun(this@ScanService)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)
             try {
                 Lunch.maybeRefresh(this@ScanService)
@@ -241,6 +242,7 @@ class ScanService : Service() {
             return
         }
         Live.latest[mac] = Seen(now, r, result.rssi)
+        Live.devices[mac] = result.device
         resultsSinceTick++
         val minute = now / 60000
         if (lastStoredMinute[mac] != minute) {

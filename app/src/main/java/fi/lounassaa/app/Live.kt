@@ -1,5 +1,6 @@
 package fi.lounassaa.app
 
+import android.bluetooth.BluetoothDevice
 import android.content.Context
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -9,6 +10,8 @@ data class Seen(val ts: Long, val r: RuuviReading, val rssi: Int)
 /** Latest advertisement per tag, held in memory (service and UI share the process). */
 object Live {
     val latest = ConcurrentHashMap<String, Seen>()
+    /** The device object of each tag's latest advertisement, for connecting to it (TagSync). */
+    val devices = ConcurrentHashMap<String, BluetoothDevice>()
 }
 
 object Prefs {
@@ -71,6 +74,19 @@ object Prefs {
     fun backupResult(c: Context): String = sp(c).getString("backupResult", "") ?: ""
     fun setBackupResult(c: Context, at: Long, text: String) =
         sp(c).edit().putLong("backupResultAt", at).putString("backupResult", text).apply()
+    /** Days (epoch days) already backed up that have since got rows from a tag's memory (TagSync). */
+    @Synchronized
+    fun backupPatchDays(c: Context): Set<Long> =
+        (sp(c).getString("backupPatchDays", "") ?: "").split(',').mapNotNull { it.trim().toLongOrNull() }.toSortedSet()
+    @Synchronized
+    fun addBackupPatchDays(c: Context, days: Collection<Long>) =
+        sp(c).edit().putString("backupPatchDays", (backupPatchDays(c) + days).sorted().joinToString(",")).apply()
+    @Synchronized
+    fun removeBackupPatchDay(c: Context, day: Long) =
+        sp(c).edit().putString("backupPatchDays", (backupPatchDays(c) - day).sorted().joinToString(",")).apply()
+    /** State of filling gaps from a tag's memory, JSON (TagSync.State). */
+    fun tagSync(c: Context, mac: String): String? = sp(c).getString("tagSync:$mac", null)
+    fun setTagSync(c: Context, mac: String, json: String) = sp(c).edit().putString("tagSync:$mac", json).apply()
     /** Test button in the main view's corner (Christmas timers to 3 s). */
     fun testButton(c: Context) = sp(c).getBoolean("testButton", true)
     /** The cabin's weather: 0 the real one, otherwise a fixed sky from [CabinSky.PRESETS] (index + 1). */
