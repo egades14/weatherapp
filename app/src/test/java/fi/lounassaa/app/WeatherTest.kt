@@ -155,6 +155,14 @@ class AuroraTest {
         org.junit.Assert.assertEquals("NUR", Aurora.nearest(60.17, 24.94).code)
     }
 
+    /** FMI ends the interval at the start of the hour unless told otherwise, and refuses a later start. */
+    @org.junit.Test
+    fun magnetometerQueryEndsNow() {
+        val url = Aurora.observationUrl(java.time.Instant.parse("2026-12-13T21:27:40Z").toEpochMilli())
+        org.junit.Assert.assertTrue(url, url.contains("&starttime=2026-12-13T21:12:00Z&endtime=2026-12-13T21:27:00Z"))
+        org.junit.Assert.assertTrue(url, url.startsWith("https://opendata.fmi.fi/wfs?"))
+    }
+
     @org.junit.Test
     fun magnetometerParseAndActivity() {
         fun el(t: String, p: String, v: Double) = """<wfs:member><BsWfs:BsWfsElement gml:id="x"><BsWfs:Location><gml:Point><gml:pos>68.02000 23.53000 </gml:pos></gml:Point></BsWfs:Location><BsWfs:Time>$t</BsWfs:Time><BsWfs:ParameterName>$p</BsWfs:ParameterName><BsWfs:ParameterValue>$v</BsWfs:ParameterValue></BsWfs:BsWfsElement></wfs:member>"""
