@@ -6,26 +6,34 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
+/**
+ * Reference places are public towns unrelated to any user (rule: no user locations in the repo).
+ * Expected values from the astral library (NOAA algorithm).
+ */
 class SunTest {
-    private val lat = 67.6020
-    private val lon = 24.1530
+    // Sodankylä
+    private val lat = 67.367
+    private val lon = 26.629
+    // Utsjoki
+    private val nLat = 69.908
+    private val nLon = 27.028
     private val zone = ZoneId.of("Europe/Helsinki")
 
     private fun minutesOfDay(i: java.time.Instant) = i.atZone(zone).let { it.hour * 60 + it.minute }
 
     @Test
-    fun akaslompoloLateNovember() {
+    fun sodankylaLateNovember() {
         val d = Sun.day(LocalDate.of(2026, 11, 25), lat, lon)
         assertEquals(SunState.NORMAL, d.state)
-        assertEquals((10 * 60 + 17).toDouble(), minutesOfDay(d.rise!!).toDouble(), 2.0)
-        assertEquals((14 * 60 + 2).toDouble(), minutesOfDay(d.set!!).toDouble(), 2.0)
+        assertEquals((10 * 60 + 2).toDouble(), minutesOfDay(d.rise!!).toDouble(), 2.0)
+        assertEquals((13 * 60 + 57).toDouble(), minutesOfDay(d.set!!).toDouble(), 2.0)
     }
 
-    /** NOAA: last sunrise 14.12. (about 15 min of sun), first sunrise again 29.12. */
+    /** Utsjoki: no sunrise from 26.11.2026, first sunrise again 17.1.2027. */
     @Test
     fun polarNightStartsAndEnds() {
-        assertEquals(LocalDate.of(2026, 12, 15), Sun.nextState(LocalDate.of(2026, 11, 25), SunState.POLAR_NIGHT, lat, lon))
-        assertEquals(LocalDate.of(2026, 12, 29), Sun.stateEnds(LocalDate.of(2026, 12, 20), SunState.POLAR_NIGHT, lat, lon))
+        assertEquals(LocalDate.of(2026, 11, 26), Sun.nextState(LocalDate.of(2026, 11, 15), SunState.POLAR_NIGHT, nLat, nLon))
+        assertEquals(LocalDate.of(2027, 1, 17), Sun.stateEnds(LocalDate.of(2026, 12, 20), SunState.POLAR_NIGHT, nLat, nLon))
     }
 
     @Test
@@ -43,8 +51,8 @@ class SunTest {
 
     @Test
     fun headerTextShowsPolarNightAhead() {
-        val text = Sun.headerText(LocalDate.of(2026, 11, 25), lat, lon, zone)
-        assertTrue(text, text.startsWith("Aurinko 10.1") && text.contains("kaamos alkaa 15.12."))
+        val text = Sun.headerText(LocalDate.of(2026, 11, 20), nLat, nLon, zone)
+        assertTrue(text, text.startsWith("Aurinko 10.3") && text.contains("kaamos alkaa 26.11."))
     }
 
     @Test

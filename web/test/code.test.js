@@ -1,0 +1,287 @@
+'use strict';
+// Tests for web/Code.gs: run with `node --test web/test/` (no packages needed).
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, plain, post, ROOT, WEB } = require('./env');
+
+const KEY = 'tablettiavain-1234';
+const REC = 'c'.repeat(32);
+const VIEW = 'b'.repeat(32);
+const NOW = Date.UTC(2026, 11, 10, 20, 0, 0) / 1000; // 10.12.2026 22.00 Finnish time
+const OUT = 'C2:3A:1B:00:11:22';
+const IN = 'D1:00:00:00:00:02';
+const PROPS = { FOLDER_ID: 'root-id', KEY, RECORDER_KEY: REC, VIEW_KEY: VIEW };
+const utc = (s) => Date.parse(s) / 1000;
+
+function row(t, mac = OUT, temp = -12.35) {
+  return [t, mac, temp, 85.2, 1003.12, 2.977, -78];
+}
+
+function readings(rows, extra = {}) {
+  return Object.assign({
+    key: REC, action: 'readings', format: 1, fw: 'fw-3',
+    status: { uptime: 100, reset: 'poweron', rssi: -60, queue: 0 },
+    rows,
+  }, extra);
+}
+
+test('limits match the shared vectors and the CSV header matches the tablet', () => {
+  const { gs } = load();
+  const shared = JSON.parse(fs.readFileSync(path.join(ROOT, 'shared/ruuvi-vectors.json'), 'utf8')).limits;
+  const names = Object.keys(shared).filter((k) => k !== 'description').sort();
+  assert.deepEqual(Object.keys(plain(gs.LIMITS)).sort(), names);
+  for (const k of names) assert.equal(gs.LIMITS[k], shared[k], k);
+  const backup = fs.readFileSync(path.join(ROOT, 'app/src/main/java/fi/lounassaa/app/Backup.kt'), 'utf8');
+  assert.ok(backup.includes('StringBuilder("' + gs.CSV_HEADER + '\\n")'), 'Backup.kt uses the same header');
+});
+
+test('only the intended functions are callable from the page', () => {
+  const { gs } = load();
+  const services = ['console', 'PropertiesService', 'DriveApp', 'LockService', 'ContentService', 'HtmlService', 'Utilities'];
+  const open = Object.keys(gs)
+    .filter((k) => typeof gs[k] === 'function' && !k.endsWith('_') && !services.includes(k))
+    .sort();
+  assert.deepEqual(open, ['doGet', 'doPost', 'luoAvaimet', 'pageData', 'tarkistaAsetukset']);
+});
+
+test('Finnish time, summer time changes and day boundaries', () => {
+  const { gs } = load();
+  assert.equal(gs.formatLocal_(utc('2026-12-10T20:00:00Z')), '2026-12-10T22:00:00+02:00');
+  assert.equal(gs.formatLocal_(utc('2026-07-01T12:00:00Z')), '2026-07-01T15:00:00+03:00');
+  // Spring: the clock jumps from 03.00 to 04.00 at 01.00 UTC on 29.3.2026
+  assert.equal(gs.formatLocal_(utc('2026-03-29T00:59:59Z')), '2026-03-29T02:59:59+02:00');
+  assert.equal(gs.formatLocal_(utc('2026-03-29T01:00:00Z')), '2026-03-29T04:00:00+03:00');
+  // Autumn: 03.30 happens twice on 25.10.2026 and both stay distinct
+  const first = gs.formatLocal_(utc('2026-10-25T00:30:00Z'));
+  const second = gs.formatLocal_(utc('2026-10-25T01:30:00Z'));
+  assert.equal(first, '2026-10-25T03:30:00+03:00');
+  assert.equal(second, '2026-10-25T03:30:00+02:00');
+  assert.equal(Date.parse(first) / 1000, utc('2026-10-25T00:30:00Z'));
+  assert.equal(Date.parse(second) / 1000, utc('2026-10-25T01:30:00Z'));
+  // Days change at Finnish midnight
+  assert.equal(gs.localDay_(utc('2026-12-09T21:59:59Z')), '2026-12-09');
+  assert.equal(gs.localDay_(utc('2026-12-09T22:00:00Z')), '2026-12-10');
+  assert.equal(gs.localDay_(utc('2026-07-01T20:59:59Z')), '2026-07-01');
+  assert.equal(gs.localDay_(utc('2026-07-01T21:00:00Z')), '2026-07-02');
+  assert.equal(gs.dayStart_('2026-12-10'), utc('2026-12-09T22:00:00Z'));
+  assert.equal(gs.dayStart_('2026-07-02'), utc('2026-07-01T21:00:00Z'));
+  assert.equal(gs.dayStart_('2026-03-29'), utc('2026-03-28T22:00:00Z'));
+  assert.equal(gs.dayStart_('2026-03-30'), utc('2026-03-29T21:00:00Z'));
+  assert.equal(gs.dayStart_('2026-10-26'), utc('2026-10-25T22:00:00Z'));
+});
+
+test('rows are validated', () => {
+  const { gs } = load();
+  const r = plain(gs.checkRows_([
+    row(NOW - 60),
+    [NOW - 60, 'c2:3a:1b:00:11:23', -12, 85, 1003, 2.9, null], // lower case MAC, no signal strength
+    row(NOW - 32 * 86400), // too old
+    row(NOW + 3600), // in the future
+    [NOW, 'C2-3A', 1, 50, 1000, 3, -70],
+    [NOW, OUT, 70, 50, 1000, 3, -70], // too warm
+    [NOW, OUT, 20, 50, 1000, 1.2, -70], // battery voltage impossible
+    [NOW, OUT, 20, 50, 1000, 3, 50], // signal strength impossible
+    [NOW, OUT, 20, 50, 1000, 3], // too short
+    [NOW + 0.5, OUT, 20, 50, 1000, 3, -70], // time not whole seconds
+    'x',
+  ], NOW));
+  assert.equal(r.valid.length, 2);
+  assert.equal(r.valid[1].mac, 'C2:3A:1B:00:11:23');
+  assert.equal(r.valid[1].rssi, null);
+  assert.equal(r.outOfRange, 2);
+  assert.equal(r.invalid, 7);
+});
+
+test('readings go to Finnish day files, sorted and without duplicates', () => {
+  const env = load({ props: PROPS, now: NOW });
+  const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
+  const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
+  let res = post(env.gs, readings(rows));
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-2' });
+
+  const folder = env.root.folder('tallentaja');
+  assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
+    'aika;anturi;lampotila;kosteus;paine;jannite;rssi',
+    '2026-12-09T23:58:00+02:00;C2:3A:1B:00:11:22;-12.35;85.20;1003.12;2.98;-78',
+    '2026-12-09T23:59:00+02:00;C2:3A:1B:00:11:22;-12.35;85.20;1003.12;2.98;-78',
+    '2026-12-09T23:59:00+02:00;D1:00:00:00:00:02;21.50;85.20;1003.12;2.98;-78',
+    '',
+  ]);
+  const day10 = folder.file('mittaukset-2026-12-10.csv');
+  assert.equal(day10.content.split('\n')[1], '2026-12-10T00:00:00+02:00;C2:3A:1B:00:11:22;-12.35;85.20;1003.12;2.98;-78');
+
+  // The recorder repeats a batch it did not get an answer to: nothing is written twice
+  res = post(env.gs, readings(rows));
+  assert.equal(res.stored, 0);
+  assert.equal(res.skipped, 5);
+  assert.equal(day10.writes, 0);
+  assert.equal(folder.files.length, 2);
+});
+
+test('day files keep lines they do not understand', () => {
+  const { gs } = load();
+  const old = 'aika;anturi;lampotila;kosteus;paine;jannite;rssi\nkäsin lisätty rivi\n' +
+    '2026-12-10T10:00:00+02:00;C2:3A:1B:00:11:22;1.00;50.00;1000.00;3.00;-70\n';
+  const merged = plain(gs.mergeCsv_(old, gs.checkRows_([row(utc('2026-12-10T07:59:00Z'))], NOW).valid));
+  assert.equal(merged.added, 1);
+  assert.deepEqual(merged.content.trim().split('\n').slice(1), [
+    'käsin lisätty rivi',
+    '2026-12-10T09:59:00+02:00;C2:3A:1B:00:11:22;-12.35;85.20;1003.12;2.98;-78',
+    '2026-12-10T10:00:00+02:00;C2:3A:1B:00:11:22;1.00;50.00;1000.00;3.00;-70',
+  ]);
+});
+
+test('status, latest values and forecast are kept', () => {
+  const env = load({ props: PROPS, now: NOW });
+  const forecast = {
+    fetched: NOW - 600,
+    hours: [[NOW + 3600, -13.1, 'clearsky_night', 0], [NOW, -12.9, 'fair_night', 0.2],
+      [NOW + 7200, 99, 'cloudy', 0], [NOW + 7200, 1, 'Pilvistä', 0]],
+  };
+  post(env.gs, readings([row(NOW - 120, OUT, -12), row(NOW - 60, OUT, -11.5)], { forecast }));
+  const st = JSON.parse(env.props.RECORDER_STATUS);
+  assert.equal(st.received, NOW);
+  assert.equal(st.fw, 'fw-3');
+  assert.equal(st.status.reset, 'poweron');
+  assert.equal(st.stored, 2);
+  assert.equal(JSON.parse(env.props.LATEST)[OUT].temp, -11.5);
+  const f = JSON.parse(env.props.FORECAST);
+  assert.deepEqual(f.hours, [[NOW, -12.9, 'fair_night', 0.2], [NOW + 3600, -13.1, 'clearsky_night', 0]]);
+  assert.equal(f.received, NOW);
+
+  // An older row arriving late does not replace the latest value; a heartbeat updates the status
+  post(env.gs, readings([row(NOW - 3600, OUT, 5)], { status: { uptime: 400, odd: { x: 1 }, 'bad-key': 1 } }));
+  assert.equal(JSON.parse(env.props.LATEST)[OUT].temp, -11.5);
+  const later = load({ props: Object.assign({}, env.props), now: NOW + 300 });
+  assert.equal(post(later.gs, readings([])).stored, 0);
+  const st2 = JSON.parse(later.props.RECORDER_STATUS);
+  assert.equal(st2.received, NOW + 300);
+  assert.deepEqual(st2.status, { uptime: 100, reset: 'poweron', rssi: -60, queue: 0 });
+  // An unusable forecast is reported and the old one kept
+  assert.equal(post(later.gs, readings([], { forecast: { fetched: 1, hours: [] } })).forecast, 'hylätty');
+  assert.equal(JSON.parse(later.props.FORECAST).fetched, NOW - 600);
+});
+
+test('wrong key, unknown format, missing key and a busy lock are refused without writing', () => {
+  const env = load({ props: PROPS, now: NOW });
+  assert.equal(post(env.gs, readings([row(NOW)], { key: VIEW })).error, 'väärä avain');
+  assert.equal(post(env.gs, readings([row(NOW)], { key: KEY })).error, 'väärä avain');
+  assert.equal(post(env.gs, readings([row(NOW)], { key: REC.slice(1) })).error, 'väärä avain');
+  assert.match(post(env.gs, readings([row(NOW)], { format: 2 })).error, /datamuoto/);
+  assert.match(post(env.gs, readings('x')).error, /rivilista/);
+  assert.equal(env.root.folder('tallentaja'), undefined);
+  assert.equal(env.props.RECORDER_STATUS, undefined);
+
+  const busy = load({ props: PROPS, now: NOW, lockFree: false });
+  assert.equal(post(busy.gs, readings([row(NOW)])).ok, false);
+  const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
+  assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
+  const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-2' });
+});
+
+test('tablet backups work as before', () => {
+  const env = load({ props: PROPS, now: NOW });
+  const backup = (x) => post(env.gs, Object.assign({ key: KEY, device: 'tabletti' }, x));
+  assert.equal(backup({ name: 'mittaukset-2026-12-09.csv', content: 'a' }).created, true);
+  assert.equal(backup({ name: 'mittaukset-2026-12-09.csv', content: 'b' }).kept, true);
+  assert.equal(env.root.folder('tabletti').file('mittaukset-2026-12-09.csv').content, 'a');
+  assert.equal(backup({ name: 'tila.json', content: '{}' }).created, true);
+  assert.equal(backup({ name: 'tila.json', content: '{"x":1}', replace: true }).replaced, true);
+  assert.equal(env.root.folder('tabletti').file('tila.json').content, '{"x":1}');
+  assert.equal(env.root.folder('tabletti').file('tila.json').mime, 'application/json');
+  assert.equal(backup({ name: '../x', content: '' }).error, 'kelvoton nimi');
+  assert.equal(post(env.gs, { key: REC, name: 'x.csv', content: '' }).error, 'väärä avain');
+  // A short tablet key chosen by hand earlier keeps working
+  const short = load({ props: { FOLDER_ID: 'root-id', KEY: 'lyhyt' } });
+  assert.equal(post(short.gs, { key: 'lyhyt', name: 'a.csv', content: '' }).ok, true);
+});
+
+test('page data: averages, extremes, names, forecast window and the 7-day view', () => {
+  const env = load({ props: Object.assign({ TAGS: JSON.stringify({ [OUT]: 'Ulkona' }) }, PROPS), now: NOW });
+  const rows = [];
+  for (let t = NOW - 8 * 86400; t <= NOW; t += 60) {
+    rows.push(row(t, OUT, Math.round((-10 + 5 * Math.sin(t / 7200)) * 100) / 100));
+    rows.push(row(t, IN, 21));
+  }
+  for (let i = 0; i < rows.length; i += 1000) assert.equal(post(env.gs, readings(rows.slice(i, i + 1000))).ok, true);
+  const hours = [];
+  for (let t = NOW - 7200; t < NOW + 72 * 3600; t += 3600) hours.push([t, -10, 'cloudy', 0]);
+  post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
+
+  const day = plain(env.gs.pageData(VIEW, 1));
+  assert.equal(day.version, 'web-2');
+  assert.equal(day.step, 300);
+  assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
+  assert.ok(day.series[IN].every((p) => p[1] === 21));
+  assert.equal(day.series[IN][0][0], NOW - 86400 + 150);
+  assert.ok(day.extremes[OUT].min[1] <= -14.9 && day.extremes[OUT].max[1] >= -5.1);
+  assert.equal(day.names[OUT], 'Ulkona');
+  assert.equal(day.latest[OUT].t, NOW);
+  assert.equal(day.status.received, NOW);
+  assert.equal(day.forecast.hours[0][0], NOW - 3600);
+  assert.equal(day.forecast.hours.length, 49);
+
+  const week = plain(env.gs.pageData(VIEW, 7));
+  assert.equal(week.step, 1800);
+  assert.equal(week.series[OUT].length, 337);
+  assert.equal(plain(env.gs.pageData(VIEW, 99)).days, 1);
+  assert.throws(() => env.gs.pageData('x', 1), /väärä avain/);
+  assert.throws(() => env.gs.pageData(REC, 1), /väärä avain/);
+});
+
+test('the page needs the view key and embeds its data safely', () => {
+  const tricky = '</script><b>$& "x"\u2028';
+  const env = load({ props: Object.assign({ TAGS: JSON.stringify({ [OUT]: tricky }) }, PROPS), now: NOW });
+  assert.equal(env.gs.doGet({ parameter: {} }).getContent(), '');
+  assert.equal(env.gs.doGet({ parameter: { k: REC } }).getContent(), '');
+  assert.equal(env.gs.doGet(undefined).getContent(), '');
+  const page = env.gs.doGet({ parameter: { k: VIEW } });
+  const html = page.getContent();
+  assert.ok(!html.includes('/*BOOT*/null'));
+  assert.ok(!html.includes('</script><b>'));
+  const boot = JSON.parse(html.match(/var BOOT = (.*);\n/)[1]);
+  assert.equal(boot.key, VIEW);
+  assert.equal(boot.data.names[OUT], tricky);
+  assert.equal(boot.data.days, 1);
+  assert.equal(page.title, 'Lounassää');
+  assert.equal(page.meta.viewport, 'width=device-width, initial-scale=1');
+  assert.equal(JSON.parse(env.gs.doGet({ parameter: { k: VIEW, d: '7' } }).getContent().match(/var BOOT = (.*);\n/)[1]).data.days, 7);
+});
+
+test('luoAvaimet creates missing keys once and tarkistaAsetukset reports the setup', () => {
+  const env = load({ props: { FOLDER_ID: 'root-id', KEY } });
+  assert.equal(env.gs.luoAvaimet(), undefined);
+  const rec = env.props.RECORDER_KEY;
+  const view = env.props.VIEW_KEY;
+  assert.match(rec, /^[0-9a-f]{32}$/);
+  assert.match(view, /^[0-9a-f]{32}$/);
+  assert.notEqual(rec, view);
+  env.gs.luoAvaimet();
+  assert.equal(env.props.RECORDER_KEY, rec);
+  assert.ok(env.logs.join('\n').includes(view));
+
+  env.logs.length = 0;
+  assert.equal(env.gs.tarkistaAsetukset(), undefined);
+  const log = env.logs.join('\n');
+  assert.match(log, /Tallentajan alikansio: tallentaja/);
+  assert.match(log, /RECORDER_KEY: asetettu/);
+  assert.match(log, /viimeisin yhteys: ei vielä/);
+  assert.ok(env.root.folder('tallentaja'));
+
+  const broken = load({ props: {} });
+  broken.gs.tarkistaAsetukset();
+  assert.match(broken.logs.join('\n'), /VIRHE: FOLDER_ID/);
+});
+
+test('Apps Script project files are the ones clasp pushes', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(WEB, 'appsscript.json'), 'utf8'));
+  assert.equal(manifest.runtimeVersion, 'V8');
+  assert.deepEqual(manifest.webapp, { executeAs: 'USER_DEPLOYING', access: 'ANYONE_ANONYMOUS' });
+  const ignore = fs.readFileSync(path.join(WEB, '.claspignore'), 'utf8').trim().split('\n');
+  assert.deepEqual(ignore, ['**/**', '!Code.gs', '!Page.html', '!appsscript.json']);
+  assert.ok(fs.readFileSync(path.join(WEB, 'Page.html'), 'utf8').includes('var BOOT = /*BOOT*/null;\n'));
+});

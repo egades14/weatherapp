@@ -30,10 +30,10 @@ object Aurora {
     data class Station(val code: String, val lat: Double, val lon: Double)
 
     val STATIONS = listOf(
-        Station("KEV", 69.76, 27.01), Station("MAS", 69.46, 23.70), Station("KIL", 69.02, 20.79),
-        Station("IVA", 68.56, 27.29), Station("MUO", 68.02, 23.53), Station("PEL", 66.90, 24.08),
-        Station("RAN", 65.90, 26.41), Station("OUJ", 64.52, 27.23), Station("MEK", 62.77, 30.97),
-        Station("HAN", 62.25, 26.60), Station("NUR", 60.50, 24.65), Station("TAR", 58.26, 26.46),
+        Station("KEV", 69.76, 27.01), Station("MAS", 69.46, 23.70), Station("KIL", 69.02, 20.79),  // privacy:allow public FMI station
+        Station("IVA", 68.56, 27.29), Station("MUO", 68.02, 23.53), Station("PEL", 66.90, 24.08),  // privacy:allow public FMI station
+        Station("RAN", 65.90, 26.41), Station("OUJ", 64.52, 27.23), Station("MEK", 62.77, 30.97),  // privacy:allow public FMI station
+        Station("HAN", 62.25, 26.60), Station("NUR", 60.50, 24.65), Station("TAR", 58.26, 26.46),  // privacy:allow public FMI station
     )
 
     // ---------- pure, unit tested ----------
@@ -64,6 +64,19 @@ object Aurora {
         if (v.isNaN()) return@mapNotNull null
         MagValue(p.groupValues[1].toDouble(), p.groupValues[2].toDouble(), java.time.Instant.parse(t).toEpochMilli(), n, v)
     }.toList()
+
+    /**
+     * The magnetometer query for the 15 minutes up to [now], all stations. The end time is given:
+     * without it FMI ends the interval at the start of the current hour, and refuses a start time
+     * after that (HTTP 400), so from a quarter past every hour no observation came at all.
+     */
+    fun observationUrl(now: Long): String {
+        val end = java.time.Instant.ofEpochMilli(now).truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+        val from = end.minus(15, java.time.temporal.ChronoUnit.MINUTES)
+        return "https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature" +
+            "&storedquery_id=fmi::observations::magnetometer::simple&timestep=1" +
+            "&parameters=MAGNX_PT1M_AVG,MAGNY_PT1M_AVG&starttime=$from&endtime=$end"
+    }
 
     /**
      * Magnetic activity (nT): how much the horizontal field swung in the last 10 minutes of [values]
@@ -128,6 +141,7 @@ object Aurora {
 
     /** Forecast level at [ts] for the place. */
     fun forecastLevel(c: Context, ts: Long, kp: List<Pair<Long, Double>> = kpForecast(c)): Int {
+        if (!Prefs.hasPlace(c)) return 0
         val block = kp.lastOrNull { it.first <= ts && ts < it.first + 3 * 3600_000L } ?: return 0
         return levelFromKp(block.second, Prefs.lat(c))
     }
@@ -172,7 +186,7 @@ object Aurora {
             lastKpTry = now
             exec.execute { fetchKp(c) }
         }
-        if (now - lastObsTry >= OBS_EVERY && Sun.elevation(now, Prefs.lat(c), Prefs.lon(c)) < -6.0) {
+        if (now - lastObsTry >= OBS_EVERY && Prefs.hasPlace(c) && Sun.elevation(now, Prefs.lat(c), Prefs.lon(c)) < -6.0) {
             lastObsTry = now
             exec.execute { fetchObservation(c) }
         }
@@ -212,11 +226,8 @@ object Aurora {
             val now = System.currentTimeMillis()
             val lat = Prefs.lat(c)
             val lon = Prefs.lon(c)
-            val from = java.time.Instant.ofEpochMilli(now - 15 * 60_000L).truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
-            val url = "https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature" +
-                "&storedquery_id=fmi::observations::magnetometer::simple&timestep=1" +
-                "&parameters=MAGNX_PT1M_AVG,MAGNY_PT1M_AVG&starttime=$from"
-            val all = parseMagnetometer(get(url))
+            // Minutes not measured yet come back as NaN and are skipped by the parser
+            val all = parseMagnetometer(get(observationUrl(now)))
             // All stations come back: take the one nearest the place
             val here = all.map { it.lat to it.lon }.distinct().minByOrNull { dist2(it.first, it.second, lat, lon) }
             val mine = if (here == null) emptyList() else all.filter { it.lat == here.first && it.lon == here.second }

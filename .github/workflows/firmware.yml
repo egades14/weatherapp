@@ -1,0 +1,98 @@
+# Home recorder firmware (esp32/): native tests, a check of the servers' certificate chains, the build,
+# a release fw-N that is never marked latest (the tablet's update check and the APK link use
+# releases/latest) and the install page on GitHub Pages. Weekly: the certificate check alone.
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'esp32/**'
+      - 'shared/**'
+      - '.github/workflows/firmware.yml'
+  pull_request:
+    paths:
+      - 'esp32/**'
+      - 'shared/**'
+      - '.github/workflows/firmware.yml'
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Natiivitestit
+        run: make -C esp32 test
+
+  certs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Palvelinten varmenneketjut päätyvät firmwaren juurivarmenteisiin
+        run: esp32/tools/check_certs.sh
+
+  build:
+    if: github.event_name != 'schedule'
+    needs: [test, certs]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('esp32/platformio.ini') }}
+      - name: PlatformIO
+        run: pip install platformio==6.2.0
+      - name: Käännös
+        env:
+          FW_VERSION: fw-${{ github.run_number }}
+        run: pio run -d esp32 -e xiao
+      - name: Asennussivu ja levykuvat
+        run: cd esp32 && python3 tools/make_site.py fw-${{ github.run_number }} ../site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-fw-${{ github.run_number }}
+          path: site
+      - name: Julkaisu fw-N, ei koskaan uusimmaksi
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: fw-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" site/fw/*.bin site/manifest.json --latest=false \
+            --title "Tallentajan firmware $TAG" \
+            --notes "Kotitallentajan firmware commitista ${{ github.sha }}. Asennus: https://egades14.github.io/weatherapp/"
+          latest=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+          echo "Uusin julkaisu: $latest"
+          case "$latest" in build-*) ;; *) echo "Uusimmaksi merkitty muu kuin APK-julkaisu"; exit 1 ;; esac
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: site
+
+  pages:
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

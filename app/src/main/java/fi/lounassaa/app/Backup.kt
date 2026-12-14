@@ -12,13 +12,14 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Backup to a Google Drive folder through a small Google Apps Script web app (backup/apps-script.gs in the
+ * Backup to a Google Drive folder through a small Google Apps Script web app (web/Code.gs in the
  * repository) that runs as the folder's owner and writes the files there. The tablet needs only the web
  * app's address and a shared secret, both stored on the tablet only.
  *
  * Every night after 3.00: one file per finished day for the measurements and one for the log, each
  * written once and never overwritten (so a bad day cannot spoil older backups), and status.json with
- * the current state and settings, replaced each time.
+ * the current state and settings, replaced each time. A day already sent that later gets rows from a
+ * sensor's own memory (TagSync) gets those rows in mittaukset-PVM-paikkaus.csv, replaced when more come.
  */
 object Backup {
     private val exec = Executors.newSingleThreadExecutor()
@@ -32,20 +33,23 @@ object Backup {
 
     fun configured(c: Context) = Prefs.backupUrl(c).isNotBlank() && Prefs.backupKey(c).isNotBlank()
 
-    /** From the service once a minute: runs after 3.00 if today's backup is not done yet. */
+    /**
+     * From the service once a minute: runs after 3.00 if today's backup is not done yet, and sends
+     * patch files whenever there are any.
+     */
     fun maybeRun(c: Context) {
         if (!configured(c) || busy) return
         val now = System.currentTimeMillis()
-        val today = LocalDate.now()
-        if (Prefs.backupDoneDay(c) >= today.toEpochDay()) return
-        if (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) < 3) return
         if (now - lastTry < RETRY_MS) return
+        val due = Prefs.backupDoneDay(c) < LocalDate.now().toEpochDay() &&
+            java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 3
+        if (!due && Prefs.backupPatchDays(c).isEmpty()) return
         lastTry = now
-        run(c.applicationContext) { }
+        run(c.applicationContext, patchesOnly = !due) { }
     }
 
-    /** Runs a backup now; [report] gets one line (any thread). */
-    fun run(c: Context, report: (String) -> Unit) {
+    /** Runs a backup now ([patchesOnly]: only the patch files); [report] gets one line (any thread). */
+    fun run(c: Context, patchesOnly: Boolean = false, report: (String) -> Unit) {
         if (!configured(c)) {
             report("Varmuuskopion osoitetta ei ole asetettu")
             return
@@ -64,7 +68,7 @@ object Backup {
                 var day = if (last > 0) LocalDate.ofEpochDay(last + 1) else today.minusDays(FIRST_DAYS)
                 var files = 0
                 var days = 0
-                while (day.isBefore(today) && days < MAX_DAYS) {
+                while (!patchesOnly && day.isBefore(today) && days < MAX_DAYS) {
                     val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
                     val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
                     send(c, "mittaukset-$day.csv", readingsCsv(db, from, to, zone), replace = false)
@@ -74,11 +78,16 @@ object Backup {
                     day = day.plusDays(1)
                     days++
                 }
-                send(c, "tila.json", status(c).toString(2), replace = true)
-                files++
-                if (!day.isBefore(today)) Prefs.setBackupDoneDay(c, today.toEpochDay())
-                Prefs.setBackupResult(c, System.currentTimeMillis(), "ok, $files tiedostoa")
-                db.logEvent("varmuuskopio", "$files tiedostoa")
+                files += sendPatches(c, db, zone)
+                if (!patchesOnly) {
+                    send(c, "tila.json", status(c).toString(2), replace = true)
+                    files++
+                    if (!day.isBefore(today)) Prefs.setBackupDoneDay(c, today.toEpochDay())
+                }
+                if (!patchesOnly || files > 0) {
+                    Prefs.setBackupResult(c, System.currentTimeMillis(), "ok, $files tiedostoa")
+                    db.logEvent("varmuuskopio", "$files tiedostoa")
+                }
                 report("Varmuuskopioitu: $files tiedostoa")
             } catch (e: Exception) {
                 val msg = e.message ?: e.javaClass.simpleName
@@ -91,10 +100,37 @@ object Backup {
         }
     }
 
-    private fun readingsCsv(db: Db, from: Long, to: Long, zone: ZoneId): String {
+    /**
+     * Days already sent that have since got rows from a sensor's memory: those rows of the day as
+     * mittaukset-PVM-paikkaus.csv, replaced each time, so it always has all of them. The mark is
+     * removed before reading, so rows added meanwhile mark the day again and go in the next run.
+     */
+    private fun sendPatches(c: Context, db: Db, zone: ZoneId): Int {
+        var files = 0
+        for (d in Prefs.backupPatchDays(c)) {
+            Prefs.removeBackupPatchDay(c, d)
+            // Not sent yet: the day's own file will have the rows
+            if (d > Prefs.backupSentThrough(c)) continue
+            val day = LocalDate.ofEpochDay(d)
+            val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
+            val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+            try {
+                send(c, "mittaukset-$day-paikkaus.csv", readingsCsv(db, from, to, zone, memoryOnly = true), replace = true)
+            } catch (e: Exception) {
+                Prefs.addBackupPatchDays(c, listOf(d))
+                throw e
+            }
+            files++
+        }
+        return files
+    }
+
+    /** [memoryOnly]: only the rows read from a sensor's memory (patch files). */
+    private fun readingsCsv(db: Db, from: Long, to: Long, zone: ZoneId, memoryOnly: Boolean = false): String {
         val sb = StringBuilder("aika;anturi;lampotila;kosteus;paine;jannite;rssi\n")
+        val memory = if (memoryOnly) " AND src = ${Db.SRC_MEMORY}" else ""
         db.readableDatabase.rawQuery(
-            "SELECT ts, mac, temp, hum, pres, volt, rssi FROM readings WHERE ts BETWEEN ? AND ? ORDER BY ts, mac",
+            "SELECT ts, mac, temp, hum, pres, volt, rssi FROM readings WHERE ts BETWEEN ? AND ?$memory ORDER BY ts, mac",
             arrayOf(from.toString(), to.toString())
         ).use { cur ->
             while (cur.moveToNext()) {
@@ -141,8 +177,8 @@ object Backup {
             }))
             put("asetukset", JSONObject().apply {
                 put("paikka", Prefs.placeName(c))
-                put("lat", Prefs.lat(c))
-                put("lon", Prefs.lon(c))
+                put("lat", if (Prefs.hasPlace(c)) Prefs.lat(c) else JSONObject.NULL)
+                put("lon", if (Prefs.hasPlace(c)) Prefs.lon(c) else JSONObject.NULL)
                 put("ulkoanturi", Prefs.outdoor(c) ?: JSONObject.NULL)
                 put("sisaanturi", Prefs.indoor(c) ?: JSONObject.NULL)
                 put("yotila", Prefs.nightEnabled(c))
@@ -152,6 +188,7 @@ object Backup {
                 put("korostettavatNimet", Namedays.highlights(c).joinToString(", ") { it.emoji + " " + it.name })
                 put("ravintolat", JSONArray(db.restaurantOrder().map { JSONObject().put("id", it.id).put("piilotettu", it.hidden) }))
             })
+            put("muistihaku", TagSync.status(c))
             val errors = db.recentErrors(30)
             put("viimeisimmatVirheet", JSONArray(errors))
         }

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lounassää-tallentajan asennus</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #555; --bg: #fff; --accent: #0b57d0; --box: #f2f4f7; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #ececf1; --muted: #a8a8b3; --bg: #16171a; --accent: #8ab4f8; --box: #23252a; }
+  }
+  body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 40rem; margin: 0 auto; padding: 1.2rem;
+    color: var(--fg); background: var(--bg); }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  .version { color: var(--muted); margin-top: 0; }
+  .install { background: var(--box); border-radius: 10px; padding: 1rem 1.2rem; margin: 1.2rem 0; }
+  esp-web-install-button button { font: inherit; font-weight: 600; font-size: 1.1rem; padding: .7rem 1.4rem;
+    border: 0; border-radius: 8px; background: var(--accent); color: var(--bg); cursor: pointer; }
+  li { margin-bottom: .5rem; }
+  .note { color: var(--muted); font-size: .95rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>Lounassää-tallentaja</h1>
+<p class="version">Firmware @VERSION@ · Seeed Studio XIAO ESP32C3</p>
+
+<ol>
+  <li>Kytke kortti tähän laitteeseen USB-C-kaapelilla. Kaapelin pitää siirtää dataa, pelkkä latauskaapeli ei käy.</li>
+  <li>Paina <strong>Asenna</strong> ja valitse kortin sarjaportti (esimerkiksi <em>USB JTAG/serial debug unit</em>).</li>
+  <li>Ensimmäisellä kerralla valitse <em>Erase device</em>, jotta kortin muisti tyhjenee. Päivityksessä
+    jätä se valitsematta: silloin asetukset ja lähettämättömät lukemat säilyvät.</li>
+  <li>Vahvista <em>Install</em> ja odota, kunnes asennus on valmis (noin minuutti).</li>
+</ol>
+
+<div class="install">
+  <esp-web-install-button manifest="manifest.json">
+    <button slot="activate">Asenna</button>
+    <span slot="unsupported">Tämä selain ei osaa asentaa. Käytä tietokoneen Chromea tai Edgeä tai
+      Android-laitteen Chromea. iPhone ja iPad eivät käy.</span>
+    <span slot="not-allowed">Avaa sivu https-osoitteesta.</span>
+  </esp-web-install-button>
+</div>
+
+<p class="note">Jos kortti ei löydy tai asennus ei käynnisty: irrota kaapeli, pidä kortin <strong>B</strong>-painiketta
+  (BOOT) pohjassa, kytke kaapeli ja päästä painike irti. Yritä sitten uudelleen.</p>
+
+<h2>Asennuksen jälkeen</h2>
+<p>Uusi kortti avaa oman Wi-Fi-tukiasemansa <strong>Lounassaa-tallentaja</strong>. Yhdistä siihen puhelimella tai
+  tietokoneella, niin asetussivu aukeaa. Jos se ei aukea itsestään, mene osoitteeseen
+  <a href="http://192.168.4.1/">http://192.168.4.1/</a>.</p>
+<p>Asetukset voi avata myöhemmin pitämällä BOOT-painiketta pohjassa viisi sekuntia kortin ollessa käynnissä.</p>
+<p>Koko käyttöönotto: <a href="https://github.com/egades14/weatherapp/blob/main/esp32/README.md">esp32/README.md</a>.</p>
+</body>
+</html>

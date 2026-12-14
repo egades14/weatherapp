@@ -7,7 +7,7 @@ import org.junit.Test
 import java.time.OffsetDateTime
 
 class WarningsTest {
-    // Small square around Äkäslompolo and one far south
+    // Small square around Sodankylä and one far south
     private val feed = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
  <entry><content type="text/xml">
@@ -15,13 +15,13 @@ class WarningsTest {
    <msgType>Alert</msgType>
    <info><language>fi-FI</language><event>Pakkasvaroitus</event><severity>Moderate</severity>
     <onset>2026-12-01T00:00:00+02:00</onset><expires>2026-12-02T00:00:00+02:00</expires>
-    <headline>Keltainen pakkasvaroitus: Kolari</headline>
+    <headline>Keltainen pakkasvaroitus: Sodankylä</headline>
     <parameter><valueName>color</valueName><value>yellow</value></parameter>
-    <area><areaDesc>Kolari</areaDesc><polygon>67.0,23.5 68.0,23.5 68.0,25.0 67.0,25.0 67.0,23.5</polygon></area>
+    <area><areaDesc>Sodankylä</areaDesc><polygon>67.0,26.0 68.0,26.0 68.0,27.5 67.0,27.5 67.0,26.0</polygon></area>
    </info>
    <info><language>en-GB</language><event>Cold warning</event><severity>Moderate</severity>
     <onset>2026-12-01T00:00:00+02:00</onset><expires>2026-12-02T00:00:00+02:00</expires>
-    <area><areaDesc>Kolari</areaDesc><polygon>67.0,23.5 68.0,23.5 68.0,25.0 67.0,25.0 67.0,23.5</polygon></area>
+    <area><areaDesc>Sodankylä</areaDesc><polygon>67.0,26.0 68.0,26.0 68.0,27.5 67.0,27.5 67.0,26.0</polygon></area>
    </info>
   </alert></content></entry>
  <entry><content type="text/xml">
@@ -47,7 +47,7 @@ class WarningsTest {
     @Test
     fun filtersByPlace() {
         val all = Warnings.parseFeed(feed.toByteArray())
-        assertEquals(listOf("Pakkasvaroitus"), Warnings.forPlace(all, 67.602, 24.153, now).map { it.event })
+        assertEquals(listOf("Pakkasvaroitus"), Warnings.forPlace(all, 67.367, 26.629, now).map { it.event })
         assertEquals(listOf("Maastopalovaroitus"), Warnings.forPlace(all, 60.17, 24.94, now).map { it.event })
         assertTrue(Warnings.forPlace(all, 62.0, 25.0, now).isEmpty())
     }

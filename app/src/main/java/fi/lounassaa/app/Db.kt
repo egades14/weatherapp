@@ -20,9 +20,11 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 6) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 7) {
 
     companion object {
+        /** readings.src of rows read from a tag's memory to fill a gap (TagSync). */
+        const val SRC_MEMORY = 1
         @Volatile private var inst: Db? = null
         fun get(c: Context): Db = inst ?: synchronized(this) {
             inst ?: Db(c).also { inst = it }
@@ -33,7 +35,7 @@ class Db private constructor(ctx: Context) :
         db.execSQL(
             "CREATE TABLE readings(" +
                 "ts INTEGER NOT NULL, mac TEXT NOT NULL, temp REAL, hum REAL, pres REAL, " +
-                "volt REAL, rssi INTEGER, seq INTEGER, PRIMARY KEY(ts, mac))"
+                "volt REAL, rssi INTEGER, seq INTEGER, src INTEGER, PRIMARY KEY(ts, mac))"
         )
         db.execSQL("CREATE TABLE events(ts INTEGER NOT NULL, kind TEXT NOT NULL, info TEXT)")
         createForecast(db)
@@ -93,10 +95,13 @@ class Db private constructor(ctx: Context) :
         if (oldVersion < 4) createNamedays(db)
         if (oldVersion < 5) createRestaurantOrder(db)
         if (oldVersion < 6) createAurora(db)
+        // src: null = heard by the tablet, SRC_MEMORY = read afterwards from the tag's own memory
+        if (oldVersion < 7) db.execSQL("ALTER TABLE readings ADD COLUMN src INTEGER")
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
-            db.execSQL("UPDATE forecast SET lat = 67.602, lon = 24.153")
+            // Old rows had no place; drop them and fetch again for the chosen place
+            db.execSQL("DELETE FROM forecast")
         }
     }
 
@@ -200,6 +205,45 @@ class Db private constructor(ctx: Context) :
             }
         }
         return out
+    }
+
+    /** Times (ms) of the stored readings of [mac] in [from]…[to], oldest first. */
+    @Synchronized
+    fun readingTimes(mac: String, from: Long, to: Long): LongArray {
+        val out = ArrayList<Long>()
+        readableDatabase.rawQuery(
+            "SELECT ts FROM readings WHERE mac = ? AND ts BETWEEN ? AND ? ORDER BY ts",
+            arrayOf(mac, from.toString(), to.toString())
+        ).use { c -> while (c.moveToNext()) out.add(c.getLong(0)) }
+        return out.toLongArray()
+    }
+
+    /**
+     * Entries read from the tag's memory, marked with [SRC_MEMORY]; a row that exists already is
+     * kept as it is. Returns the number of rows added.
+     */
+    @Synchronized
+    fun insertMemoryRows(mac: String, rows: List<TagLog.Entry>): Int {
+        val w = writableDatabase
+        var added = 0
+        w.beginTransaction()
+        try {
+            for (e in rows) {
+                val v = ContentValues().apply {
+                    put("ts", e.ts)
+                    put("mac", mac)
+                    put("temp", e.tempC)
+                    if (e.humidity != null) put("hum", e.humidity)
+                    if (e.pressureHpa != null) put("pres", e.pressureHpa)
+                    put("src", SRC_MEMORY)
+                }
+                if (w.insertWithOnConflict("readings", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1L) added++
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+        return added
     }
 
     fun insertReading(ts: Long, mac: String, r: RuuviReading, rssi: Int) {
@@ -335,8 +379,9 @@ class Db private constructor(ctx: Context) :
     fun latestPerTag(): List<StoredReading> {
         val out = ArrayList<StoredReading>()
         readableDatabase.rawQuery(
+            // Heard readings only: rows from a tag's memory have no voltage or signal
             "SELECT mac, ts, temp, hum, pres, volt, rssi FROM readings r " +
-                "WHERE ts = (SELECT MAX(ts) FROM readings WHERE mac = r.mac) ORDER BY mac",
+                "WHERE src IS NULL AND ts = (SELECT MAX(ts) FROM readings WHERE mac = r.mac AND src IS NULL) ORDER BY mac",
             null
         ).use { c ->
             while (c.moveToNext()) {

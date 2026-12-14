@@ -78,7 +78,9 @@ object Health {
         }
         val up = now - processStart > GRACE_MS
         val fc = try { Db.get(c).latestForecastFetch(Prefs.lat(c), Prefs.lon(c)) } catch (_: Exception) { 0L }
-        if (fc > 0L && now - fc > FORECAST_STALE_MS) {
+        if (!Prefs.hasPlace(c)) {
+            out += Notice("Paikkaa ei ole valittu", "Valitse ennusteen paikka Asetuksista.")
+        } else if (fc > 0L && now - fc > FORECAST_STALE_MS) {
             out += Notice("Ennuste ei päivity", "Ennuste on haettu ${Fmt.age(now - fc)}. Tarkista verkkoyhteys.")
         } else if (fc == 0L && up) {
             out += Notice("Ennustetta ei ole saatu", "Tarkista verkkoyhteys.")

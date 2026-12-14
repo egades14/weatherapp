@@ -53,6 +53,10 @@ private const val MAX_DAYS_AHEAD = 6
 /** Where the header buttons lead. [Screen] = the page to open. */
 enum class Screen { SETTINGS, DEV }
 
+/** Cards' corner radius and (Christmas) edge width, dp. */
+const val CARD_RADIUS = 8f
+const val CARD_EDGE = 4.5f
+
 class DayScreen(private val ctx: Context, private val ui: Ui, private val open: (Screen) -> Unit) {
     private val compact = ui.mode == LayoutMode.COMPACT
     private lateinit var clock: TextView
@@ -132,16 +136,16 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private fun card(v: View, snowInside: Float = 8f) {
         v.background = GradientDrawable().apply {
             setColor(CARD)
-            cornerRadius = ui.pxF(14f)
+            cornerRadius = ui.pxF(CARD_RADIUS)
             // Christmas: red edge
-            if (Theme.christmas) setStroke(ui.px(3f), Theme.RED)
+            if (Theme.christmas) setStroke(ui.px(CARD_EDGE), Theme.RED)
         }
         val ph = ui.px(16f)
         val pv = ui.px(6f)
         v.setPadding(ph, pv, ph, pv)
         if (snowOn) {
             // Inside the card at most [snowInside] dp: the titles start below that
-            val cap = SnowCapDrawable(snowUnit(), ui.pxF(snowInside), ui.pxF(14f))
+            val cap = SnowCapDrawable(snowUnit(), ui.pxF(snowInside), ui.pxF(CARD_RADIUS))
             v.foreground = cap
             snowViews.add(v)
             snowCards.add(v to cap)
@@ -522,7 +526,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val o = Prefs.outdoor(ctx)?.let { Live.latest[it] }
         val temp = if (o != null && now - o.ts < Health.SENSOR_STALE_MS) o.r.tempC else Weather.tempAt(fc, now) ?: Double.NaN
         return CabinSky(
-            Sun.elevation(now, lat, lon), cloud, fog, fall,
+            if (Prefs.hasPlace(ctx)) Sun.elevation(now, lat, lon) else -30.0, cloud, fog, fall,
             if (wet) kotlin.math.sqrt(maxOf(mm, 0.1) / 4).coerceIn(0.1, 1.0) else 0.0,
             CabinSky.moonPhase(now), temp, Aurora.levelNow(ctx),
         )
@@ -1163,12 +1167,14 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val fc = if (latest > 0) db.forecast(latest, now - 2 * 3600_000L, now + 48 * 3600_000L) else emptyList()
         val indoor = Prefs.indoor(ctx)?.let { db.temps(it, start, now) } ?: emptyList()
         val zone = java.time.ZoneId.systemDefault()
-        sunLine?.text = Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone)
+        val place = Prefs.hasPlace(ctx)
+        sunLine?.text = if (place) Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone) else "Valitse paikka Asetuksista"
         val past = db.pastForecast(start, now, lat, lon)
         val au = Aurora.hours(ctx, start, end, now)
         val cd = ChartData(
             start, end, now, measured, fc, indoor,
-            Sun.darkIntervals(start, end, lat, lon, zone), Sun.events(start, end, lat, lon, zone),
+            if (place) Sun.darkIntervals(start, end, lat, lon, zone) else emptyList(),
+            if (place) Sun.events(start, end, lat, lon, zone) else emptyList(),
             past, au.first, au.second, Aurora.levelNow(ctx),
         )
         chart.data = cd
@@ -1641,7 +1647,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val r = ui.pxF(14f)
+        val r = ui.pxF(CARD_RADIUS)
         c.drawRoundRect(0f, 0f, w, h, r, r, bg)
         history?.let {
             drawHistory(c, w, h, it)
@@ -2103,7 +2109,7 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val r = ui.pxF(14f)
+        val r = ui.pxF(CARD_RADIUS)
         c.drawRoundRect(0f, 0f, w, h, r, r, bg)
         history?.let { hd ->
             dogRect = null

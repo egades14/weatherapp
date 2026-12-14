@@ -52,8 +52,12 @@ class MainActivity : PanelActivity() {
             },
             button("Tarkista päivitys nyt") { checkUpdate() },
             button("Simuloi varoituksia (10 min)") {
-                Warnings.simulate(Prefs.lat(this), Prefs.lon(this))
-                Db.get(this).logEvent("varoitussimulaatio")
+                if (Prefs.hasPlace(this)) {
+                    Warnings.simulate(Prefs.lat(this), Prefs.lon(this))
+                    Db.get(this).logEvent("varoitussimulaatio")
+                } else {
+                    Db.get(this).logEvent("varoitussimulaatio", "paikka valitsematta")
+                }
                 startActivity(Intent(this, DayActivity::class.java))
             },
             button("Pysäytä seuranta") {
@@ -80,6 +84,10 @@ class MainActivity : PanelActivity() {
                 toast(if (on) "Testipainike näkyvissä" else "Testipainike piilotettu")
             },
             button("Mökin sää") { chooseCabinWeather() },
+            button("Paikkaa aukot nyt") {
+                toast("Haetaan anturien muistista…")
+                TagSync.runNow(this) { line -> runOnUiThread { toast(line) } }
+            },
         ))
 
         col.addView(title("Virheet"))
@@ -261,6 +269,7 @@ class MainActivity : PanelActivity() {
             append("Seuranta: ${if (ScanService.running) "käynnissä" else "pysäytetty"}\n")
             append("Näytön sammutus: ${if (dpm.isAdminActive(admin)) "käytössä" else "ei käytössä"}\n")
             append("Tallennettuja mittauksia: ${db.count()}\n")
+            append(TagSync.status(this@MainActivity) + "\n")
             append("Virheitä 24 h: ${db.errorCountSince(now - 24 * 3600 * 1000L)}")
         }
         val errors = db.recentErrors(15)
