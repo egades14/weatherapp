@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-14",
   "restaurants": [
     {
       "id": "kalakauppa",
@@ -23,7 +23,7 @@
       ],
       "exceptions": [{ "date": "2026-12-31", "hours": "12–15" }],
       "publishesMenu": true,
-      "menuUrl": "https://a.storyblok.com/f/279002/x/529e52954f/lh-yllaskaltio-lounasmenu-fi-26-27.pdf"
+      "menuUrl": "https://a.storyblok.com/f/279002/x/046dd7c46f/yllaskaltio-lunch_26-27_2-0.pdf"
     },
     {
       "id": "saaga-biegga",
