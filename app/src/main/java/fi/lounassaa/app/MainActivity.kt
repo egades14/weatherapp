@@ -51,6 +51,13 @@ class MainActivity : PanelActivity() {
                 Weather.maybeFetchNowcast(this)
             },
             button("Tarkista päivitys nyt") { checkUpdate() },
+            button("Salli päivitysten asennus") {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+                } catch (e: Exception) {
+                    toast("Asetusta ei voitu avata")
+                }
+            },
             button("Päivitykset: vakaat / testiversiot") {
                 val on = !Prefs.testUpdates(this)
                 Prefs.setTestUpdates(this, on)
@@ -175,7 +182,7 @@ class MainActivity : PanelActivity() {
         Updater.check(this) { msg ->
             runOnUiThread {
                 toast(msg)
-                if (Updater.available > Updater.installedBuild(this)) Updater.download(this)
+                if (Updater.available > Updater.installedBuild(this)) Updater.update(this)
             }
         }
     }
@@ -268,6 +275,8 @@ class MainActivity : PanelActivity() {
             append("Versio: ${packageManager.getPackageInfo(packageName, 0).versionName} (build ${Updater.installedBuild(this@MainActivity)})" +
                 " · " + (if (Prefs.testUpdates(this@MainActivity)) "testiversiot" else "vakaat") +
                 (if (Updater.available > 0) " · build ${Updater.available} saatavilla" else "") + "\n")
+            append("Päivitys: ${Updater.silentStatus(this@MainActivity)}" +
+                Prefs.updateResult(this@MainActivity).let { if (it.isEmpty()) "" else " · $it" } + "\n")
             append("Näyttö: ${ui.describe()}\n")
             append(Weather.status(this@MainActivity) + "\n")
             append("Yöjakso: ${Night.hhmm(Prefs.nightStart(this@MainActivity))}–${Night.hhmm(Prefs.nightEnd(this@MainActivity))}" +

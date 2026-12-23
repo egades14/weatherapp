@@ -756,7 +756,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             ui.text(this, 16f)
             minHeight = ui.px(56f)
             visibility = View.GONE
-            setOnClickListener { Updater.download(ctx) }
+            setOnClickListener { Updater.update(ctx) }
             christmasButton(this)
         }
         header.addView(updateButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = ui.px(8f) })

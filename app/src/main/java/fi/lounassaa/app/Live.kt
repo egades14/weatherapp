@@ -87,6 +87,13 @@ object Prefs {
     /** Follow the test versions too, not only the stable builds (Updater). */
     fun testUpdates(c: Context): Boolean = sp(c).getBoolean("testUpdates", false)
     fun setTestUpdates(c: Context, on: Boolean) = sp(c).edit().putBoolean("testUpdates", on).apply()
+    /** Silent update: build of the downloaded and checked APK, build being installed, latest result. */
+    fun updateReady(c: Context): Long = sp(c).getLong("updateReady", 0L)
+    fun setUpdateReady(c: Context, build: Long) = sp(c).edit().putLong("updateReady", build).apply()
+    fun updateInstalling(c: Context): Long = sp(c).getLong("updateInstalling", 0L)
+    fun setUpdateInstalling(c: Context, build: Long) = sp(c).edit().putLong("updateInstalling", build).commit()
+    fun updateResult(c: Context): String = sp(c).getString("updateResult", "") ?: ""
+    fun setUpdateResult(c: Context, text: String) = sp(c).edit().putString("updateResult", text).apply()
     /** State of filling gaps from a tag's memory, JSON (TagSync.State). */
     fun tagSync(c: Context, mac: String): String? = sp(c).getString("tagSync:$mac", null)
     fun setTagSync(c: Context, mac: String, json: String) = sp(c).edit().putString("tagSync:$mac", json).apply()

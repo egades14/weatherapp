@@ -191,7 +191,10 @@ object Backup {
             put("muistihaku", TagSync.status(c))
             put("paivitys", JSONObject()
                 .put("kanava", if (Prefs.testUpdates(c)) "testiversiot" else "vakaat")
-                .put("saatavilla", Updater.available))
+                .put("saatavilla", Updater.available)
+                .put("hiljainen", Updater.silentStatus(c))
+                .put("asentaja", Updater.installer(c) ?: "")
+                .put("tulos", Prefs.updateResult(c)))
             val errors = db.recentErrors(30)
             put("viimeisimmatVirheet", JSONArray(errors))
         }

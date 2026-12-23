@@ -106,6 +106,7 @@ class ScanService : Service() {
             Aurora.maybeFetch(this@ScanService)
             Warnings.maybeFetch(this@ScanService, !lowPower)
             Updater.maybeCheck(this@ScanService)
+            Updater.maybeInstall(this@ScanService)
             Backup.maybeRun(this@ScanService)
             TagSync.maybeRun(this@ScanService)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)

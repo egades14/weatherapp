@@ -10,6 +10,13 @@ class BootReceiver : BroadcastReceiver() {
         val db = Db.get(context)
         db.logEvent("boot_receiver", intent.action ?: "")
         Night.scheduleAll(context)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            try {
+                Updater.onReplaced(context)
+            } catch (e: Exception) {
+                db.logError("päivitys", "onReplaced: ${e.javaClass.simpleName}")
+            }
+        }
         if (Prefs.autostart(context) && ScanService.hasPermissions(context)) {
             try {
                 ScanService.start(context)
