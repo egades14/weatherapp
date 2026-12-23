@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 8) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 9) {
     private val app: Context = ctx.applicationContext
 
     companion object {
@@ -42,7 +42,7 @@ class Db private constructor(ctx: Context) :
         db.execSQL(
             "CREATE TABLE readings(" +
                 "ts INTEGER NOT NULL, mac TEXT NOT NULL, temp REAL, hum REAL, pres REAL, " +
-                "volt REAL, rssi INTEGER, seq INTEGER, src INTEGER, role INTEGER, PRIMARY KEY(ts, mac))"
+                "volt REAL, rssi INTEGER, seq INTEGER, src INTEGER, role INTEGER, spike INTEGER, PRIMARY KEY(ts, mac))"
         )
         db.execSQL("CREATE TABLE events(ts INTEGER NOT NULL, kind TEXT NOT NULL, info TEXT)")
         createSensors(db)
@@ -110,6 +110,8 @@ class Db private constructor(ctx: Context) :
             createSensors(db)
             migrateRoles(db)
         }
+        // spike: 1 = a short jump (Spikes, SpikeFilter); left out of charts and lowest/highest, kept in the data
+        if (oldVersion < 9) db.execSQL("ALTER TABLE readings ADD COLUMN spike INTEGER")
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
@@ -198,7 +200,7 @@ class Db private constructor(ctx: Context) :
     fun roleTemps(role: Int, from: Long, to: Long): List<Pair<Long, Double>> {
         val out = ArrayList<Pair<Long, Double>>()
         readableDatabase.rawQuery(
-            "SELECT ts, temp FROM readings WHERE role = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL ORDER BY ts",
+            "SELECT ts, temp FROM readings WHERE role = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL AND spike IS NULL ORDER BY ts",
             arrayOf(role.toString(), from.toString(), to.toString())
         ).use { c -> while (c.moveToNext()) out.add(c.getLong(0) to c.getDouble(1)) }
         return out
@@ -211,7 +213,7 @@ class Db private constructor(ctx: Context) :
         readableDatabase.rawQuery(
             // Bucket size written into the query as an integer, so the division stays an integer division
             "SELECT ts / $bucket AS b, AVG(temp), MIN(temp), MAX(temp) FROM readings " +
-                "WHERE role = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL GROUP BY b ORDER BY b",
+                "WHERE role = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL AND spike IS NULL GROUP BY b ORDER BY b",
             arrayOf(role.toString(), from.toString(), to.toString())
         ).use { c ->
             while (c.moveToNext()) {
@@ -379,12 +381,15 @@ class Db private constructor(ctx: Context) :
         }
     }
 
-    /** Hides a sensor: no longer listed or stored. */
+    /**
+     * Forgets a sensor: off the sensor list, not listed among the found ones and its new readings not
+     * stored. Its readings and names stay: they are history.
+     */
     @Synchronized
-    fun hideSensor(mac: String) {
+    fun forgetSensor(mac: String) {
         val w = writableDatabase
         w.execSQL("INSERT OR IGNORE INTO sensors(mac, own, hidden, added) VALUES(?, 0, 1, ?)", arrayOf<Any>(mac, System.currentTimeMillis()))
-        w.execSQL("UPDATE sensors SET hidden = 1 WHERE mac = ?", arrayOf<Any>(mac))
+        w.execSQL("UPDATE sensors SET own = 0, hidden = 1 WHERE mac = ?", arrayOf<Any>(mac))
     }
 
     @Synchronized
@@ -392,13 +397,41 @@ class Db private constructor(ctx: Context) :
         writableDatabase.execSQL("UPDATE sensors SET hidden = 0 WHERE hidden = 1")
     }
 
-    /** Whether any row of [mac] measured outdoors or indoors (then its rows are history). */
-    @Synchronized
-    fun everHadRole(mac: String): Boolean =
-        readableDatabase.rawQuery("SELECT 1 FROM readings WHERE mac = ? AND role IS NOT NULL LIMIT 1", arrayOf(mac)).use { it.moveToFirst() }
+    /** A row of a role series for the spike filter. */
+    data class RoleRow(val ts: Long, val mac: String, val temp: Double, val spike: Boolean)
 
+    /** All rows in [role] in [from]…[to], spikes included, oldest first. */
     @Synchronized
-    fun deleteReadings(mac: String): Int = writableDatabase.delete("readings", "mac = ?", arrayOf(mac))
+    fun roleRows(role: Int, from: Long, to: Long): List<RoleRow> {
+        val out = ArrayList<RoleRow>()
+        readableDatabase.rawQuery(
+            "SELECT ts, mac, temp, spike FROM readings WHERE role = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL ORDER BY ts",
+            arrayOf(role.toString(), from.toString(), to.toString())
+        ).use { c -> while (c.moveToNext()) out.add(RoleRow(c.getLong(0), c.getString(1), c.getDouble(2), !c.isNull(3))) }
+        return out
+    }
+
+    /** Oldest time in [role], or null. */
+    @Synchronized
+    fun firstRoleTs(role: Int): Long? =
+        readableDatabase.rawQuery("SELECT MIN(ts) FROM readings WHERE role = ?", arrayOf(role.toString()))
+            .use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+
+    /** Sets or clears the spike mark of rows (ts, mac). */
+    @Synchronized
+    fun setSpikes(rows: List<Pair<RoleRow, Boolean>>) {
+        if (rows.isEmpty()) return
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            for ((r, spike) in rows) {
+                w.execSQL("UPDATE readings SET spike = ? WHERE ts = ? AND mac = ?", arrayOf<Any?>(if (spike) 1 else null, r.ts, r.mac))
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
 
     /** All names with the time they apply from, for the backup's tila.json. */
     @Synchronized

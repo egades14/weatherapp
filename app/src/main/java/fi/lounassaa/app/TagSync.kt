@@ -194,6 +194,7 @@ object TagSync {
         val times = db.readingTimes(mac, startMs - 3600_000L, System.currentTimeMillis() + 60_000L)
         val rows = TagLog.toStore(entries, times)
         val added = db.insertMemoryRows(mac, rows)
+        if (added > 0) SpikeFilter.rewind(c, rows.first().ts)
         if (added > 0) {
             val zone = ZoneId.systemDefault()
             val sent = Prefs.backupSentThrough(c)

@@ -606,14 +606,14 @@ class SettingsActivity : PanelActivity() {
                     button("Ulko") { setRole(s.mac, outdoor = true) },
                     button("Sisä") { setRole(s.mac, outdoor = false) },
                     button("Nimeä") { renameTag(s) },
-                    button("Poista") { removeTag(s) }))
+                    button("Unohda") { forgetTag(s.mac, s.name) }))
             }
             tagsBox.addView(text(15f, if (found.isEmpty()) "Muita antureita ei kuulu." else "Löydetyt anturit"))
             for (mac in found) {
-                tagsBox.addView(tagRow(mac, button("Lisää") { addTag(mac) }, button("Piilota") { hideTag(mac) }))
+                tagsBox.addView(tagRow(mac, button("Lisää") { addTag(mac) }, button("Unohda") { forgetTag(mac, mac) }))
             }
             if (Live.hidden.isNotEmpty()) {
-                tagsBox.addView(button("Palauta piilotetut anturit (${Live.hidden.size})") {
+                tagsBox.addView(button("Palauta unohdetut anturit (${Live.hidden.size})") {
                     db.unhideAll()
                     Live.hidden.clear()
                     tagSignature = ""
@@ -707,40 +707,30 @@ class SettingsActivity : PanelActivity() {
             .show()
     }
 
-    private fun removeTag(s: Db.Sensor) {
-        if (s.mac == Prefs.outdoor(this) || s.mac == Prefs.indoor(this)) {
+    /** Off the sensor list and everywhere else; the readings it has given stay in the history. */
+    private fun forgetTag(mac: String, name: String) {
+        if (mac == Prefs.outdoor(this) || mac == Prefs.indoor(this)) {
             toast("Valitse ensin toinen ulko- tai sisäanturi")
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Poistetaanko ${s.name}?")
-            .setMessage("Anturia ei enää näytetä eikä sen lukemia tallenneta. Aiemmat lukemat säilyvät historiassa.")
-            .setPositiveButton("Poista") { _, _ -> hide(s.mac, deleteRows = false) }
-            .setNegativeButton("Peruuta", null)
-            .show()
-    }
-
-    private fun hideTag(mac: String) {
-        val history = Db.get(this).everHadRole(mac)
-        AlertDialog.Builder(this)
-            .setTitle("Piilotetaanko $mac?")
+            .setTitle("Unohdetaanko $name?")
             .setMessage(
-                if (history) "Anturia ei enää näytetä eikä sen lukemia tallenneta. Sen aiemmat lukemat ovat historiaa ja säilyvät."
-                else "Anturia ei enää näytetä eikä sen lukemia tallenneta, ja sen tallennetut lukemat poistetaan."
+                "Anturi poistuu anturilistalta ja muualta sovelluksesta, eikä sen uusia lukemia tallenneta. " +
+                    "Jo kerätyt lukemat säilyvät historiassa."
             )
-            .setPositiveButton("Piilota") { _, _ -> hide(mac, deleteRows = !history) }
+            .setPositiveButton("Unohda") { _, _ ->
+                val db = Db.get(this)
+                db.forgetSensor(mac)
+                Prefs.clearTagSync(this, mac)
+                Live.hidden.add(mac)
+                Live.latest.remove(mac)
+                Live.devices.remove(mac)
+                db.logEvent("anturi_unohdettu", mac)
+                tagSignature = ""
+            }
             .setNegativeButton("Peruuta", null)
             .show()
-    }
-
-    private fun hide(mac: String, deleteRows: Boolean) {
-        val db = Db.get(this)
-        db.hideSensor(mac)
-        Live.hidden.add(mac)
-        Live.latest.remove(mac)
-        val n = if (deleteRows) db.deleteReadings(mac) else 0
-        db.logEvent("anturi_piilotettu", mac + if (deleteRows) ", $n lukemaa poistettu" else "")
-        tagSignature = ""
     }
 }
 
