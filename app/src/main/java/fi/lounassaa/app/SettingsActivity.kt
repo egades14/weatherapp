@@ -55,45 +55,49 @@ class SettingsActivity : PanelActivity() {
         col.addView(header("Asetukset"))
 
         // Setup: one checkbox-style line each
-        col.addView(title("Käyttöönotto"))
+        val setup = section(col, "Käyttöönotto")
         setupView = text(16f)
-        col.addView(setupView)
-        permCheck = checkRow(col, "Myönnä luvat (Bluetooth, ilmoitukset, akku, näytön sammutus, lukitusnäyttö)") { startPermissions() }
-        trackCheck = checkRow(col, "Käynnistä Bluetooth-seuranta") { toggleTracking() }
-        dreamCheck = checkRow(col, "Aseta näytönsäästäjä") { openDreamSettings() }
+        setup.addView(setupView)
+        permCheck = checkRow(setup, "Myönnä luvat (Bluetooth, ilmoitukset, akku, näytön sammutus, lukitusnäyttö)") { startPermissions() }
+        trackCheck = checkRow(setup, "Käynnistä Bluetooth-seuranta") { toggleTracking() }
+        dreamCheck = checkRow(setup, "Aseta näytönsäästäjä") { openDreamSettings() }
 
         // Place
-        col.addView(title("Paikka"))
+        val place = section(col, "Paikka")
         placeView = text(16f)
-        col.addView(placeView)
+        place.addView(placeView)
         val query = EditText(this).apply {
             hint = "Hae paikkaa, esim. Levi tai Kittilä"
             ui.text(this, 17f)
             isSingleLine = true
         }
-        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        searchRow.addView(query, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f))
-        searchRow.addView(button("Hae") { searchPlace(query.text.toString()) },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        col.addView(searchRow)
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+        }
+        searchRow.addView(query, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        searchRow.addView(button("Hae", Look.PRIMARY) { searchPlace(query.text.toString()) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.px(12f) })
+        place.addView(searchRow)
         placeResults = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(placeResults)
+        place.addView(placeResults)
 
         // Sensors
-        col.addView(title("Anturit"))
+        val sensors = section(col, "Anturit")
         tagsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(tagsBox)
+        sensors.addView(tagsBox)
 
         // Restaurants
-        col.addView(title("Lounasravintolat"))
-        col.addView(text(15f, "Valitse lounaslistalla näytettävät ravintolat. Järjestystä voi muuttaa päänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
+        val lunch = section(col, "Lounasravintolat")
+        lunch.addView(note("Valitse lounaslistalla näytettävät ravintolat. Järjestystä voi muuttaa päänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
         restaurantBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(restaurantBox)
+        lunch.addView(restaurantBox)
 
         // Night mode
-        col.addView(title("Yötila"))
-        col.addView(text(15f, "Näyttö sammuu yön alkaessa, jos näytönsäästäjä tai päänäkymä on päällä, ja herää aamulla päänäkymään."))
-        nightCheck = checkRow(col, "Yötila on käytössä") {
+        val night = section(col, "Yötila")
+        night.addView(note("Näyttö sammuu yön alkaessa, jos näytönsäästäjä tai päänäkymä on päällä, ja herää aamulla päänäkymään."))
+        nightCheck = checkRow(night, "Yötila on käytössä") {
             val on = !Prefs.nightEnabled(this)
             Prefs.setNightEnabled(this, on)
             Db.get(this).logEvent("yötila", if (on) "päällä" else "pois")
@@ -101,31 +105,40 @@ class SettingsActivity : PanelActivity() {
             refresh()
         }
         nightTimes = text(17f).apply { setPadding(0, ui.px(8f), 0, ui.px(4f)) }
-        col.addView(nightTimes)
-        nightStartLink = linkRow(col, "Vaihda yön alkamisaika") { askTime(true) }
-        nightEndLink = linkRow(col, "Vaihda yön loppumisaika") { askTime(false) }
+        night.addView(nightTimes)
+        nightStartLink = linkRow(night, "Vaihda yön alkamisaika") { askTime(true) }
+        nightEndLink = linkRow(night, "Vaihda yön loppumisaika") { askTime(false) }
 
         // Calendar
-        col.addView(title("Kalenteri"))
+        val calendar = section(col, "Kalenteri")
         namedayView = text(16f)
-        col.addView(namedayView)
-        col.addView(smallButton("Tuo nimipäiväkalenteri tiedostosta") { pickNamedays() })
-        col.addView(smallButton("Kalenteriasetukset") { calendarSettings() })
+        calendar.addView(namedayView)
+        calendar.addView(actions(
+            button("Tuo nimipäiväkalenteri tiedostosta") { pickNamedays() },
+            button("Kalenteriasetukset") { calendarSettings() },
+        ))
 
         // Backup to Google Drive
-        col.addView(title("Varmuuskopio"))
+        val backup = section(col, "Varmuuskopio")
         backupView = text(16f)
-        col.addView(backupView)
-        col.addView(smallButton("Varmuuskopion asetukset") { backupSettings() })
-        col.addView(smallButton("Varmuuskopioi nyt") {
-            Backup.run(this) { msg -> runOnUiThread { toast(msg) } }
-        })
+        backup.addView(backupView)
+        backup.addView(actions(
+            button("Varmuuskopioi nyt", Look.PRIMARY) { Backup.run(this) { msg -> runOnUiThread { toast(msg) } } },
+            button("Varmuuskopion asetukset") { backupSettings() },
+        ))
 
-        col.addView(title("Lähteet"))
-        col.addView(text(15f,
+        val sources = section(col, "Lähteet")
+        sources.addView(note(
             "Sääennuste ja tutkaennuste: MET Norway\n" +
                 "Säävaroitukset ja revontulihavainnot (magnetometrit): Ilmatieteen laitos, avoin data, CC BY 4.0\n" +
                 "Revontuliennuste (Kp-ennuste): NOAA Space Weather Prediction Center"))
+        col.addView(android.view.View(this), LinearLayout.LayoutParams(1, ui.px(24f)))
+    }
+
+    /** Explanatory text in a card: smaller and grey. */
+    private fun note(t: String) = text(15f, t).apply {
+        setTextColor(MUTED)
+        setPadding(0, 0, 0, ui.px(6f))
     }
 
     private lateinit var backupView: TextView
@@ -206,15 +219,6 @@ class SettingsActivity : PanelActivity() {
         }
         col.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return t
-    }
-
-    /** A compact button at the left edge; all of them the same width. */
-    private fun smallButton(label: String, onClick: () -> Unit): Button = button(label, onClick).apply {
-        ui.text(this, 15f)
-        minHeight = ui.px(44f)
-        layoutParams = LinearLayout.LayoutParams(ui.px(320f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = ui.px(4f)
-        }
     }
 
     private fun ripple(): android.graphics.drawable.Drawable? {
@@ -346,7 +350,8 @@ class SettingsActivity : PanelActivity() {
                         Weather.placeChanged(this)
                         placeResults.removeAllViews()
                         toast("Paikaksi asetettu ${p.name}")
-                    })
+                    }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(8f) })
                 }
                 if (res.fromOsm) placeResults.addView(text(13f, "Hakutulokset: © OpenStreetMapin tekijät"))
             }
@@ -553,7 +558,7 @@ class SettingsActivity : PanelActivity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(text(18f, "${h.emoji} ${h.name} ${h.emoji}"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(button("Poista") {
+                    addView(button("Poista", Look.DANGER) {
                         Namedays.setHighlights(this@SettingsActivity, Namedays.highlights(this@SettingsActivity).filter { it != h })
                         fill()
                     })
@@ -599,25 +604,26 @@ class SettingsActivity : PanelActivity() {
         if (signature != tagSignature) {
             tagSignature = signature
             tagsBox.removeAllViews()
-            tagsBox.addView(text(15f, "Omat anturit"))
-            if (own.isEmpty()) tagsBox.addView(text(15f, "Ei omia antureita: lisää anturi löydetyistä."))
+            tagsBox.addView(subhead("Omat anturit"))
+            if (own.isEmpty()) tagsBox.addView(note("Ei omia antureita: lisää anturi löydetyistä."))
             for (s in own) {
-                tagsBox.addView(tagRow(s.mac,
-                    button("Ulko") { setRole(s.mac, outdoor = true) },
-                    button("Sisä") { setRole(s.mac, outdoor = false) },
+                tagsBox.addView(tagItem(s.mac,
+                    button("Ulko", if (s.mac == Prefs.outdoor(this)) Look.SELECTED else Look.SECONDARY) { setRole(s.mac, outdoor = true) },
+                    button("Sisä", if (s.mac == Prefs.indoor(this)) Look.SELECTED else Look.SECONDARY) { setRole(s.mac, outdoor = false) },
                     button("Nimeä") { renameTag(s) },
-                    button("Unohda") { forgetTag(s.mac, s.name) }))
+                    button("Unohda", Look.DANGER) { forgetTag(s.mac, s.name) }))
             }
-            tagsBox.addView(text(15f, if (found.isEmpty()) "Muita antureita ei kuulu." else "Löydetyt anturit"))
+            tagsBox.addView(subhead("Löydetyt anturit"))
+            if (found.isEmpty()) tagsBox.addView(note("Muita antureita ei kuulu."))
             for (mac in found) {
-                tagsBox.addView(tagRow(mac, button("Lisää") { addTag(mac) }, button("Unohda") { forgetTag(mac, mac) }))
+                tagsBox.addView(tagItem(mac, button("Lisää", Look.PRIMARY) { addTag(mac) }, button("Unohda", Look.DANGER) { forgetTag(mac, mac) }))
             }
             if (Live.hidden.isNotEmpty()) {
-                tagsBox.addView(button("Palauta unohdetut anturit (${Live.hidden.size})") {
+                tagsBox.addView(actions(button("Palauta unohdetut anturit (${Live.hidden.size})") {
                     db.unhideAll()
                     Live.hidden.clear()
                     tagSignature = ""
-                })
+                }))
             }
         }
         val names = own.associate { it.mac to it.name }
@@ -626,26 +632,49 @@ class SettingsActivity : PanelActivity() {
             val label = line.getChildAt(0) as? TextView ?: continue
             val mac = label.tag as? String ?: continue
             val role = when (mac) {
-                Prefs.outdoor(this) -> "[ULKO] "
-                Prefs.indoor(this) -> "[SISÄ] "
+                Prefs.outdoor(this) -> "ULKO · "
+                Prefs.indoor(this) -> "SISÄ · "
                 else -> ""
             }
-            val name = names[mac]?.let { "$it  " } ?: ""
+            val name = names[mac]
             val live = Live.latest[mac]
-            label.text = if (live != null) {
-                "$role$name$mac  ${Fmt.temp(live.r.tempC)}  ${Fmt.hum(live.r.humidity)}  ${Fmt.volt(live.r.voltage)}  " +
+            val detail = (if (name != null) "$mac  " else "") + if (live != null) {
+                "${Fmt.temp(live.r.tempC)}  ${Fmt.hum(live.r.humidity)}  ${Fmt.volt(live.r.voltage)}  " +
                     "${live.rssi} dBm  ${Fmt.age(now - live.ts)}"
             } else {
                 val s = stored[mac]
-                "$role$name$mac  (ei kuulu nyt)" + if (s != null) "  viimeksi ${Fmt.age(now - s.ts)}" else ""
+                "ei kuulu nyt" + if (s != null) ", viimeksi ${Fmt.age(now - s.ts)}" else ""
+            }
+            label.text = android.text.SpannableStringBuilder(role + (name ?: mac)).apply {
+                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, length, 0)
+                append("\n")
+                val st = length
+                append(detail)
+                setSpan(android.text.style.ForegroundColorSpan(MUTED), st, length, 0)
             }
         }
     }
 
-    private fun tagRow(mac: String, vararg buttons: Button) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        addView(text(17f).apply { tag = mac }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f))
-        for (b in buttons) addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    /** One sensor: its name and readings on top, its buttons below, on a slightly lighter panel. */
+    private fun tagItem(mac: String, vararg buttons: Button) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val p = ui.px(14f)
+        setPadding(p, ui.px(12f), p, ui.px(14f))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = ui.pxF(10f)
+            setColor(ITEM)
+        }
+        addView(text(17f).apply { tag = mac })
+        addView(actions(*buttons))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = ui.px(10f)
+        }
+    }
+
+    private fun subhead(t: String) = text(15f, t.uppercase()).apply {
+        setTextColor(MUTED)
+        letterSpacing = 0.06f
+        setPadding(0, ui.px(14f), 0, ui.px(2f))
     }
 
     /** Outdoor or indoor sensor from now on; the rows keep the role they had when measured. */
