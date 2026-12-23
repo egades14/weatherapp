@@ -103,6 +103,8 @@ object Prefs {
     /** Spike filter: rows of each role up to this time (ms) are checked (SpikeFilter). */
     fun spikeDone(c: Context, role: Int): Long = sp(c).getLong("spikeDone:$role", 0L)
     fun setSpikeDone(c: Context, role: Int, ms: Long) = sp(c).edit().putLong("spikeDone:$role", ms).apply()
+    fun spikeVersion(c: Context): Int = sp(c).getInt("spikeVersion", 1)
+    fun setSpikeVersion(c: Context, v: Int) = sp(c).edit().putInt("spikeVersion", v).commit()
     /** Test button in the main view's corner (Christmas timers to 3 s). */
     fun testButton(c: Context) = sp(c).getBoolean("testButton", true)
     /** The cabin's weather: 0 the real one, otherwise a fixed sky from [CabinSky.PRESETS] (index + 1). */

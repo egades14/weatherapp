@@ -581,6 +581,9 @@ class Db private constructor(ctx: Context) :
     @Synchronized
     fun recentEvents(n: Int): List<String> = queryEvents("", n)
 
+    /** The newest event of [kind] ("time  kind  info"), or null. */
+    fun lastEvent(kind: String): String? = queryEvents("WHERE kind = '" + kind.replace("'", "''") + "'", 1).firstOrNull()
+
     private fun queryEvents(where: String, n: Int): List<String> {
         val fmt = SimpleDateFormat("d.M. HH:mm:ss", Locale("fi", "FI"))
         val out = ArrayList<String>()

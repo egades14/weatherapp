@@ -287,6 +287,8 @@ class MainActivity : PanelActivity() {
             append("Näytön sammutus: ${if (dpm.isAdminActive(admin)) "käytössä" else "ei käytössä"}\n")
             append("Tallennettuja mittauksia: ${db.count()}\n")
             append(TagSync.status(this@MainActivity) + "\n")
+            append("Roolien korjaus: " + (db.lastEvent("roolit") ?: "ei tehty") + "\n")
+            append("Suodatus: " + (db.lastEvent("suodatus") ?: "ei merkintöjä vielä") + "\n")
             append("Virheitä 24 h: ${db.errorCountSince(now - 24 * 3600 * 1000L)}")
         }
         val errors = db.recentErrors(15)
