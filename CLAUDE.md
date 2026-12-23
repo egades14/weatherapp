@@ -41,6 +41,7 @@ Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".
 - **Tiedonsiirron muoto:** tallentajan lähetyksen `format` (nyt 1) kasvaa vain yhteensopimattomissa
   muutoksissa, ja skripti hyväksyy silloin vanhan ja uuden muodon, kunnes kortit on päivitetty.
   Jonotiedostojen otsakkeessa on oma versionsa.
-- **Julkaisut:** APK on `build-N` ja merkitään uusimmaksi; firmware on `fw-N` eikä koskaan uusin, koska
-  tabletin päivitystarkistus käyttää `releases/latest`-osoitetta.
+- **Julkaisut:** APK on `build-N` ja julkaistaan testiversiona (prerelease). Vakaaksi (uusin, `releases/latest`)
+  build merkitään vain käsin Promote-työnkululla, kun käyttäjä on testannut sen, eikä Claude tee sitä
+  pyytämättä: lahjatabletti seuraa vain vakaita. Firmware on `fw-N` eikä koskaan uusin.
 - **Juurivarmenteet:** `esp32/tools/make_certs.py`; viikoittainen tarkistus kertoo, jos palvelin vaihtaa varmentajaa.

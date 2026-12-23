@@ -189,6 +189,9 @@ object Backup {
                 put("ravintolat", JSONArray(db.restaurantOrder().map { JSONObject().put("id", it.id).put("piilotettu", it.hidden) }))
             })
             put("muistihaku", TagSync.status(c))
+            put("paivitys", JSONObject()
+                .put("kanava", if (Prefs.testUpdates(c)) "testiversiot" else "vakaat")
+                .put("saatavilla", Updater.available))
             val errors = db.recentErrors(30)
             put("viimeisimmatVirheet", JSONArray(errors))
         }

@@ -126,6 +126,21 @@ class UpdaterTest {
         org.junit.Assert.assertEquals("ABC123", r.sha256)
         org.junit.Assert.assertNull(Updater.parseRelease("""{"tag_name":"v1","assets":[]}"""))
     }
+
+    /** The test channel: the newest build, prerelease or not; drafts and firmware releases left out. */
+    @org.junit.Test
+    fun picksNewestBuildForTestChannel() {
+        fun rel(tag: String, extra: String = "") = """{"tag_name":"$tag"$extra,"assets":[{"name":"lounassaa.apk",
+            "browser_download_url":"https://github.com/egades14/weatherapp/releases/download/$tag/lounassaa.apk"}]}"""
+        val json = "[" + listOf(
+            rel("fw-4"), rel("build-122", ""","draft":true"""), rel("build-121", ""","prerelease":true"""),
+            rel("build-120"), """{"tag_name":"build-119","assets":[]}""",
+        ).joinToString(",") + "]"
+        val r = Updater.parseNewest(json)!!
+        org.junit.Assert.assertEquals(121L, r.build)
+        org.junit.Assert.assertTrue(r.url.endsWith("/build-121/lounassaa.apk"))
+        org.junit.Assert.assertNull(Updater.parseNewest("[]"))
+    }
 }
 
 class AuroraTest {

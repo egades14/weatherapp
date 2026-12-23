@@ -51,6 +51,13 @@ class MainActivity : PanelActivity() {
                 Weather.maybeFetchNowcast(this)
             },
             button("Tarkista päivitys nyt") { checkUpdate() },
+            button("Päivitykset: vakaat / testiversiot") {
+                val on = !Prefs.testUpdates(this)
+                Prefs.setTestUpdates(this, on)
+                Db.get(this).logEvent("päivityskanava", if (on) "testiversiot" else "vakaat")
+                toast(if (on) "Myös testiversiot" else "Vain vakaat versiot")
+                checkUpdate()
+            },
             button("Simuloi varoituksia (10 min)") {
                 if (Prefs.hasPlace(this)) {
                     Warnings.simulate(Prefs.lat(this), Prefs.lon(this))
@@ -259,6 +266,7 @@ class MainActivity : PanelActivity() {
         val now = System.currentTimeMillis()
         statusView.text = buildString {
             append("Versio: ${packageManager.getPackageInfo(packageName, 0).versionName} (build ${Updater.installedBuild(this@MainActivity)})" +
+                " · " + (if (Prefs.testUpdates(this@MainActivity)) "testiversiot" else "vakaat") +
                 (if (Updater.available > 0) " · build ${Updater.available} saatavilla" else "") + "\n")
             append("Näyttö: ${ui.describe()}\n")
             append(Weather.status(this@MainActivity) + "\n")

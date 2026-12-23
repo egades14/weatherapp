@@ -1,0 +1,44 @@
+# Marks a tested APK build stable: no longer a prerelease and the latest release, which the tablets
+# on the stable channel and the permanent APK link (releases/latest) follow. By hand only:
+# Actions → Promote → Run workflow, with the build number or empty for the newest build.
+name: Promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Build-numero (tyhjä = uusin build)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: releases
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark the build stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BUILD" ]; then
+            BUILD=$(gh api "repos/$REPO/releases?per_page=50" \
+              --jq '[.[] | select(.draft | not) | .tag_name | select(startswith("build-")) | ltrimstr("build-") | tonumber] | max')
+          fi
+          case "$BUILD" in ''|*[!0-9]*) echo "Kelvoton build-numero: $BUILD"; exit 1 ;; esac
+          TAG="build-$BUILD"
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' | grep -qx lounassaa.apk \
+            || { echo "$TAG: lounassaa.apk puuttuu"; exit 1; }
+          gh release edit "$TAG" --repo "$REPO" --prerelease=false --latest \
+            --notes "Vakaa versio $(date -u +%Y-%m-%d). $(gh release view "$TAG" --repo "$REPO" --json body --jq .body)"
+          latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
+          echo "Uusin vakaa: $latest"
+          [ "$latest" = "$TAG" ]

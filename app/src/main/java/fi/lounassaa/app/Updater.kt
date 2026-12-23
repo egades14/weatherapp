@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,6 +20,9 @@ data class Release(val build: Long, val url: String, val sha256: String?)
 
 /**
  * Update check against the repository's GitHub releases, every 6 hours and from the Dev page.
+ * Every build is published as a test version (a prerelease); a build is marked stable (latest) by
+ * hand with the Promote workflow once it has run on a test tablet. A tablet follows the stable
+ * builds, or with "Testiversiot" on the Dev page also the test versions.
  * The app does not download or install anything itself (Play Protect treats a sideloaded app that
  * installs APKs as harmful). When a newer build exists it shows a notification and a button in the
  * main view; both start a download with Android's download manager, whose notification opens
@@ -26,7 +30,8 @@ data class Release(val build: Long, val url: String, val sha256: String?)
  */
 object Updater {
     const val API = "https://api.github.com/repos/egades14/weatherapp/releases/latest"
-    const val DOWNLOAD = "https://github.com/egades14/weatherapp/releases/latest/download/lounassaa.apk"
+    /** All releases, newest first, test versions included. */
+    const val LIST = "https://api.github.com/repos/egades14/weatherapp/releases?per_page=30"
     private const val UA = "Lounassaa/0.1 github.com/egades14/weatherapp"
     private const val CHANNEL = "update"
     private const val NOTIFICATION_ID = 7
@@ -38,6 +43,22 @@ object Updater {
     /** Newest build on GitHub when it is newer than the installed one; 0 = none known. */
     @Volatile var available = 0L
         private set
+    /** The release of [available], for its download address. */
+    @Volatile var availableRelease: Release? = null
+        private set
+
+    /** The newest build-N release in GitHub's list of releases, test versions included, drafts not. */
+    fun parseNewest(json: String): Release? {
+        val a = JSONArray(json)
+        var best: Release? = null
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            if (o.optBoolean("draft")) continue
+            val r = parseRelease(o.toString()) ?: continue
+            if (best == null || r.build > best.build) best = r
+        }
+        return best
+    }
 
     fun parseRelease(json: String): Release? {
         val o = JSONObject(json)
@@ -76,18 +97,23 @@ object Updater {
         exec.execute {
             val db = Db.get(c)
             try {
-                val rel = parseRelease(get(API)) ?: throw RuntimeException("julkaisua ei löytynyt")
+                val test = Prefs.testUpdates(c)
+                val rel = (if (test) parseNewest(get(LIST)) else parseRelease(get(API)))
+                    ?: throw RuntimeException("julkaisua ei löytynyt")
                 val have = installedBuild(c)
+                val channel = if (test) "testiversiot" else "vakaat"
                 if (rel.build <= have) {
                     available = 0L
+                    availableRelease = null
                     cancelNotification(c)
-                    db.logEvent("päivitys", "ajan tasalla (build $have)")
-                    report("Uusin versio on jo asennettu (build $have)")
+                    db.logEvent("päivitys", "ajan tasalla (build $have, $channel)")
+                    report("Uusin versio on jo asennettu (build $have, $channel)")
                 } else {
                     if (available != rel.build) {
-                        db.logEvent("päivitys", "build ${rel.build} saatavilla")
+                        db.logEvent("päivitys", "build ${rel.build} saatavilla ($channel)")
                         notify(c, rel.build)
                     }
+                    availableRelease = rel
                     available = rel.build
                     report("Build ${rel.build} saatavilla")
                 }
@@ -107,13 +133,13 @@ object Updater {
      * notification opens Android's installer, which asks for confirmation; this app installs nothing.
      */
     fun download(c: Context) {
-        val build = available
-        if (build == 0L) return
+        val rel = availableRelease ?: return
+        val build = rel.build
         if (downloading == build) {
             android.widget.Toast.makeText(c, "Build $build latautuu jo", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        val req = DownloadManager.Request(Uri.parse(DOWNLOAD))
+        val req = DownloadManager.Request(Uri.parse(rel.url))
             .setTitle("Lounassää build $build")
             .setDescription("Asenna napauttamalla, kun lataus on valmis")
             .setMimeType("application/vnd.android.package-archive")
@@ -136,7 +162,7 @@ object Updater {
         } catch (e: Exception) {
             Db.get(c).logError("päivitys", "lataus: ${e.javaClass.simpleName}")
             // Fallback: the browser
-            c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

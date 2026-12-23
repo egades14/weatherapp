@@ -73,6 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk lounassaa.apk
+          # A test version: tablets on the stable channel see it only after the Promote workflow
           gh release create "build-${{ github.run_number }}" lounassaa.apk \
-            --latest --title "Build ${{ github.run_number }}" \
-            --notes "Automaattinen build commitista ${{ github.sha }}"
+            --prerelease --latest=false --title "Build ${{ github.run_number }}" \
+            --notes "Testiversio commitista ${{ github.sha }}. Vakaaksi Promote-työnkululla."

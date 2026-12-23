@@ -84,6 +84,9 @@ object Prefs {
     @Synchronized
     fun removeBackupPatchDay(c: Context, day: Long) =
         sp(c).edit().putString("backupPatchDays", (backupPatchDays(c) - day).sorted().joinToString(",")).apply()
+    /** Follow the test versions too, not only the stable builds (Updater). */
+    fun testUpdates(c: Context): Boolean = sp(c).getBoolean("testUpdates", false)
+    fun setTestUpdates(c: Context, on: Boolean) = sp(c).edit().putBoolean("testUpdates", on).apply()
     /** State of filling gaps from a tag's memory, JSON (TagSync.State). */
     fun tagSync(c: Context, mac: String): String? = sp(c).getString("tagSync:$mac", null)
     fun setTagSync(c: Context, mac: String, json: String) = sp(c).edit().putString("tagSync:$mac", json).apply()
