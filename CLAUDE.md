@@ -44,4 +44,8 @@ Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".
 - **Julkaisut:** APK on `build-N` ja julkaistaan testiversiona (prerelease). Vakaaksi (uusin, `releases/latest`)
   build merkitään vain käsin Promote-työnkululla, kun käyttäjä on testannut sen, eikä Claude tee sitä
   pyytämättä: lahjatabletti seuraa vain vakaita. Firmware on `fw-N` eikä koskaan uusin.
+- **Kertaluonteinen koodi, poistettava:** anturien vaihtoajan päättely (`RoleFix.kt`, `RoleFixTest.kt` ja
+  kutsu `Db.migrateRoles`issa) antaa tietokannan version 8 päivityksessä vanhoille riveille oikeat roolit.
+  Sen voi poistaa 27.12.2026 tai milloin tahansa sen jälkeen, kun seuraava versio valmistuu. Poiston jälkeen
+  `migrateRoles` antaa vanhoille riveille nykyiset roolit (sama kuin nyt, kun vaihtoa ei löydy).
 - **Juurivarmenteet:** `esp32/tools/make_certs.py`; viikoittainen tarkistus kertoo, jos palvelin vaihtaa varmentajaa.

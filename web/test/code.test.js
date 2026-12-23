@@ -35,7 +35,8 @@ test('limits match the shared vectors and the CSV header matches the tablet', ()
   assert.deepEqual(Object.keys(plain(gs.LIMITS)).sort(), names);
   for (const k of names) assert.equal(gs.LIMITS[k], shared[k], k);
   const backup = fs.readFileSync(path.join(ROOT, 'app/src/main/java/fi/lounassaa/app/Backup.kt'), 'utf8');
-  assert.ok(backup.includes('StringBuilder("' + gs.CSV_HEADER + '\\n")'), 'Backup.kt uses the same header');
+  // The tablet adds the role (ulko/sisä) as an extra last column
+  assert.ok(backup.includes('StringBuilder("' + gs.CSV_HEADER + ';rooli\\n")'), 'Backup.kt uses the same header');
 });
 
 test('only the intended functions are callable from the page', () => {

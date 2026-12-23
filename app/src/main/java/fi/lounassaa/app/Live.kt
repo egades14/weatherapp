@@ -12,6 +12,8 @@ object Live {
     val latest = ConcurrentHashMap<String, Seen>()
     /** The device object of each tag's latest advertisement, for connecting to it (TagSync). */
     val devices = ConcurrentHashMap<String, BluetoothDevice>()
+    /** Sensors hidden in the settings: not listed and not stored. */
+    val hidden: MutableSet<String> = ConcurrentHashMap.newKeySet()
 }
 
 object Prefs {

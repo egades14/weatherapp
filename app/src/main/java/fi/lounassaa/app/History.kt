@@ -70,12 +70,11 @@ object History {
         val daily = end - start > DAILY_FROM
         val b = if (daily) DAY else bucketMs(start, end)
         val db = Db.get(c)
-        fun series(mac: String?): List<Bucket> {
-            if (mac == null) return emptyList()
-            return if (daily) perDay(db.buckets(mac, start, end, 3600_000L), zone) else db.buckets(mac, start, end, b)
-        }
-        val out = series(Prefs.outdoor(c))
-        val ind = series(Prefs.indoor(c))
+        // By role, so a sensor that moved or was replaced does not mix outdoor and indoor history
+        fun series(role: Int): List<Bucket> =
+            if (daily) perDay(db.roleBuckets(role, start, end, 3600_000L), zone) else db.roleBuckets(role, start, end, b)
+        val out = series(Db.ROLE_OUT)
+        val ind = series(Db.ROLE_IN)
         // Night shading only while single nights stay readable
         val dark = if (end - start <= 31 * 86_400_000L && Prefs.hasPlace(c)) Sun.darkIntervals(start, end, Prefs.lat(c), Prefs.lon(c), zone) else emptyList()
         return HistoryData(start, end, label(start, end, zone), out, ind, b, dark, daily)

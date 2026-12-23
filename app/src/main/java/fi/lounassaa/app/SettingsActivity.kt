@@ -591,25 +591,36 @@ class SettingsActivity : PanelActivity() {
         val db = Db.get(this)
         val now = System.currentTimeMillis()
         val stored = db.latestPerTag().associateBy { it.mac }
-        val macs = (Live.latest.keys + stored.keys).toSortedSet().toList()
-        val signature = macs.joinToString(",") + "|" + Prefs.outdoor(this) + "|" + Prefs.indoor(this)
+        val own = db.sensors()
+        val ownMacs = own.map { it.mac }.toSet()
+        val found = (Live.latest.keys + stored.keys).filter { it !in ownMacs && it !in Live.hidden }.toSortedSet().toList()
+        val signature = own.joinToString(",") { it.mac + "=" + it.name } + "|" + found.joinToString(",") + "|" +
+            Prefs.outdoor(this) + "|" + Prefs.indoor(this) + "|" + Live.hidden.size
         if (signature != tagSignature) {
             tagSignature = signature
             tagsBox.removeAllViews()
-            if (macs.isEmpty()) tagsBox.addView(text(16f, "Ei vielä antureita. Käynnistä seuranta."))
-            for (mac in macs) {
-                val label = text(17f).apply { tag = mac }
-                val line = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f))
-                    addView(button("Ulko") { Prefs.setOutdoor(this@SettingsActivity, mac); tagSignature = "" },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(button("Sisä") { Prefs.setIndoor(this@SettingsActivity, mac); tagSignature = "" },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                }
-                tagsBox.addView(line)
+            tagsBox.addView(text(15f, "Omat anturit"))
+            if (own.isEmpty()) tagsBox.addView(text(15f, "Ei omia antureita: lisää anturi löydetyistä."))
+            for (s in own) {
+                tagsBox.addView(tagRow(s.mac,
+                    button("Ulko") { setRole(s.mac, outdoor = true) },
+                    button("Sisä") { setRole(s.mac, outdoor = false) },
+                    button("Nimeä") { renameTag(s) },
+                    button("Poista") { removeTag(s) }))
+            }
+            tagsBox.addView(text(15f, if (found.isEmpty()) "Muita antureita ei kuulu." else "Löydetyt anturit"))
+            for (mac in found) {
+                tagsBox.addView(tagRow(mac, button("Lisää") { addTag(mac) }, button("Piilota") { hideTag(mac) }))
+            }
+            if (Live.hidden.isNotEmpty()) {
+                tagsBox.addView(button("Palauta piilotetut anturit (${Live.hidden.size})") {
+                    db.unhideAll()
+                    Live.hidden.clear()
+                    tagSignature = ""
+                })
             }
         }
+        val names = own.associate { it.mac to it.name }
         for (i in 0 until tagsBox.childCount) {
             val line = tagsBox.getChildAt(i) as? LinearLayout ?: continue
             val label = line.getChildAt(0) as? TextView ?: continue
@@ -619,15 +630,117 @@ class SettingsActivity : PanelActivity() {
                 Prefs.indoor(this) -> "[SISÄ] "
                 else -> ""
             }
+            val name = names[mac]?.let { "$it  " } ?: ""
             val live = Live.latest[mac]
             label.text = if (live != null) {
-                "$role$mac  ${Fmt.temp(live.r.tempC)}  ${Fmt.hum(live.r.humidity)}  ${Fmt.volt(live.r.voltage)}  " +
+                "$role$name$mac  ${Fmt.temp(live.r.tempC)}  ${Fmt.hum(live.r.humidity)}  ${Fmt.volt(live.r.voltage)}  " +
                     "${live.rssi} dBm  ${Fmt.age(now - live.ts)}"
             } else {
                 val s = stored[mac]
-                "$role$mac  (ei kuulu nyt)" + if (s != null) "  viimeksi ${Fmt.age(now - s.ts)}" else ""
+                "$role$name$mac  (ei kuulu nyt)" + if (s != null) "  viimeksi ${Fmt.age(now - s.ts)}" else ""
             }
         }
+    }
+
+    private fun tagRow(mac: String, vararg buttons: Button) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(text(17f).apply { tag = mac }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f))
+        for (b in buttons) addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    /** Outdoor or indoor sensor from now on; the rows keep the role they had when measured. */
+    private fun setRole(mac: String, outdoor: Boolean) {
+        val prevOut = Prefs.outdoor(this)
+        val prevIn = Prefs.indoor(this)
+        if (outdoor) {
+            Prefs.setOutdoor(this, mac)
+            if (prevIn == mac) Prefs.setIndoor(this, prevOut)
+        } else {
+            Prefs.setIndoor(this, mac)
+            if (prevOut == mac) Prefs.setOutdoor(this, prevIn)
+        }
+        Db.get(this).logEvent("anturin_rooli", "ulko ${Prefs.outdoor(this) ?: "-"}, sisä ${Prefs.indoor(this) ?: "-"}")
+        tagSignature = ""
+    }
+
+    private fun nameField(initial: String) = EditText(this).apply {
+        setText(initial)
+        setSingleLine()
+        selectAll()
+    }
+
+    private fun addTag(mac: String) {
+        val field = nameField(Db.defaultName(mac))
+        AlertDialog.Builder(this)
+            .setTitle("Lisää anturi $mac")
+            .setMessage("Anna anturille nimi, esimerkiksi sen paikka.")
+            .setView(field)
+            .setPositiveButton("Lisää") { _, _ ->
+                val name = field.text.toString().trim().ifEmpty { Db.defaultName(mac) }
+                Db.get(this).addSensor(mac, name)
+                Db.get(this).logEvent("anturi_lisätty", "$mac $name")
+                tagSignature = ""
+            }
+            .setNegativeButton("Peruuta", null)
+            .show()
+    }
+
+    private fun renameTag(s: Db.Sensor) {
+        val field = nameField(s.name)
+        fun save(whole: Boolean) {
+            val name = field.text.toString().trim()
+            if (name.isEmpty() || name == s.name) return
+            Db.get(this).renameSensor(s.mac, name, whole)
+            Db.get(this).logEvent("anturi_nimetty", "${s.mac} ${s.name} → $name" + if (whole) " (koko historia)" else " (tästä eteenpäin)")
+            tagSignature = ""
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nimeä ${s.name}")
+            .setMessage(
+                "Korjaa nimi: uusi nimi koskee kaikkia anturin lukemia.\n" +
+                    "Anturi siirtyi: uusi nimi koskee lukemia tästä eteenpäin, ja aiemmat lukemat säilyttävät vanhan nimen."
+            )
+            .setView(field)
+            .setPositiveButton("Korjaa nimi") { _, _ -> save(true) }
+            .setNeutralButton("Anturi siirtyi") { _, _ -> save(false) }
+            .setNegativeButton("Peruuta", null)
+            .show()
+    }
+
+    private fun removeTag(s: Db.Sensor) {
+        if (s.mac == Prefs.outdoor(this) || s.mac == Prefs.indoor(this)) {
+            toast("Valitse ensin toinen ulko- tai sisäanturi")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Poistetaanko ${s.name}?")
+            .setMessage("Anturia ei enää näytetä eikä sen lukemia tallenneta. Aiemmat lukemat säilyvät historiassa.")
+            .setPositiveButton("Poista") { _, _ -> hide(s.mac, deleteRows = false) }
+            .setNegativeButton("Peruuta", null)
+            .show()
+    }
+
+    private fun hideTag(mac: String) {
+        val history = Db.get(this).everHadRole(mac)
+        AlertDialog.Builder(this)
+            .setTitle("Piilotetaanko $mac?")
+            .setMessage(
+                if (history) "Anturia ei enää näytetä eikä sen lukemia tallenneta. Sen aiemmat lukemat ovat historiaa ja säilyvät."
+                else "Anturia ei enää näytetä eikä sen lukemia tallenneta, ja sen tallennetut lukemat poistetaan."
+            )
+            .setPositiveButton("Piilota") { _, _ -> hide(mac, deleteRows = !history) }
+            .setNegativeButton("Peruuta", null)
+            .show()
+    }
+
+    private fun hide(mac: String, deleteRows: Boolean) {
+        val db = Db.get(this)
+        db.hideSensor(mac)
+        Live.hidden.add(mac)
+        Live.latest.remove(mac)
+        val n = if (deleteRows) db.deleteReadings(mac) else 0
+        db.logEvent("anturi_piilotettu", mac + if (deleteRows) ", $n lukemaa poistettu" else "")
+        tagSignature = ""
     }
 }
 

@@ -127,10 +127,11 @@ object Backup {
 
     /** [memoryOnly]: only the rows read from a sensor's memory (patch files). */
     private fun readingsCsv(db: Db, from: Long, to: Long, zone: ZoneId, memoryOnly: Boolean = false): String {
-        val sb = StringBuilder("aika;anturi;lampotila;kosteus;paine;jannite;rssi\n")
+        // The recorder's columns and the role (ulko, sisä or empty) at the end
+        val sb = StringBuilder("aika;anturi;lampotila;kosteus;paine;jannite;rssi;rooli\n")
         val memory = if (memoryOnly) " AND src = ${Db.SRC_MEMORY}" else ""
         db.readableDatabase.rawQuery(
-            "SELECT ts, mac, temp, hum, pres, volt, rssi FROM readings WHERE ts BETWEEN ? AND ?$memory ORDER BY ts, mac",
+            "SELECT ts, mac, temp, hum, pres, volt, rssi, role FROM readings WHERE ts BETWEEN ? AND ?$memory ORDER BY ts, mac",
             arrayOf(from.toString(), to.toString())
         ).use { cur ->
             while (cur.moveToNext()) {
@@ -141,6 +142,7 @@ object Backup {
                     sb.append(';')
                 }
                 if (!cur.isNull(6)) sb.append(cur.getInt(6))
+                sb.append(';').append(Db.roleName(if (cur.isNull(7)) null else cur.getInt(7)))
                 sb.append('\n')
             }
         }
@@ -189,6 +191,9 @@ object Backup {
                 put("ravintolat", JSONArray(db.restaurantOrder().map { JSONObject().put("id", it.id).put("piilotettu", it.hidden) }))
             })
             put("muistihaku", TagSync.status(c))
+            put("anturiNimet", JSONArray(Db.get(c).sensorNames().map { (mac, from, name) ->
+                JSONObject().put("anturi", mac).put("alkaen", if (from == 0L) "" else Instant.ofEpochMilli(from).toString()).put("nimi", name)
+            }))
             put("paivitys", JSONObject()
                 .put("kanava", if (Prefs.testUpdates(c)) "testiversiot" else "vakaat")
                 .put("saatavilla", Updater.available)

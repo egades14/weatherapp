@@ -20,11 +20,18 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 7) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 8) {
+    private val app: Context = ctx.applicationContext
 
     companion object {
         /** readings.src of rows read from a tag's memory to fill a gap (TagSync). */
         const val SRC_MEMORY = 1
+        /** readings.role: what the row measured. Null: neither (a sensor with no role, or unknown). */
+        const val ROLE_OUT = 1
+        const val ROLE_IN = 2
+        fun roleName(role: Int?): String = when (role) { ROLE_OUT -> "ulko"; ROLE_IN -> "sisä"; else -> "" }
+        /** Name given to a sensor when it is added: like Ruuvi's own app, the last 4 characters of the address. */
+        fun defaultName(mac: String): String = "Ruuvi " + mac.replace(":", "").takeLast(4).uppercase()
         @Volatile private var inst: Db? = null
         fun get(c: Context): Db = inst ?: synchronized(this) {
             inst ?: Db(c).also { inst = it }
@@ -35,9 +42,10 @@ class Db private constructor(ctx: Context) :
         db.execSQL(
             "CREATE TABLE readings(" +
                 "ts INTEGER NOT NULL, mac TEXT NOT NULL, temp REAL, hum REAL, pres REAL, " +
-                "volt REAL, rssi INTEGER, seq INTEGER, src INTEGER, PRIMARY KEY(ts, mac))"
+                "volt REAL, rssi INTEGER, seq INTEGER, src INTEGER, role INTEGER, PRIMARY KEY(ts, mac))"
         )
         db.execSQL("CREATE TABLE events(ts INTEGER NOT NULL, kind TEXT NOT NULL, info TEXT)")
+        createSensors(db)
         createForecast(db)
         createNamedays(db)
         createRestaurantOrder(db)
@@ -97,6 +105,11 @@ class Db private constructor(ctx: Context) :
         if (oldVersion < 6) createAurora(db)
         // src: null = heard by the tablet, SRC_MEMORY = read afterwards from the tag's own memory
         if (oldVersion < 7) db.execSQL("ALTER TABLE readings ADD COLUMN src INTEGER")
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE readings ADD COLUMN role INTEGER")
+            createSensors(db)
+            migrateRoles(db)
+        }
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
@@ -180,25 +193,26 @@ class Db private constructor(ctx: Context) :
         return out
     }
 
+    /** Temperatures measured in [role] (ROLE_OUT, ROLE_IN), whichever sensor had the role at the time. */
     @Synchronized
-    fun temps(mac: String, from: Long, to: Long): List<Pair<Long, Double>> {
+    fun roleTemps(role: Int, from: Long, to: Long): List<Pair<Long, Double>> {
         val out = ArrayList<Pair<Long, Double>>()
         readableDatabase.rawQuery(
-            "SELECT ts, temp FROM readings WHERE mac = ? AND ts BETWEEN ? AND ? ORDER BY ts",
-            arrayOf(mac, from.toString(), to.toString())
+            "SELECT ts, temp FROM readings WHERE role = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL ORDER BY ts",
+            arrayOf(role.toString(), from.toString(), to.toString())
         ).use { c -> while (c.moveToNext()) out.add(c.getLong(0) to c.getDouble(1)) }
         return out
     }
 
     @Synchronized
-    /** Readings of [mac] in [from]…[to] grouped into [bucket] ms: (bucket middle, mean, min, max). */
-    fun buckets(mac: String, from: Long, to: Long, bucket: Long): List<Bucket> {
+    /** Readings in [role] in [from]…[to] grouped into [bucket] ms: (bucket middle, mean, min, max). */
+    fun roleBuckets(role: Int, from: Long, to: Long, bucket: Long): List<Bucket> {
         val out = ArrayList<Bucket>()
         readableDatabase.rawQuery(
             // Bucket size written into the query as an integer, so the division stays an integer division
             "SELECT ts / $bucket AS b, AVG(temp), MIN(temp), MAX(temp) FROM readings " +
-                "WHERE mac = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL GROUP BY b ORDER BY b",
-            arrayOf(mac, from.toString(), to.toString())
+                "WHERE role = ? AND ts BETWEEN ? AND ? AND temp IS NOT NULL GROUP BY b ORDER BY b",
+            arrayOf(role.toString(), from.toString(), to.toString())
         ).use { c ->
             while (c.moveToNext()) {
                 out.add(Bucket(c.getLong(0) * bucket + bucket / 2, c.getDouble(1), c.getDouble(2), c.getDouble(3)))
@@ -236,6 +250,11 @@ class Db private constructor(ctx: Context) :
                     if (e.humidity != null) put("hum", e.humidity)
                     if (e.pressureHpa != null) put("pres", e.pressureHpa)
                     put("src", SRC_MEMORY)
+                    // The role the sensor had before the gap
+                    w.rawQuery(
+                        "SELECT role FROM readings WHERE mac = ? AND ts < ? ORDER BY ts DESC LIMIT 1",
+                        arrayOf(mac, e.ts.toString())
+                    ).use { c -> if (c.moveToFirst() && !c.isNull(0)) put("role", c.getInt(0)) }
                 }
                 if (w.insertWithOnConflict("readings", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1L) added++
             }
@@ -246,7 +265,7 @@ class Db private constructor(ctx: Context) :
         return added
     }
 
-    fun insertReading(ts: Long, mac: String, r: RuuviReading, rssi: Int) {
+    fun insertReading(ts: Long, mac: String, r: RuuviReading, rssi: Int, role: Int?) {
         val v = ContentValues().apply {
             put("ts", ts)
             put("mac", mac)
@@ -256,8 +275,138 @@ class Db private constructor(ctx: Context) :
             put("volt", r.voltage)
             put("rssi", rssi)
             put("seq", r.seq)
+            if (role != null) put("role", role)
         }
         writableDatabase.insertWithOnConflict("readings", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    // ---- Sensors: own sensors with names, hidden ones ----
+
+    /** A sensor added in the settings, with its current name. */
+    data class Sensor(val mac: String, val name: String)
+
+    private fun createSensors(db: SQLiteDatabase) {
+        // own: added by the user; hidden: not shown and not stored
+        db.execSQL(
+            "CREATE TABLE sensors(mac TEXT PRIMARY KEY, own INTEGER NOT NULL DEFAULT 0, " +
+                "hidden INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL)"
+        )
+        // Names with the time they apply from; a correction replaces them all (from 0)
+        db.execSQL("CREATE TABLE sensor_names(mac TEXT NOT NULL, from_ts INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(mac, from_ts))")
+    }
+
+    /**
+     * Version 8: rows get their role. The current outdoor and indoor sensors become own sensors, and
+     * RoleFix (ONE-TIME, removable after 27.12.2026) works out whether they swapped places earlier.
+     */
+    private fun migrateRoles(db: SQLiteDatabase) {
+        val now = System.currentTimeMillis()
+        val out = Prefs.outdoor(app)
+        val ind = Prefs.indoor(app)
+        for (mac in listOfNotNull(out, ind).distinct()) {
+            db.execSQL("INSERT OR IGNORE INTO sensors(mac, own, hidden, added) VALUES(?, 1, 0, ?)", arrayOf<Any>(mac, now))
+            db.execSQL("INSERT OR IGNORE INTO sensor_names(mac, from_ts, name) VALUES(?, 0, ?)", arrayOf<Any>(mac, defaultName(mac)))
+        }
+        fun temps(mac: String): List<Pair<Long, Double>> {
+            val l = ArrayList<Pair<Long, Double>>()
+            db.rawQuery("SELECT ts, temp FROM readings WHERE mac = ? AND temp IS NOT NULL ORDER BY ts", arrayOf(mac))
+                .use { c -> while (c.moveToNext()) l.add(c.getLong(0) to c.getDouble(1)) }
+            return l
+        }
+        val segments = if (out != null && ind != null && out != ind) RoleFix.segments(temps(out), temps(ind), now)
+        else listOf(RoleFix.Segment(Long.MIN_VALUE, Long.MAX_VALUE, RoleFix.State.CURRENT))
+        for (s in segments) {
+            val (o, i) = when (s.state) {
+                RoleFix.State.CURRENT -> ROLE_OUT to ROLE_IN
+                RoleFix.State.SWAPPED -> ROLE_IN to ROLE_OUT
+                RoleFix.State.NONE -> continue
+            }
+            if (out != null) db.execSQL("UPDATE readings SET role = ? WHERE mac = ? AND ts >= ? AND ts < ?", arrayOf<Any>(o, out, s.from, s.to))
+            if (ind != null && ind != out) db.execSQL("UPDATE readings SET role = ? WHERE mac = ? AND ts >= ? AND ts < ?", arrayOf<Any>(i, ind, s.from, s.to))
+        }
+        val fmt = java.text.SimpleDateFormat("d.M. HH:mm", java.util.Locale("fi", "FI"))
+        fun t(ms: Long) = if (ms == Long.MIN_VALUE || ms == Long.MAX_VALUE) "…" else fmt.format(java.util.Date(ms))
+        val text = if (segments.size == 1) "ei vaihtoa: vanhoille riveille nykyiset roolit"
+        else "vaihto havaittu: " + segments.joinToString(", ") { s ->
+            "${t(s.from)}–${t(s.to)} " + when (s.state) {
+                RoleFix.State.CURRENT -> "kuten nyt"
+                RoleFix.State.SWAPPED -> "päinvastoin"
+                RoleFix.State.NONE -> "ei roolia"
+            }
+        }
+        db.execSQL("INSERT INTO events(ts, kind, info) VALUES(?, 'roolit', ?)", arrayOf<Any>(now, text))
+    }
+
+    @Synchronized
+    fun sensors(): List<Sensor> {
+        val out = ArrayList<Sensor>()
+        readableDatabase.rawQuery(
+            "SELECT s.mac, (SELECT name FROM sensor_names n WHERE n.mac = s.mac ORDER BY from_ts DESC LIMIT 1) " +
+                "FROM sensors s WHERE own = 1 AND hidden = 0 ORDER BY added, mac", null
+        ).use { c -> while (c.moveToNext()) out.add(Sensor(c.getString(0), c.getString(1) ?: defaultName(c.getString(0)))) }
+        return out
+    }
+
+    @Synchronized
+    fun hiddenMacs(): Set<String> {
+        val out = HashSet<String>()
+        readableDatabase.rawQuery("SELECT mac FROM sensors WHERE hidden = 1", null).use { c -> while (c.moveToNext()) out.add(c.getString(0)) }
+        return out
+    }
+
+    @Synchronized
+    fun addSensor(mac: String, name: String) {
+        val w = writableDatabase
+        val now = System.currentTimeMillis()
+        w.execSQL("INSERT OR IGNORE INTO sensors(mac, own, hidden, added) VALUES(?, 1, 0, ?)", arrayOf<Any>(mac, now))
+        w.execSQL("UPDATE sensors SET own = 1, hidden = 0 WHERE mac = ?", arrayOf<Any>(mac))
+        w.execSQL("DELETE FROM sensor_names WHERE mac = ?", arrayOf<Any>(mac))
+        w.execSQL("INSERT INTO sensor_names(mac, from_ts, name) VALUES(?, 0, ?)", arrayOf<Any>(mac, name))
+    }
+
+    /**
+     * [wholeHistory]: a correction, the name applies to all the sensor's rows; otherwise the sensor
+     * moved and the new name applies from now on (the old one stays for the earlier rows).
+     */
+    @Synchronized
+    fun renameSensor(mac: String, name: String, wholeHistory: Boolean) {
+        val w = writableDatabase
+        if (wholeHistory) {
+            w.execSQL("DELETE FROM sensor_names WHERE mac = ?", arrayOf<Any>(mac))
+            w.execSQL("INSERT INTO sensor_names(mac, from_ts, name) VALUES(?, 0, ?)", arrayOf<Any>(mac, name))
+        } else {
+            w.execSQL("INSERT OR REPLACE INTO sensor_names(mac, from_ts, name) VALUES(?, ?, ?)", arrayOf<Any>(mac, System.currentTimeMillis(), name))
+        }
+    }
+
+    /** Hides a sensor: no longer listed or stored. */
+    @Synchronized
+    fun hideSensor(mac: String) {
+        val w = writableDatabase
+        w.execSQL("INSERT OR IGNORE INTO sensors(mac, own, hidden, added) VALUES(?, 0, 1, ?)", arrayOf<Any>(mac, System.currentTimeMillis()))
+        w.execSQL("UPDATE sensors SET hidden = 1 WHERE mac = ?", arrayOf<Any>(mac))
+    }
+
+    @Synchronized
+    fun unhideAll() {
+        writableDatabase.execSQL("UPDATE sensors SET hidden = 0 WHERE hidden = 1")
+    }
+
+    /** Whether any row of [mac] measured outdoors or indoors (then its rows are history). */
+    @Synchronized
+    fun everHadRole(mac: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM readings WHERE mac = ? AND role IS NOT NULL LIMIT 1", arrayOf(mac)).use { it.moveToFirst() }
+
+    @Synchronized
+    fun deleteReadings(mac: String): Int = writableDatabase.delete("readings", "mac = ?", arrayOf(mac))
+
+    /** All names with the time they apply from, for the backup's tila.json. */
+    @Synchronized
+    fun sensorNames(): List<Triple<String, Long, String>> {
+        val out = ArrayList<Triple<String, Long, String>>()
+        readableDatabase.rawQuery("SELECT mac, from_ts, name FROM sensor_names ORDER BY mac, from_ts", null)
+            .use { c -> while (c.moveToNext()) out.add(Triple(c.getString(0), c.getLong(1), c.getString(2))) }
+        return out
     }
 
     @Synchronized

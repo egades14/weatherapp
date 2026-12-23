@@ -131,6 +131,7 @@ class ScanService : Service() {
     override fun onCreate() {
         super.onCreate()
         db = Db.get(this)
+        Live.hidden.addAll(db.hiddenMacs())
         val nm = getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("scan")
         nm.createNotificationChannel(
@@ -231,6 +232,7 @@ class ScanService : Service() {
         val bytes = result.scanRecord?.getManufacturerSpecificData(RuuviParser.MANUFACTURER_ID) ?: return
         val r = RuuviParser.parseV5(bytes) ?: return
         val mac = result.device.address
+        if (mac in Live.hidden) return
         val now = System.currentTimeMillis()
         val reason = Plausible.check(r)
         if (reason != null) {
@@ -248,7 +250,12 @@ class ScanService : Service() {
         val minute = now / 60000
         if (lastStoredMinute[mac] != minute) {
             lastStoredMinute[mac] = minute
-            db.insertReading(minute * 60000, mac, r, result.rssi)
+            val role = when (mac) {
+                Prefs.outdoor(this) -> Db.ROLE_OUT
+                Prefs.indoor(this) -> Db.ROLE_IN
+                else -> null
+            }
+            db.insertReading(minute * 60000, mac, r, result.rssi, role)
         }
     }
 

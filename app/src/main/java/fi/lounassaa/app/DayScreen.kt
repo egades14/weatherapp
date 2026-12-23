@@ -1159,13 +1159,13 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val hhmm = SimpleDateFormat("HH.mm", FI)
         val start = now - CHART_HOURS * 3600_000L
         val end = now + CHART_HOURS * 3600_000L
-        val mac = Prefs.outdoor(ctx)
-        val measured = mac?.let { db.temps(it, start, now) } ?: emptyList()
+        // By role: whichever sensor measured outdoors or indoors at the time
+        val measured = db.roleTemps(Db.ROLE_OUT, start, now)
         val lat = Prefs.lat(ctx)
         val lon = Prefs.lon(ctx)
         val latest = db.latestForecastFetch(lat, lon)
         val fc = if (latest > 0) db.forecast(latest, now - 2 * 3600_000L, now + 48 * 3600_000L) else emptyList()
-        val indoor = Prefs.indoor(ctx)?.let { db.temps(it, start, now) } ?: emptyList()
+        val indoor = db.roleTemps(Db.ROLE_IN, start, now)
         val zone = java.time.ZoneId.systemDefault()
         val place = Prefs.hasPlace(ctx)
         sunLine?.text = if (place) Sun.headerText(java.time.LocalDate.now(zone), lat, lon, zone) else "Valitse paikka Asetuksista"
@@ -1183,7 +1183,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
         val (nFrom, nTo) = if (hour < 9) at(now, -1, 18) to now else at(now, -1, 18) to at(now, 0, 9)
         lastNightLabel?.text = if (hour < 9) "Tämä yö alin" else "Viime yö alin"
-        val low = mac?.let { db.temps(it, nFrom, nTo) }?.minByOrNull { it.second }
+        val low = db.roleTemps(Db.ROLE_OUT, nFrom, nTo).minByOrNull { it.second }
         if (low != null) {
             lastNightValue.text = deg(low.second)
             lastNightDetail.text = "klo ${hhmm.format(Date(low.first))}"
@@ -1196,7 +1196,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         nightValue?.text = nm?.let { deg(it.temp) } ?: "–"
         nightDetail?.text = nm?.let { "klo ${SimpleDateFormat("HH", FI).format(Date(it.ts))}" } ?: "ei ennustetta"
 
-        val dayMax = mac?.let { db.temps(it, at(now, 0, 0), now) }?.maxByOrNull { it.second }
+        val dayMax = db.roleTemps(Db.ROLE_OUT, at(now, 0, 0), now).maxByOrNull { it.second }
         val line = android.text.SpannableStringBuilder()
         Namedays.todayText(ctx, db.namedays(Namedays.todayKey()), FG)?.let { line.append(it).append(" · ") }
         line.append(Prefs.placeName(ctx))
