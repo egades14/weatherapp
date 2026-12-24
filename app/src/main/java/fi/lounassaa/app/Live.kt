@@ -106,11 +106,12 @@ object Prefs {
     fun spikeVersion(c: Context): Int = sp(c).getInt("spikeVersion", 1)
     fun setSpikeVersion(c: Context, v: Int) = sp(c).edit().putInt("spikeVersion", v).commit()
     /** Test button in the main view's corner (Christmas timers to 3 s). */
-    fun testButton(c: Context) = sp(c).getBoolean("testButton", true)
+    /** The "3 s" button in the main view; hidden unless turned on from the Dev page (build 128). */
+    fun testButton(c: Context) = sp(c).getBoolean("testButtonOn", false)
     /** The cabin's weather: 0 the real one, otherwise a fixed sky from [CabinSky.PRESETS] (index + 1). */
     fun cabinWeather(c: Context) = sp(c).getInt("cabinWeather", 0)
     fun setCabinWeather(c: Context, v: Int) = sp(c).edit().putInt("cabinWeather", v).apply()
-    fun setTestButton(c: Context, v: Boolean) = sp(c).edit().putBoolean("testButton", v).apply()
+    fun setTestButton(c: Context, v: Boolean) = sp(c).edit().putBoolean("testButtonOn", v).apply()
     fun tinsel(c: Context) = sp(c).getBoolean("tinsel", false)
     fun setTinsel(c: Context, v: Boolean) = sp(c).edit().putBoolean("tinsel", v).apply()
     /** Last day (epoch day) the saved theme stays on; −1 = no end. */

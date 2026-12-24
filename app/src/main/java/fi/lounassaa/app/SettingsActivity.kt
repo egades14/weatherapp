@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.View
 import android.view.ViewGroup
 import android.content.pm.PackageManager
 import android.os.PowerManager
@@ -87,6 +88,13 @@ class SettingsActivity : PanelActivity() {
         val sensors = section(col, "Anturit")
         tagsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         sensors.addView(tagsBox)
+        sensors.addView(subhead("Puuttuvat mittaukset"))
+        memoryView = note("")
+        sensors.addView(memoryView)
+        sensors.addView(actions(button("Paikkaa aukot nyt") {
+            toast("Haetaan anturien muistista…")
+            TagSync.runNow(this) { line -> runOnUiThread { toast(line) } }
+        }))
 
         // Restaurants
         val lunch = section(col, "Lounasravintolat")
@@ -127,6 +135,29 @@ class SettingsActivity : PanelActivity() {
             button("Varmuuskopion asetukset") { backupSettings() },
         ))
 
+        // Updates
+        val updates = section(col, "Päivitykset")
+        updateView = text(16f)
+        updates.addView(updateView)
+        allowInstallButton = button("Salli päivitysten asennus") {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                toast("Asetusta ei voitu avata")
+            }
+        }
+        updates.addView(actions(
+            button("Tarkista päivitys nyt", Look.PRIMARY) {
+                Updater.check(this) { msg ->
+                    runOnUiThread {
+                        toast(msg)
+                        if (Updater.available > Updater.installedBuild(this)) Updater.update(this)
+                    }
+                }
+            },
+            allowInstallButton,
+        ))
+
         val sources = section(col, "Lähteet")
         sources.addView(note(
             "Sääennuste ja tutkaennuste: MET Norway\n" +
@@ -142,6 +173,9 @@ class SettingsActivity : PanelActivity() {
     }
 
     private lateinit var backupView: TextView
+    private lateinit var updateView: TextView
+    private lateinit var memoryView: TextView
+    private lateinit var allowInstallButton: Button
 
     /** Web app address, shared secret and the device's folder name; stored on this tablet only. */
     private fun backupSettings() {
@@ -481,6 +515,15 @@ class SettingsActivity : PanelActivity() {
         namedayView.text = if (days == 0L) "Nimipäiväkalenteria ei ole tuotu."
         else "Kalenterissa $days päivää, $names nimeä. Tänään: " +
             db.namedays(Namedays.todayKey()).joinToString(", ").ifEmpty { "ei nimiä" }
+
+        updateView.text = buildString {
+            append("Asennettu: build ${Updater.installedBuild(this@SettingsActivity)}")
+            if (Updater.available > 0) append(" · build ${Updater.available} saatavilla")
+            append("\n" + Updater.silentStatus(this@SettingsActivity).replaceFirstChar { it.uppercase() })
+            Prefs.updateResult(this@SettingsActivity).let { if (it.isNotEmpty()) append("\nViimeisin: $it") }
+        }
+        allowInstallButton.visibility = if (android.os.Build.VERSION.SDK_INT >= 31 && !Updater.canInstallSilently(this)) View.VISIBLE else View.GONE
+        memoryView.text = TagSync.status(this).ifEmpty { "Antureita ei ole valittu." }
 
         backupView.text = if (!Backup.configured(this)) "Varmuuskopiointia ei ole asetettu."
         else buildString {

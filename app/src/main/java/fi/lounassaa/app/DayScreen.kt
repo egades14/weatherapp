@@ -33,6 +33,8 @@ private val INDOOR = Color.parseColor("#c792ea")
 /** Warning text colour (≥ 9:1 on every card colour). */
 private val ALERT = Color.parseColor("#ffd400")
 private const val TRACKING_OFF = "Seuranta pois päältä"
+/** Two taps on Asetukset within this open the Dev page; one tap opens Settings after it. */
+private const val DOUBLE_TAP_MS = 350L
 private const val SENSOR_QUIET = "Anturi ei vastaa"
 /** Tilt of the Santa hat on the clock, degrees (counter-clockwise at the start). */
 private const val HAT_TILT = 12f
@@ -760,26 +762,28 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             christmasButton(this)
         }
         header.addView(updateButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = ui.px(8f) })
+        // One tap: Settings. Two quick taps: the hidden Dev page.
         header.addView(Button(ctx).apply {
             text = "Asetukset"
             isAllCaps = false
             ui.text(this, 18f)
             minHeight = ui.px(56f)
             minWidth = ui.px(120f)
-            setOnClickListener { open(Screen.SETTINGS) }
+            var firstTap = 0L
+            val settings = Runnable { open(Screen.SETTINGS) }
+            setOnClickListener { v ->
+                val t = android.os.SystemClock.uptimeMillis()
+                if (firstTap != 0L && t - firstTap < DOUBLE_TAP_MS) {
+                    v.removeCallbacks(settings)
+                    firstTap = 0L
+                    open(Screen.DEV)
+                } else {
+                    firstTap = t
+                    v.postDelayed(settings, DOUBLE_TAP_MS)
+                }
+            }
             christmasButton(this, snow = true)
         })
-        // Developer page; to be hidden later
-        header.addView(Button(ctx).apply {
-            text = "Dev"
-            isAllCaps = false
-            ui.text(this, 16f)
-            minHeight = ui.px(56f)
-            minWidth = ui.px(72f)
-            alpha = 0.6f
-            setOnClickListener { open(Screen.DEV) }
-            christmasButton(this, snow = true)
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(8f) })
         col.addView(header)
 
         // Body

@@ -14,7 +14,7 @@ import android.provider.Settings
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Developer page ("Dev"): status, tests, errors and the event log. To be hidden later. */
+/** Developer page ("Dev"): status, tests, errors and the event log. Opened with two quick taps on Asetukset. */
 class MainActivity : PanelActivity() {
     private val dreamCheck = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
@@ -50,14 +50,6 @@ class MainActivity : PanelActivity() {
                 Weather.maybeFetchForecast(this, force = true)
                 Weather.maybeFetchNowcast(this)
             },
-            button("Tarkista päivitys nyt") { checkUpdate() },
-            button("Salli päivitysten asennus") {
-                try {
-                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
-                } catch (e: Exception) {
-                    toast("Asetusta ei voitu avata")
-                }
-            },
             button("Päivitykset: vakaat / testiversiot") {
                 val on = !Prefs.testUpdates(this)
                 Prefs.setTestUpdates(this, on)
@@ -91,17 +83,13 @@ class MainActivity : PanelActivity() {
                 Prefs.setHistoryLines(this, on)
                 toast(if (on) "Historia: vuorokauden alin ja ylin viivoina" else "Historia: vuorokauden alin–ylin vyönä")
             },
-            button("Testipainike (3 s) päälle/pois") {
+            button("Testipainike (3 s): näytä / piilota") {
                 val on = !Prefs.testButton(this)
                 Prefs.setTestButton(this, on)
                 Theme.setTinsel(this, Theme.tinsel(this)) // rebuild the main view
                 toast(if (on) "Testipainike näkyvissä" else "Testipainike piilotettu")
             },
             button("Mökin sää") { chooseCabinWeather() },
-            button("Paikkaa aukot nyt") {
-                toast("Haetaan anturien muistista…")
-                TagSync.runNow(this) { line -> runOnUiThread { toast(line) } }
-            },
         ))
 
         col.addView(title("Virheet"))
