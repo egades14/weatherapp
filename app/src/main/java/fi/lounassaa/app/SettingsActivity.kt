@@ -96,11 +96,13 @@ class SettingsActivity : PanelActivity() {
             TagSync.runNow(this) { line -> runOnUiThread { toast(line) } }
         }))
 
-        // Restaurants
-        val lunch = section(col, "Lounasravintolat")
-        lunch.addView(note("Valitse lounaslistalla näytettävät ravintolat. Järjestystä voi muuttaa päänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
+        // Restaurants (lunch list switched off from build 129, Lunch.ENABLED)
         restaurantBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lunch.addView(restaurantBox)
+        if (Lunch.ENABLED) {
+            val lunch = section(col, "Lounasravintolat")
+            lunch.addView(note("Valitse lounaslistalla näytettävät ravintolat. Järjestystä voi muuttaa päänäkymässä painamalla ravintolaa pitkään ja vetämällä."))
+            lunch.addView(restaurantBox)
+        }
 
         // Night mode
         val night = section(col, "Yötila")

@@ -74,6 +74,10 @@ object Backup {
                     send(c, "mittaukset-$day.csv", readingsCsv(db, from, to, zone), replace = false)
                     send(c, "loki-$day.csv", logCsv(db, from, to, zone), replace = false)
                     files += 2
+                    ratingsCsv(db, from, to, zone)?.let {
+                        send(c, "arviot-$day.csv", it, replace = false)
+                        files++
+                    }
                     Prefs.setBackupSentThrough(c, day.toEpochDay())
                     day = day.plusDays(1)
                     days++
@@ -147,6 +151,27 @@ object Backup {
             }
         }
         return sb.toString()
+    }
+
+    /** The weather ratings tapped during the day, or null when there were none. */
+    private fun ratingsCsv(db: Db, from: Long, to: Long, zone: ZoneId): String? {
+        val sb = StringBuilder("aika;jakson_paiva;jakso;arvio;sanana\n")
+        var rows = 0
+        db.readableDatabase.rawQuery(
+            "SELECT ts, day, period, value FROM ratings WHERE ts BETWEEN ? AND ? ORDER BY ts",
+            arrayOf(from.toString(), to.toString())
+        ).use { cur ->
+            while (cur.moveToNext()) {
+                val period = Rating.Period.of(cur.getInt(2))
+                sb.append(Instant.ofEpochMilli(cur.getLong(0)).atZone(zone).toLocalDateTime()).append(';')
+                    .append(cur.getString(1)).append(';')
+                    .append(period?.hours ?: cur.getInt(2).toString()).append(';')
+                    .append(cur.getInt(3)).append(';')
+                    .append(Rating.word(cur.getInt(3))).append('\n')
+                rows++
+            }
+        }
+        return if (rows == 0) null else sb.toString()
     }
 
     private fun logCsv(db: Db, from: Long, to: Long, zone: ZoneId): String {

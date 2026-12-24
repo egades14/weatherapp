@@ -112,7 +112,7 @@ class ScanService : Service() {
             SpikeFilter.maybeRun(this@ScanService)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)
             try {
-                Lunch.maybeRefresh(this@ScanService)
+                if (Lunch.ENABLED) Lunch.maybeRefresh(this@ScanService)
             } catch (e: Exception) {
                 db.logError("lounas", e.javaClass.simpleName + ": " + e.message)
             }

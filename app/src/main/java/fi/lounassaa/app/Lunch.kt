@@ -39,6 +39,12 @@ data class MenuResult(val date: LocalDate, val dish: String?, val ok: Boolean, v
  * "html" menu source is read for today's dish where a restaurant publishes one.
  */
 object Lunch {
+    /**
+     * The lunch list is switched off from build 129: the weather rating buttons are in its place.
+     * The code stays; true brings back the panel, the settings section, the fetching and the notice.
+     */
+    const val ENABLED = false
+
     const val CONFIG_URL = "https://raw.githubusercontent.com/egades14/weatherapp/main/config/restaurants.json"
     /** Weekly menus collected by the scheduled task (approved via pull request). */
     const val MENUS_URL = "https://raw.githubusercontent.com/egades14/weatherapp/main/config/menus.json"

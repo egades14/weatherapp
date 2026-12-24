@@ -94,7 +94,7 @@ object Health {
             )
         }
         val ll = Lunch.lastConfigOk(c)
-        if (ll > 0L && now - ll > LUNCH_STALE_MS) {
+        if (Lunch.ENABLED && ll > 0L && now - ll > LUNCH_STALE_MS) {
             out += Notice("Lounastiedot eivät päivity", "Ravintolatiedot on haettu ${Fmt.age(now - ll)}.")
         }
         return out

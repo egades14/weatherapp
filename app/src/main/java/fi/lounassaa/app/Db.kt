@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 9) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 10) {
     private val app: Context = ctx.applicationContext
 
     companion object {
@@ -50,6 +50,7 @@ class Db private constructor(ctx: Context) :
         createNamedays(db)
         createRestaurantOrder(db)
         createAurora(db)
+        createRatings(db)
     }
 
     /** Aurora observations: magnetometer station, activity (nT), observed and forecast level 0–2. */
@@ -112,6 +113,7 @@ class Db private constructor(ctx: Context) :
         }
         // spike: 1 = a short jump (Spikes, SpikeFilter); left out of charts and lowest/highest, kept in the data
         if (oldVersion < 9) db.execSQL("ALTER TABLE readings ADD COLUMN spike INTEGER")
+        if (oldVersion < 10) createRatings(db)
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
@@ -281,6 +283,30 @@ class Db private constructor(ctx: Context) :
         }
         writableDatabase.insertWithOnConflict("readings", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
+
+    // ---- The user's weather ratings (Rating) ----
+
+    /** Every tap: when, the period and its date, and the rating (-1 ikävä, 0 ookoo, 1 hyvä). */
+    private fun createRatings(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE ratings(ts INTEGER NOT NULL, day TEXT NOT NULL, period INTEGER NOT NULL, value INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX ratings_day ON ratings(day, period, ts)")
+    }
+
+    @Synchronized
+    fun addRating(ts: Long, day: java.time.LocalDate, period: Rating.Period, value: Int) {
+        writableDatabase.execSQL(
+            "INSERT INTO ratings(ts, day, period, value) VALUES(?, ?, ?, ?)",
+            arrayOf<Any>(ts, day.toString(), period.code, value)
+        )
+    }
+
+    /** The latest rating given for [period] of [day], or null. */
+    @Synchronized
+    fun rating(day: java.time.LocalDate, period: Rating.Period): Int? =
+        readableDatabase.rawQuery(
+            "SELECT value FROM ratings WHERE day = ? AND period = ? ORDER BY ts DESC LIMIT 1",
+            arrayOf(day.toString(), period.code.toString())
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else null }
 
     // ---- Sensors: own sensors with names, hidden ones ----
 

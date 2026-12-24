@@ -59,6 +59,8 @@ Joka yö kello 3 jälkeen (epäonnistuessa uusi yritys tunnin välein):
 - `tila.json`: versio, anturit, laitteen ilmoitukset, viimeisimmät virheet ja asetukset (korvataan joka kerta)
 
 Päiväkohtaisia tiedostoja ei koskaan korvata, joten virheellinen data ei voi pilata vanhoja varmuuskopioita.
+Tabletin sääarviot (ikävä, ookoo, hyvä; build 129) lähetetään päivittäin tiedostona `arviot-VVVV-KK-PP.csv`
+(aika;jakson_paiva;jakso;arvio;sanana), jos päivänä annettiin arvioita.
 Jos tabletti paikkaa jo lähetetyn päivän aukon anturin omasta muistista, päivän paikatut rivit lähetetään
 tiedostona `mittaukset-VVVV-KK-PP-paikkaus.csv` (samat sarakkeet, jännite ja signaali tyhjinä). Se korvataan,
 jos samaan päivään tulee myöhemmin lisää, joten siinä ovat aina kaikki päivän paikatut rivit.

@@ -102,6 +102,11 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var indoorChart: IndoorChartView? = null
     private var sunLine: TextView? = null
     private var lunchList: ReorderList? = null
+    // Weather rating panel (declared before [root], which builds it)
+    private var ratingPeriod: TextView? = null
+    private var ratingSaved: TextView? = null
+    private var ratingButtons: List<Pair<Int, View>> = emptyList()
+    private var ratingKey = ""
     private lateinit var warnBox: LinearLayout
     private var warnSignature = ""
     private var loadedWarnVersion = -1
@@ -887,15 +892,118 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         when (ui.mode) {
             LayoutMode.WIDE -> {
                 body.addView(main, lp(0, MATCH_PARENT, 1f))
-                body.addView(lunchPanel(), lp(ui.px(360f), MATCH_PARENT).apply { leftMargin = gap })
+                body.addView(sidePanel(), lp(ui.px(360f), MATCH_PARENT).apply { leftMargin = gap })
             }
             LayoutMode.STACKED -> {
                 body.addView(main, lp(MATCH_PARENT, 0, 1.6f))
-                body.addView(lunchPanel(), lp(MATCH_PARENT, 0, 1f).apply { topMargin = gap })
+                body.addView(sidePanel(), lp(MATCH_PARENT, 0, 1f).apply { topMargin = gap })
             }
             LayoutMode.COMPACT -> body.addView(main, lp(MATCH_PARENT, 0, 1f))
         }
         return col
+    }
+
+    /** The panel beside the charts: the weather rating buttons, or the lunch list when it is switched on. */
+    private fun sidePanel(): View = if (Lunch.ENABLED) lunchPanel() else ratingPanel()
+
+    /**
+     * Is the weather ikävä, ookoo or hyvä? One tap stores the rating for the current period (Rating);
+     * another tap in the same period changes it. Thumbs up, sideways and down, each with its word.
+     */
+    private fun ratingPanel(): View {
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        card(col)
+        val head = tv(20f, FG, bold = true).apply { text = "Millainen sää on?" }
+        if (Theme.christmas) {
+            head.background = GradientDrawable().apply {
+                setColor(Theme.BUTTON)
+                cornerRadius = ui.pxF(10f)
+            }
+            head.setPadding(ui.px(12f), ui.px(8f), ui.px(12f), ui.px(8f))
+        }
+        col.addView(head, lp(MATCH_PARENT, WRAP_CONTENT))
+        ratingPeriod = tv(15f, MUTED).also { col.addView(it, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(6f) }) }
+        val vertical = ui.mode == LayoutMode.WIDE
+        val box = LinearLayout(ctx).apply {
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+        }
+        val options = listOf(
+            Triple(Rating.GOOD, "👍", "Hyvä"),
+            Triple(Rating.OK, "👍", "Ookoo"),
+            Triple(Rating.BAD, "👎", "Ikävä"),
+        )
+        val made = ArrayList<Pair<Int, View>>()
+        for ((value, emoji, word) in options) {
+            val b = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                setPadding(ui.px(12f), ui.px(8f), ui.px(12f), ui.px(8f))
+                addView(tv(40f, FG).apply {
+                    text = emoji
+                    gravity = Gravity.CENTER
+                    // Thumb up turned a quarter: the neutral thumb
+                    if (value == Rating.OK) rotation = 90f
+                }, lp(WRAP_CONTENT, WRAP_CONTENT))
+                addView(tv(22f, FG, bold = true).apply { text = word }, lp(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(14f) })
+                setOnClickListener { rate(value) }
+            }
+            val m = ui.px(5f)
+            box.addView(b, (if (vertical) lp(MATCH_PARENT, 0, 1f) else lp(0, MATCH_PARENT, 1f)).apply { setMargins(m, m, m, m) })
+            made.add(value to b)
+        }
+        ratingButtons = made
+        col.addView(box, lp(MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(8f) })
+        ratingSaved = tv(14f, MUTED, single = false).also {
+            it.text = "Arvio tallentuu kuluvalle jaksolle: 6–12, 12–21 tai 21–6. Sitä voi muuttaa jakson aikana."
+            col.addView(it, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(4f); bottomMargin = ui.px(4f) })
+        }
+        if (Theme.christmas) col.addView(SleighView(ctx).apply {
+            sleighView = this
+            onSantaTap = { x, y, deerHere -> showBubble(this, x, y, if (deerHere) "Ho ho ho!" else SantaLines.next()) }
+            onDeerRun = { x, y -> showBubble(this, x, y, "Perhana!") }
+            snowViews.add(this)
+        }, lp(MATCH_PARENT, ui.px(72f)).apply { topMargin = ui.px(4f) })
+        ratingKey = ""
+        refreshRating()
+        return col
+    }
+
+    private fun rate(value: Int) {
+        val (period, day) = Rating.periodAt(java.time.LocalDateTime.now())
+        val db = Db.get(ctx)
+        if (db.rating(day, period) != value) {
+            db.addRating(System.currentTimeMillis(), day, period, value)
+            db.logEvent("sääarvio", "$day ${period.hours}: ${Rating.word(value)}")
+        }
+        val t = java.time.LocalTime.now()
+        ratingSaved?.text = "Tallennettu klo ${t.hour}.${"%02d".format(t.minute)}: ${Rating.word(value)}"
+        ratingKey = ""
+        refreshRating()
+    }
+
+    /** The current period and its rating; reads the database only when the period changes or after a tap. */
+    private fun refreshRating() {
+        if (ratingButtons.isEmpty()) return
+        val (period, day) = Rating.periodAt(java.time.LocalDateTime.now())
+        val key = "$day/${period.code}"
+        if (key == ratingKey) return
+        ratingKey = key
+        val chosen = Db.get(ctx).rating(day, period)
+        ratingPeriod?.text = "${period.label} ${period.hours} · ${Lunch.dayLabel(day.dayOfWeek)} ${day.dayOfMonth}.${day.monthValue}."
+        for ((value, v) in ratingButtons) {
+            val fill = if (value != chosen) Theme.p.chip else when (value) {
+                Rating.GOOD -> Color.parseColor("#2f8f4e")
+                Rating.BAD -> Color.parseColor("#b23b42")
+                else -> Color.parseColor("#b0862a")
+            }
+            v.background = GradientDrawable().apply {
+                setColor(fill)
+                cornerRadius = ui.pxF(14f)
+                if (value == chosen) setStroke(ui.px(2f), FG)
+            }
+        }
     }
 
     private fun lunchPanel(): View {
@@ -1147,6 +1255,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             loadedLunchVersion = Lunch.version
             refreshLunch()
         }
+        refreshRating()
     }
 
     private fun at(now: Long, dayOffset: Int, hour: Int): Long = Calendar.getInstance().apply {
