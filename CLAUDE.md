@@ -13,6 +13,8 @@ historia, julkaisut, APK, firmware ja GitHub Pages ovat julkisia.
    ovat sallittuja.
 2. **Ei yksityisiä tietoja.** Henkilökohtaiset korostusnimet, lisensoitu nimipäivälista,
    allekirjoitusavain sekä varmuuskopion ja tallentajan osoitteet ja avaimet eivät kuulu repoon.
+   Päiväkirja (`diary`-taulu, `paivakirja.txt`) on lahjan saajan omaa tekstiä: se ei koskaan mene
+   varmuuskopioon, Driveen, repoon eikä lokeihin.
 3. **Ajastetut tehtävät eivät pushaa main-haaraan**, vaan tekevät PR:n, jonka käyttäjä hyväksyy.
 
 ## Ennen jokaista committia
@@ -28,6 +30,14 @@ historia, julkaisut, APK, firmware ja GitHub Pages ovat julkisia.
 - Jos tietoa on jo päätynyt julkiseksi, kerro käyttäjälle heti.
 
 Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".
+
+## Odottaa seuraavaa oikeaa päivitystä
+
+- **Sovelluksen nimi Lounassää → Sääasema** (päätetty 25.12.2026). Tehdään seuraavan varsinaisen
+  muutoksen yhteydessä, ei omana päivityksenään: näkyvä nimi (`app_name`, otsikot, ilmoitukset,
+  Dev- ja asetussivut, päiväkirjatiedoston otsikko, User-Agent) ja määrittely. Paketin nimi
+  `fi.lounassaa.app` ja repo pysyvät, koska paketin vaihto tekisi uuden sovelluksen ilman dataa ja
+  päivityksiä. Poista tämä kohta, kun nimi on vaihdettu.
 
 ## Ylläpito
 
