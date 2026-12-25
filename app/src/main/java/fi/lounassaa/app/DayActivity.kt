@@ -58,4 +58,5 @@ class DayActivity : Activity() {
 fun Screen.activity(): Class<out Activity> = when (this) {
     Screen.SETTINGS -> SettingsActivity::class.java
     Screen.DEV -> MainActivity::class.java
+    Screen.DIARY -> DiaryActivity::class.java
 }

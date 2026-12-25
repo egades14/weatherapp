@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 10) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 11) {
     private val app: Context = ctx.applicationContext
 
     companion object {
@@ -51,6 +51,7 @@ class Db private constructor(ctx: Context) :
         createRestaurantOrder(db)
         createAurora(db)
         createRatings(db)
+        createDiary(db)
     }
 
     /** Aurora observations: magnetometer station, activity (nT), observed and forecast level 0–2. */
@@ -114,6 +115,7 @@ class Db private constructor(ctx: Context) :
         // spike: 1 = a short jump (Spikes, SpikeFilter); left out of charts and lowest/highest, kept in the data
         if (oldVersion < 9) db.execSQL("ALTER TABLE readings ADD COLUMN spike INTEGER")
         if (oldVersion < 10) createRatings(db)
+        if (oldVersion < 11) createDiary(db)
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
@@ -307,6 +309,37 @@ class Db private constructor(ctx: Context) :
             "SELECT value FROM ratings WHERE day = ? AND period = ? ORDER BY ts DESC LIMIT 1",
             arrayOf(day.toString(), period.code.toString())
         ).use { c -> if (c.moveToFirst()) c.getInt(0) else null }
+
+    // ---- Diary (DiaryActivity): one entry per day ----
+
+    private fun createDiary(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE diary(day TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)")
+    }
+
+    @Synchronized
+    fun diary(day: java.time.LocalDate): String? =
+        readableDatabase.rawQuery("SELECT text FROM diary WHERE day = ?", arrayOf(day.toString()))
+            .use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+    /** Saves [day]'s entry; an empty one is removed, so the day drops off the list. */
+    @Synchronized
+    fun setDiary(day: java.time.LocalDate, text: String) {
+        if (text.isBlank()) writableDatabase.execSQL("DELETE FROM diary WHERE day = ?", arrayOf<Any>(day.toString()))
+        else writableDatabase.execSQL(
+            "INSERT OR REPLACE INTO diary(day, text, updated) VALUES(?, ?, ?)",
+            arrayOf<Any>(day.toString(), text, System.currentTimeMillis())
+        )
+    }
+
+    /** All entries, newest first. */
+    @Synchronized
+    fun diaryDays(): List<Pair<java.time.LocalDate, String>> {
+        val out = ArrayList<Pair<java.time.LocalDate, String>>()
+        readableDatabase.rawQuery("SELECT day, text FROM diary ORDER BY day DESC", null).use { c ->
+            while (c.moveToNext()) runCatching { java.time.LocalDate.parse(c.getString(0)) }.getOrNull()?.let { out.add(it to c.getString(1)) }
+        }
+        return out
+    }
 
     // ---- Sensors: own sensors with names, hidden ones ----
 

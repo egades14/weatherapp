@@ -53,7 +53,7 @@ private const val PRECIP_SCALE_MM = 2.0
 private const val MAX_DAYS_AHEAD = 6
 
 /** Where the header buttons lead. [Screen] = the page to open. */
-enum class Screen { SETTINGS, DEV }
+enum class Screen { SETTINGS, DEV, DIARY }
 
 /** Cards' corner radius and (Christmas) edge width, dp. */
 const val CARD_RADIUS = 8f
@@ -107,6 +107,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     private var ratingSaved: TextView? = null
     private var ratingButtons: List<Pair<Int, View>> = emptyList()
     private var ratingKey = ""
+    private var diaryBox: TextView? = null
+    private var diaryKey = ""
     private lateinit var warnBox: LinearLayout
     private var warnSignature = ""
     private var loadedWarnVersion = -1
@@ -908,7 +910,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
     /**
      * Is the weather ikävä, ookoo or hyvä? One tap stores the rating for the current period (Rating);
-     * another tap in the same period changes it. Thumbs up, sideways and down, each with its word.
+     * another tap in the same period changes it. Below the three small buttons the diary box: today's
+     * entry, a tap opens it for writing (DiaryActivity), and the earlier days are behind a button.
      */
     private fun ratingPanel(): View {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -922,10 +925,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             head.setPadding(ui.px(12f), ui.px(8f), ui.px(12f), ui.px(8f))
         }
         col.addView(head, lp(MATCH_PARENT, WRAP_CONTENT))
-        ratingPeriod = tv(15f, MUTED).also { col.addView(it, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(6f) }) }
-        val vertical = ui.mode == LayoutMode.WIDE
-        val box = LinearLayout(ctx).apply {
-            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        ratingPeriod = tv(14f, MUTED).also { col.addView(it, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(4f) }) }
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = false
         }
         val options = listOf(
@@ -934,31 +936,69 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             Triple(Rating.BAD, "👎", "Ikävä"),
         )
         val made = ArrayList<Pair<Int, View>>()
-        for ((value, emoji, word) in options) {
+        for ((i, o) in options.withIndex()) {
+            val (value, emoji, word) = o
             val b = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isClickable = true
-                setPadding(ui.px(12f), ui.px(8f), ui.px(12f), ui.px(8f))
-                addView(tv(40f, FG).apply {
+                setPadding(ui.px(4f), ui.px(6f), ui.px(4f), ui.px(6f))
+                addView(tv(26f, FG).apply {
                     text = emoji
                     gravity = Gravity.CENTER
                     // Thumb up turned a quarter: the neutral thumb
                     if (value == Rating.OK) rotation = 90f
                 }, lp(WRAP_CONTENT, WRAP_CONTENT))
-                addView(tv(22f, FG, bold = true).apply { text = word }, lp(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(14f) })
+                addView(tv(14f, FG, bold = true).apply {
+                    text = word
+                    gravity = Gravity.CENTER
+                }, lp(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.px(2f) })
                 setOnClickListener { rate(value) }
             }
-            val m = ui.px(5f)
-            box.addView(b, (if (vertical) lp(MATCH_PARENT, 0, 1f) else lp(0, MATCH_PARENT, 1f)).apply { setMargins(m, m, m, m) })
+            row.addView(b, lp(0, ui.px(72f), 1f).apply { if (i > 0) leftMargin = ui.px(8f) })
             made.add(value to b)
         }
         ratingButtons = made
-        col.addView(box, lp(MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(8f) })
-        ratingSaved = tv(14f, MUTED, single = false).also {
-            it.text = "Arvio tallentuu kuluvalle jaksolle: 6–12, 12–21 tai 21–6. Sitä voi muuttaa jakson aikana."
-            col.addView(it, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(4f); bottomMargin = ui.px(4f) })
+        col.addView(row, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(8f) })
+        ratingSaved = tv(13f, MUTED).also { col.addView(it, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(4f) }) }
+
+        // Diary: title with its buttons, then today's entry
+        val diaryHead = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        diaryHead.addView(tv(18f, FG, bold = true).apply { text = "Päiväkirja" }, lp(0, WRAP_CONTENT, 1f))
+        fun chip(t: String, mode: Diary.Mode) = tv(15f, FG, bold = true).apply {
+            text = t
+            gravity = Gravity.CENTER
+            minHeight = ui.px(40f)
+            setPadding(ui.px(12f), 0, ui.px(12f), 0)
+            background = GradientDrawable().apply {
+                setColor(if (Theme.christmas) Theme.RED else Theme.p.chip)
+                cornerRadius = ui.pxF(10f)
+            }
+            setOnClickListener {
+                Diary.pendingMode = mode
+                open(Screen.DIARY)
+            }
+        }
+        diaryHead.addView(chip("🎤", Diary.Mode.SPEAK))
+        diaryHead.addView(chip("Aiemmat", Diary.Mode.HISTORY), lp(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.px(8f) })
+        col.addView(diaryHead, lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.px(12f) })
+        diaryBox = tv(16f, FG, single = false).apply {
+            gravity = Gravity.TOP or Gravity.START
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(ui.px(12f), ui.px(10f), ui.px(12f), ui.px(10f))
+            background = GradientDrawable().apply {
+                setColor(Theme.p.chip)
+                cornerRadius = ui.pxF(10f)
+            }
+            setOnClickListener {
+                Diary.pendingMode = Diary.Mode.EDIT
+                open(Screen.DIARY)
+            }
+        }
+        col.addView(diaryBox, lp(MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(8f); bottomMargin = ui.px(6f) })
         if (Theme.christmas) col.addView(SleighView(ctx).apply {
             sleighView = this
             onSantaTap = { x, y, deerHere -> showBubble(this, x, y, if (deerHere) "Ho ho ho!" else SantaLines.next()) }
@@ -966,8 +1006,26 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             snowViews.add(this)
         }, lp(MATCH_PARENT, ui.px(72f)).apply { topMargin = ui.px(4f) })
         ratingKey = ""
+        diaryKey = ""
         refreshRating()
         return col
+    }
+
+    /** Today's diary entry in the box; empty again after midnight. Reads only when the day or the diary changes. */
+    private fun refreshDiary() {
+        val box = diaryBox ?: return
+        val today = java.time.LocalDate.now()
+        val key = "$today/${Diary.version}"
+        if (key == diaryKey) return
+        diaryKey = key
+        val text = Db.get(ctx).diary(today)?.trim().orEmpty()
+        if (text.isEmpty()) {
+            box.text = "Kirjoita tähän päivän merkintä…"
+            box.setTextColor(MUTED)
+        } else {
+            box.text = text
+            box.setTextColor(FG)
+        }
     }
 
     private fun rate(value: Int) {
@@ -1256,6 +1314,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             refreshLunch()
         }
         refreshRating()
+        refreshDiary()
     }
 
     private fun at(now: Long, dayOffset: Int, hour: Int): Long = Calendar.getInstance().apply {
