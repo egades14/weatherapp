@@ -20,7 +20,7 @@ data class StoredReading(
 )
 
 class Db private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 11) {
+    SQLiteOpenHelper(ctx.applicationContext, "lounassaa.db", null, 12) {
     private val app: Context = ctx.applicationContext
 
     companion object {
@@ -52,6 +52,7 @@ class Db private constructor(ctx: Context) :
         createAurora(db)
         createRatings(db)
         createDiary(db)
+        createRain(db)
     }
 
     /** Aurora observations: magnetometer station, activity (nT), observed and forecast level 0–2. */
@@ -116,6 +117,7 @@ class Db private constructor(ctx: Context) :
         if (oldVersion < 9) db.execSQL("ALTER TABLE readings ADD COLUMN spike INTEGER")
         if (oldVersion < 10) createRatings(db)
         if (oldVersion < 11) createDiary(db)
+        if (oldVersion < 12) createRain(db)
         if (oldVersion == 2) {
             db.execSQL("ALTER TABLE forecast ADD COLUMN lat REAL")
             db.execSQL("ALTER TABLE forecast ADD COLUMN lon REAL")
@@ -326,6 +328,39 @@ class Db private constructor(ctx: Context) :
             }
         }
         return out
+    }
+
+    // ---- Observed rain (Rain): one row per hour, ts = end of the hour ----
+
+    private fun createRain(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE rain(ts INTEGER PRIMARY KEY, mm REAL NOT NULL, lat REAL, lon REAL)")
+    }
+
+    @Synchronized
+    fun insertRain(hours: List<RainMath.Obs>) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            for (o in hours) {
+                w.execSQL("INSERT OR REPLACE INTO rain(ts, mm, lat, lon) VALUES(?, ?, ?, ?)", arrayOf<Any>(o.ts, o.mm, o.lat, o.lon))
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun clearRain() = writableDatabase.execSQL("DELETE FROM rain")
+
+    /** Hourly rain (end of hour, mm) for hours ending in [start]…[end] + 1 h. */
+    @Synchronized
+    fun rainHours(start: Long, end: Long): List<Pair<Long, Double>> = readableDatabase.rawQuery(
+        "SELECT ts, mm FROM rain WHERE ts > ? AND ts <= ? ORDER BY ts", arrayOf(start.toString(), (end + 3600_000L).toString())
+    ).use { c ->
+        val out = ArrayList<Pair<Long, Double>>()
+        while (c.moveToNext()) out.add(c.getLong(0) to c.getDouble(1))
+        out
     }
 
     // ---- Diary (DiaryActivity): one entry per day ----

@@ -28,6 +28,8 @@ class HistoryData(
     val daily: Boolean = false,
     /** The user's weather ratings in the range (Rating), drawn in the outdoor chart. */
     val ratings: List<RatedSpan> = emptyList(),
+    /** Observed rain (Rain): hourly bars, or daily sums when [daily]. */
+    val rain: List<RainBar> = emptyList(),
 )
 
 /**
@@ -91,7 +93,9 @@ object History {
             val e = z.atZone(zone).toInstant().toEpochMilli()
             if (e <= start || s >= end) null else RatedSpan(maxOf(s, start), minOf(e, end), value)
         }
-        return HistoryData(start, end, label(start, end, zone), out, ind, b, dark, daily, ratings)
+        val rain = RainMath.bars(db.rainHours(start, end), daily, zone)
+            .filter { it.end > start && it.start < end && it.mm > 0.0 }
+        return HistoryData(start, end, label(start, end, zone), out, ind, b, dark, daily, ratings, rain)
     }
 
     /** Hourly buckets → one per calendar day at noon: mean of the hours, the day's lowest and highest. */
@@ -151,6 +155,8 @@ object History {
         asLines: Boolean = false, maxLine: Paint? = null, minLine: Paint? = null,
         /** Weather ratings: a faint tint behind the curve (up to a month) and a coloured strip along the bottom. */
         ratings: List<RatedSpan>? = null,
+        /** Rain bars at the bottom (above the rating strip) with their own mm scale on the right. */
+        rain: List<RainBar>? = null,
     ) {
         val span = (h.end - h.start).toFloat()
         fun x(ts: Long) = left + (ts - h.start) / span * (right - left)
@@ -180,6 +186,28 @@ object History {
             c.drawLine(xx, bottom, xx, bottom + ui.pxF(5f), grid)
             c.drawLine(xx, top - ui.pxF(5f), xx, top, grid)
             if (xLabels) c.drawText(text, xx - label.measureText(text) / 2, bottom + ui.pxF(22f), label)
+        }
+        // Rain: bars up to 30 % of the height from just above the rating strip, scale on the right
+        val stripH = if (ratings != null) ui.pxF(10f) else 0f
+        if (!rain.isNullOrEmpty()) {
+            val base = bottom - stripH
+            val maxH = (bottom - top) * 0.3f
+            val topMm = RainMath.scaleTop(rain.maxOf { it.mm }, h.daily)
+            val gapPx = ui.pxF(1f)
+            tint.color = RAIN
+            for (r in rain) {
+                val l = x(maxOf(r.start, h.start))
+                val rr = x(minOf(r.end, h.end))
+                val bw = rr - l
+                val x0 = if (bw > 3 * gapPx) l + gapPx else l
+                val x1 = if (bw > 3 * gapPx) rr - gapPx else maxOf(rr, l + 1f)
+                c.drawRect(x0, base - (r.mm / topMm).toFloat().coerceAtMost(1f) * maxH, x1, base, tint)
+            }
+            val unit = if (h.daily) "mm/vrk" else "mm/h"
+            val ax = right + ui.pxF(6f)
+            c.drawLine(right, base - maxH, right + ui.pxF(4f), base - maxH, grid)
+            c.drawText(String.format(FI, "%.0f", topMm), ax, base - maxH + label.textSize / 3, label)
+            c.drawText(unit, ax, base - maxH + label.textSize * 1.3f, label)
         }
         // Rating strip along the bottom, under the curve; at least a pixel wide, so single periods show over a year
         if (ratings != null) {
@@ -229,6 +257,9 @@ object History {
             i = j + 1
         }
     }
+
+    /** Rain bars: light blue, partly transparent so the curve and grid show through. */
+    const val RAIN = 0xb34aa3ff.toInt()
 
     /** The same colours as the rating buttons. */
     fun ratingColor(value: Int): Int = when (value) {

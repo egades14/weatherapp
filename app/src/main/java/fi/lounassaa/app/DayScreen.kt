@@ -1772,6 +1772,14 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             c.drawRoundRect(ratingChip, ui.pxF(8f), ui.pxF(8f), chipBg)
             c.drawText(rtxt, ratingChip.left + ui.pxF(12f), ratingChip.centerY() - (fm.ascent + fm.descent) / 2, chipText)
             val sq = ui.pxF(12f)
+            // Rain legend first, when the range has rain
+            val rainNeed = sq + ui.pxF(6f) + label.measureText("Sade") + ui.pxF(18f)
+            if (hd.rain.isNotEmpty() && lx + rainNeed < ratingChip.left - ui.pxF(12f)) {
+                ratingSq.color = History.RAIN
+                c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, ratingSq)
+                c.drawText("Sade", lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
+                lx += rainNeed
+            }
             val need = label.measureText("Arvio") + ui.pxF(6f) + 3 * (sq + ui.pxF(3f))
             if (showRatings && lx + need < ratingChip.left - ui.pxF(12f)) {
                 var sx = lx
@@ -1788,7 +1796,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         if (bottom - top < ui.pxF(40f)) return
         History.drawPlot(c, ui, hd, hd.outdoor, left, right, top, bottom, -15.0, 15.0, true,
             measured, bandOut, grid, hourLine, label, darkPaint, lines, maxLine, minLine,
-            if (showRatings) hd.ratings else null)
+            if (showRatings) hd.ratings else null, hd.rain)
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")

@@ -163,7 +163,7 @@ class SettingsActivity : PanelActivity() {
         val sources = section(col, "Lähteet")
         sources.addView(note(
             "Sääennuste ja tutkaennuste: MET Norway\n" +
-                "Säävaroitukset ja revontulihavainnot (magnetometrit): Ilmatieteen laitos, avoin data, CC BY 4.0\n" +
+                "Säävaroitukset, sadehavainnot ja revontulihavainnot (magnetometrit): Ilmatieteen laitos, avoin data, CC BY 4.0\n" +
                 "Revontuliennuste (Kp-ennuste): NOAA Space Weather Prediction Center"))
         col.addView(android.view.View(this), LinearLayout.LayoutParams(1, ui.px(24f)))
     }
