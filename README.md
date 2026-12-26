@@ -1,6 +1,6 @@
-# Lounassää
+# Sääasema
 
-Seinälle kiinnitettävä sää- ja lounasnäyttö (Galaxy Tab A11+). Lukee RuuviTag-anturit Bluetooth LE:llä.
+Seinälle kiinnitettävä säänäyttö (Galaxy Tab A11+), aiemmin nimeltään Lounassää. Lukee RuuviTag-anturit Bluetooth LE:llä.
 
 Tämä on laitetestiversio: oikeudet, taustapalvelu, anturien tallennus, näytönsäästäjä ja yösammutus.
 Pakettinimi: `fi.lounassaa.app`.

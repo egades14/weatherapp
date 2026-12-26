@@ -12,6 +12,9 @@ import java.util.Locale
 /** One time bucket of readings: mean, lowest and highest. */
 data class Bucket(val ts: Long, val avg: Double, val min: Double, val max: Double)
 
+/** A rated period on the time line: [start]…[end] ms and the rating (Rating.GOOD, OK, BAD). */
+data class RatedSpan(val start: Long, val end: Long, val value: Int)
+
 /** History shown in the charts instead of the 24 + 24 h view. */
 class HistoryData(
     val start: Long,
@@ -23,6 +26,8 @@ class HistoryData(
     val dark: List<Pair<Long, Long>>,
     /** One point per calendar day (mean, lowest, highest), for ranges over two weeks. */
     val daily: Boolean = false,
+    /** The user's weather ratings in the range (Rating), drawn in the outdoor chart. */
+    val ratings: List<RatedSpan> = emptyList(),
 )
 
 /**
@@ -77,7 +82,16 @@ object History {
         val ind = series(Db.ROLE_IN)
         // Night shading only while single nights stay readable
         val dark = if (end - start <= 31 * 86_400_000L && Prefs.hasPlace(c)) Sun.darkIntervals(start, end, Prefs.lat(c), Prefs.lon(c), zone) else emptyList()
-        return HistoryData(start, end, label(start, end, zone), out, ind, b, dark, daily)
+        val ratings = db.ratingPeriods(
+            Instant.ofEpochMilli(start).atZone(zone).toLocalDate().minusDays(1),
+            Instant.ofEpochMilli(end).atZone(zone).toLocalDate(),
+        ).mapNotNull { (day, period, value) ->
+            val (a, z) = Rating.bounds(day, period)
+            val s = a.atZone(zone).toInstant().toEpochMilli()
+            val e = z.atZone(zone).toInstant().toEpochMilli()
+            if (e <= start || s >= end) null else RatedSpan(maxOf(s, start), minOf(e, end), value)
+        }
+        return HistoryData(start, end, label(start, end, zone), out, ind, b, dark, daily, ratings)
     }
 
     /** Hourly buckets → one per calendar day at noon: mean of the hours, the day's lowest and highest. */
@@ -135,6 +149,8 @@ object History {
         line: Paint, band: Paint, grid: Paint, hourLine: Paint, label: Paint, dark: Paint,
         /** Daily lowest and highest as two lines (Dev setting) instead of a band. */
         asLines: Boolean = false, maxLine: Paint? = null, minLine: Paint? = null,
+        /** Weather ratings: a faint tint behind the curve (up to a month) and a coloured strip along the bottom. */
+        ratings: List<RatedSpan>? = null,
     ) {
         val span = (h.end - h.start).toFloat()
         fun x(ts: Long) = left + (ts - h.start) / span * (right - left)
@@ -143,6 +159,13 @@ object History {
         fun y(v: Double) = bottom - ((v - lo) / (hi - lo)).toFloat() * (bottom - top)
 
         for ((a, b) in h.dark) c.drawRect(maxOf(left, x(a)), top, minOf(right, x(b)), bottom, dark)
+        val tint = Paint()
+        if (ratings != null && h.end - h.start <= 31 * DAY) {
+            for (r in ratings) {
+                tint.color = (ratingColor(r.value) and 0xffffff) or (0x22 shl 24)
+                c.drawRect(x(r.start), top, x(r.end), bottom, tint)
+            }
+        }
         var gv = lo
         while (gv <= hi + 0.01) {
             val yy = y(gv)
@@ -157,6 +180,14 @@ object History {
             c.drawLine(xx, bottom, xx, bottom + ui.pxF(5f), grid)
             c.drawLine(xx, top - ui.pxF(5f), xx, top, grid)
             if (xLabels) c.drawText(text, xx - label.measureText(text) / 2, bottom + ui.pxF(22f), label)
+        }
+        // Rating strip along the bottom, under the curve; at least a pixel wide, so single periods show over a year
+        if (ratings != null) {
+            val sh = ui.pxF(10f)
+            for (r in ratings) {
+                tint.color = ratingColor(r.value)
+                c.drawRect(x(r.start), bottom - sh, maxOf(x(r.end), x(r.start) + 1f), bottom, tint)
+            }
         }
         if (buckets.isEmpty()) {
             val msg = "Ei mittauksia tältä ajalta"
@@ -197,5 +228,12 @@ object History {
             }
             i = j + 1
         }
+    }
+
+    /** The same colours as the rating buttons. */
+    fun ratingColor(value: Int): Int = when (value) {
+        Rating.GOOD -> 0xff2f8f4e.toInt()
+        Rating.BAD -> 0xffb23b42.toInt()
+        else -> 0xffb0862a.toInt()
     }
 }

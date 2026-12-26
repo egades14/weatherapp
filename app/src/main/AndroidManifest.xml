@@ -30,7 +30,7 @@
 
     <application
         android:name=".App"
-        android:label="Lounassää"
+        android:label="Sääasema"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
@@ -100,7 +100,7 @@
         <service
             android:name=".TestDream"
             android:exported="true"
-            android:label="Lounassää"
+            android:label="Sääasema"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

@@ -23,6 +23,20 @@ class RatingTest {
     }
 
     @Test
+    fun bounds() {
+        assertEquals(LocalDateTime.of(2026, 12, 28, 6, 0) to LocalDateTime.of(2026, 12, 28, 12, 0), Rating.bounds(d, Rating.Period.MORNING))
+        assertEquals(LocalDateTime.of(2026, 12, 28, 12, 0) to LocalDateTime.of(2026, 12, 28, 21, 0), Rating.bounds(d, Rating.Period.DAY))
+        assertEquals(LocalDateTime.of(2026, 12, 28, 21, 0) to LocalDateTime.of(2026, 12, 29, 6, 0), Rating.bounds(d, Rating.Period.NIGHT))
+        // Every moment falls in the period whose bounds hold it
+        for (h in 0..23) {
+            val t = LocalDateTime.of(d, java.time.LocalTime.of(h, 30))
+            val (p, day) = Rating.periodAt(t)
+            val (a, b) = Rating.bounds(day, p)
+            assertEquals(true, !t.isBefore(a) && t.isBefore(b))
+        }
+    }
+
+    @Test
     fun codesAndWords() {
         for (p in Rating.Period.values()) assertEquals(p, Rating.Period.of(p.code))
         assertEquals("ikävä", Rating.word(Rating.BAD))

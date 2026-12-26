@@ -15,7 +15,7 @@ object DiaryText {
 
     /** The whole file: each day as "== pe 25.12.2026 ==", its text and a blank line; empty days left out. */
     fun file(entries: List<Pair<LocalDate, String>>): String = buildString {
-        append("Lounassää – päiväkirja\n\n")
+        append("Sääasema – päiväkirja\n\n")
         for ((day, text) in entries.sortedBy { it.first }) {
             val t = text.trim()
             if (t.isEmpty()) continue

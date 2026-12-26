@@ -18,7 +18,7 @@ import kotlin.math.sqrt
  * Each observation is stored with the level forecast for that moment.
  */
 object Aurora {
-    private const val UA = "Lounassaa/0.1 github.com/egades14/weatherapp"
+    private const val UA = "Saaasema/0.1 github.com/egades14/weatherapp"
     private const val OBS_EVERY = 10 * 60_000L
     private const val KP_EVERY = 3 * 3600_000L
     private val exec = Executors.newSingleThreadExecutor()

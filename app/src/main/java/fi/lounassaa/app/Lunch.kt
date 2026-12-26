@@ -48,7 +48,7 @@ object Lunch {
     const val CONFIG_URL = "https://raw.githubusercontent.com/egades14/weatherapp/main/config/restaurants.json"
     /** Weekly menus collected by the scheduled task (approved via pull request). */
     const val MENUS_URL = "https://raw.githubusercontent.com/egades14/weatherapp/main/config/menus.json"
-    private const val UA = "Lounassaa/0.1 github.com/egades14/weatherapp"
+    private const val UA = "Saaasema/0.1 github.com/egades14/weatherapp"
     private val exec = Executors.newSingleThreadExecutor()
     private val dayNames = listOf("ma", "ti", "ke", "to", "pe", "la", "su")
 

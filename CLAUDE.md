@@ -1,5 +1,8 @@
 # Ohjeet Claudelle
 
+Sovellus on Sääasema (aiemmin Lounassää). Paketin nimi `fi.lounassaa.app` ja repo pysyvät ennallaan, koska
+paketin vaihto tekisi uuden sovelluksen ilman dataa ja päivityksiä.
+
 Nämä säännöt koskevat jokaista muutosta tässä repossa, myös ajastettuja tehtäviä. Repo, sen
 historia, julkaisut, APK, firmware ja GitHub Pages ovat julkisia.
 
@@ -30,14 +33,6 @@ historia, julkaisut, APK, firmware ja GitHub Pages ovat julkisia.
 - Jos tietoa on jo päätynyt julkiseksi, kerro käyttäjälle heti.
 
 Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".
-
-## Odottaa seuraavaa oikeaa päivitystä
-
-- **Sovelluksen nimi Lounassää → Sääasema** (päätetty 25.12.2026). Tehdään seuraavan varsinaisen
-  muutoksen yhteydessä, ei omana päivityksenään: näkyvä nimi (`app_name`, otsikot, ilmoitukset,
-  Dev- ja asetussivut, päiväkirjatiedoston otsikko, User-Agent) ja määrittely. Paketin nimi
-  `fi.lounassaa.app` ja repo pysyvät, koska paketin vaihto tekisi uuden sovelluksen ilman dataa ja
-  päivityksiä. Poista tämä kohta, kun nimi on vaihdettu.
 
 ## Ylläpito
 

@@ -24,9 +24,9 @@ data class Release(val build: Long, val url: String, val sha256: String?)
 
 /**
  * Update check against the repository's GitHub releases, every 6 hours and from the Dev page.
- * Silent update (Android 12+, once the user has let Lounassää install apps): the APK is downloaded
+ * Silent update (Android 12+, once the user has let Sääasema install apps): the APK is downloaded
  * and checked (SHA-256 from GitHub, package name, build number) and installed between 3 and 5 at
- * night with Android's package installer, without asking once Lounassää installed the previous
+ * night with Android's package installer, without asking once Sääasema installed the previous
  * version itself; the first time Android asks for one confirmation. Without the permission the
  * old way below is used. Builds 43–47 installed themselves too and got Play Protect's "Harmful app
  * blocked"; this is tried again on a test tablet before any build with it is marked stable.
@@ -40,7 +40,7 @@ object Updater {
     const val API = "https://api.github.com/repos/egades14/weatherapp/releases/latest"
     /** All releases, newest first, test versions included. */
     const val LIST = "https://api.github.com/repos/egades14/weatherapp/releases?per_page=30"
-    private const val UA = "Lounassaa/0.1 github.com/egades14/weatherapp"
+    private const val UA = "Saaasema/0.1 github.com/egades14/weatherapp"
     private const val CHANNEL = "update"
     private const val NOTIFICATION_ID = 7
     private const val INTERVAL_MS = 6 * 3600_000L
@@ -58,11 +58,11 @@ object Updater {
     private const val READY_FILE = "paivitys.apk"
     @Volatile private var lastInstallTry = 0L
 
-    /** Silent update is possible: Android 12+ and Lounassää may install apps. */
+    /** Silent update is possible: Android 12+ and Sääasema may install apps. */
     fun canInstallSilently(c: Context): Boolean =
         Build.VERSION.SDK_INT >= 31 && c.packageManager.canRequestPackageInstalls()
 
-    /** The app that installed the current version (silent only when it is Lounassää itself). */
+    /** The app that installed the current version (silent only when it is Sääasema itself). */
     @Suppress("DEPRECATION")
     fun installer(c: Context): String? = try {
         if (Build.VERSION.SDK_INT >= 30) c.packageManager.getInstallSourceInfo(c.packageName).installingPackageName
@@ -254,7 +254,7 @@ object Updater {
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Hyväksy päivitys")
-            .setContentText("Lounassää build $build on valmis asennettavaksi. Napauta ja valitse Päivitä.")
+            .setContentText("Sääasema build $build on valmis asennettavaksi. Napauta ja valitse Päivitä.")
             .setContentIntent(PendingIntent.getActivity(c, 6, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
             .build()
@@ -349,7 +349,7 @@ object Updater {
             return
         }
         val req = DownloadManager.Request(Uri.parse(rel.url))
-            .setTitle("Lounassää build $build")
+            .setTitle("Sääasema build $build")
             .setDescription("Asenna napauttamalla, kun lataus on valmis")
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -426,7 +426,7 @@ object Updater {
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Uusi versio saatavilla")
-            .setContentText("Lounassää build $build. Lataa napauttamalla.")
+            .setContentText("Sääasema build $build. Lataa napauttamalla.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

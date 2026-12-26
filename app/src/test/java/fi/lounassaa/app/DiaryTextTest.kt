@@ -18,7 +18,7 @@ class DiaryTextTest {
     fun fileHasDaysInOrderAndSkipsEmpty() {
         val f = DiaryText.file(listOf(d2 to "Pakkasta.\nLunta tuli.", d1 to "  Joulupäivä.  ", LocalDate.of(2026, 12, 27) to "   "))
         assertEquals(
-            "Lounassää – päiväkirja\n\n== pe 25.12.2026 ==\nJoulupäivä.\n\n== la 26.12.2026 ==\nPakkasta.\nLunta tuli.\n\n",
+            "Sääasema – päiväkirja\n\n== pe 25.12.2026 ==\nJoulupäivä.\n\n== la 26.12.2026 ==\nPakkasta.\nLunta tuli.\n\n",
             f
         )
     }

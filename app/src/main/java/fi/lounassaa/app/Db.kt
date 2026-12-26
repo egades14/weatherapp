@@ -310,6 +310,24 @@ class Db private constructor(ctx: Context) :
             arrayOf(day.toString(), period.code.toString())
         ).use { c -> if (c.moveToFirst()) c.getInt(0) else null }
 
+    /** The rating of every rated period whose date is in [fromDay]…[toDay]: (date, period, latest value). */
+    @Synchronized
+    fun ratingPeriods(fromDay: java.time.LocalDate, toDay: java.time.LocalDate): List<Triple<java.time.LocalDate, Rating.Period, Int>> {
+        val out = ArrayList<Triple<java.time.LocalDate, Rating.Period, Int>>()
+        readableDatabase.rawQuery(
+            "SELECT day, period, value FROM ratings r WHERE day BETWEEN ? AND ? " +
+                "AND ts = (SELECT MAX(ts) FROM ratings q WHERE q.day = r.day AND q.period = r.period) ORDER BY day, period",
+            arrayOf(fromDay.toString(), toDay.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val d = runCatching { java.time.LocalDate.parse(c.getString(0)) }.getOrNull() ?: continue
+                val p = Rating.Period.of(c.getInt(1)) ?: continue
+                out.add(Triple(d, p, c.getInt(2)))
+            }
+        }
+        return out
+    }
+
     // ---- Diary (DiaryActivity): one entry per day ----
 
     private fun createDiary(db: SQLiteDatabase) {

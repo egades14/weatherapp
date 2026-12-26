@@ -1444,6 +1444,9 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
     /** The "Vaihda pvm" button in the history view. */
     var onChangeRange: (() -> Unit)? = null
     private val chip = android.graphics.RectF()
+    /** "Piilota arviot" / "Näytä arviot" in the history view. */
+    private val ratingChip = android.graphics.RectF()
+    private val ratingSq = Paint()
 
     // Christmas easter eggs: smoke from the cabin's chimney and light in its window, the snowman's rake,
     // the hanging ornaments
@@ -1748,6 +1751,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             val sq = ui.pxF(12f)
             c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, bandOut)
             c.drawText("Vuorokauden alin–ylin", lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
+            lx += sq + ui.pxF(6f) + label.measureText("Vuorokauden alin–ylin") + ui.pxF(18f)
         }
         // Range text at the right end of the legend row, "Vaihda pvm" just left of it
         val title = "Historia ${hd.label}"
@@ -1759,11 +1763,32 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         c.drawRoundRect(chip, ui.pxF(8f), ui.pxF(8f), chipBg)
         val fm = chipText.fontMetrics
         c.drawText(txt, chip.left + ui.pxF(12f), chip.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+        // Weather ratings: legend and the button that hides or shows them
+        val showRatings = Prefs.historyRatings(context)
+        run {
+            val rtxt = if (showRatings) "Piilota arviot" else "Näytä arviot"
+            val rw = chipText.measureText(rtxt) + ui.pxF(24f)
+            ratingChip.set(chip.left - ui.pxF(10f) - rw, chip.top, chip.left - ui.pxF(10f), chip.bottom)
+            c.drawRoundRect(ratingChip, ui.pxF(8f), ui.pxF(8f), chipBg)
+            c.drawText(rtxt, ratingChip.left + ui.pxF(12f), ratingChip.centerY() - (fm.ascent + fm.descent) / 2, chipText)
+            val sq = ui.pxF(12f)
+            val need = label.measureText("Arvio") + ui.pxF(6f) + 3 * (sq + ui.pxF(3f))
+            if (showRatings && lx + need < ratingChip.left - ui.pxF(12f)) {
+                var sx = lx
+                for (v in listOf(Rating.GOOD, Rating.OK, Rating.BAD)) {
+                    ratingSq.color = History.ratingColor(v)
+                    c.drawRect(sx, ly - sq / 2, sx + sq, ly + sq / 2, ratingSq)
+                    sx += sq + ui.pxF(3f)
+                }
+                c.drawText("Arvio", sx + ui.pxF(3f), ly + label.textSize / 3, label)
+            }
+        }
         val top = ui.pxF(44f)
         val bottom = h - ui.pxF(32f)
         if (bottom - top < ui.pxF(40f)) return
         History.drawPlot(c, ui, hd, hd.outdoor, left, right, top, bottom, -15.0, 15.0, true,
-            measured, bandOut, grid, hourLine, label, darkPaint, lines, maxLine, minLine)
+            measured, bandOut, grid, hourLine, label, darkPaint, lines, maxLine, minLine,
+            if (showRatings) hd.ratings else null)
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -1805,11 +1830,18 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         }
         if (history == null || chip.isEmpty) return false
         val slop = ui.pxF(8f)
-        val hit = e.x >= chip.left - slop && e.x <= chip.right + slop && e.y >= chip.top - slop && e.y <= chip.bottom + slop
+        fun hits(r: android.graphics.RectF) = !r.isEmpty &&
+            e.x >= r.left - slop && e.x <= r.right + slop && e.y >= r.top - slop && e.y <= r.bottom + slop
+        val hit = hits(chip)
+        val ratingHit = hits(ratingChip)
         return when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> hit
+            android.view.MotionEvent.ACTION_DOWN -> hit || ratingHit
             android.view.MotionEvent.ACTION_UP -> {
                 if (hit) onChangeRange?.invoke()
+                else if (ratingHit) {
+                    Prefs.setHistoryRatings(context, !Prefs.historyRatings(context))
+                    invalidate()
+                }
                 true
             }
             else -> true

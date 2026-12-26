@@ -57,6 +57,9 @@ object Prefs {
     fun setHistoryRange(c: Context, v: String) = sp(c).edit().putString("historyRange", v).apply()
     /** History: daily lowest and highest as two lines instead of a band (Dev setting). */
     fun historyLines(c: Context) = sp(c).getBoolean("historyLines", false)
+    /** Weather ratings shown in the history view (build 132); the history view's button hides them. */
+    fun historyRatings(c: Context) = sp(c).getBoolean("historyRatings", true)
+    fun setHistoryRatings(c: Context, v: Boolean) = sp(c).edit().putBoolean("historyRatings", v).apply()
     fun setHistoryLines(c: Context, v: Boolean) = sp(c).edit().putBoolean("historyLines", v).apply()
     /** Christmas ornament colour choices, "0,0,0,0". */
     fun ornamentColors(c: Context): String = sp(c).getString("ornamentColors", "") ?: ""

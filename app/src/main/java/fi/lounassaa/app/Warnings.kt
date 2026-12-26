@@ -177,7 +177,7 @@ object Warnings {
                 val conn = URL(FEED).openConnection() as HttpURLConnection
                 conn.connectTimeout = 15_000
                 conn.readTimeout = 20_000
-                conn.setRequestProperty("User-Agent", "Lounassaa/0.1 github.com/egades14/weatherapp")
+                conn.setRequestProperty("User-Agent", "Saaasema/0.1 github.com/egades14/weatherapp")
                 val bytes = try {
                     if (conn.responseCode != 200) throw RuntimeException("HTTP ${conn.responseCode}")
                     conn.inputStream.use { it.readBytes() }

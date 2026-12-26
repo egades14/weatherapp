@@ -37,6 +37,13 @@ object Rating {
         }
     }
 
+    /** When [p] of [day] begins and ends: 6–12, 12–21 and 21–6 the next morning. */
+    fun bounds(day: LocalDate, p: Period): Pair<LocalDateTime, LocalDateTime> = when (p) {
+        Period.MORNING -> day.atTime(6, 0) to day.atTime(12, 0)
+        Period.DAY -> day.atTime(12, 0) to day.atTime(21, 0)
+        Period.NIGHT -> day.atTime(21, 0) to day.plusDays(1).atTime(6, 0)
+    }
+
     fun word(value: Int): String = when (value) {
         BAD -> "ikävä"
         GOOD -> "hyvä"

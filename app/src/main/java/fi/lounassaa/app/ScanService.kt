@@ -150,7 +150,7 @@ class ScanService : Service() {
         )
         val n: Notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("Lounassää")
+            .setContentTitle("Sääasema")
             .setContentText("Anturien seuranta käynnissä")
             .setShowWhen(false)
             .setContentIntent(open)

@@ -25,7 +25,7 @@ data class Nowcast(val fetched: Long, val radarOk: Boolean, val points: List<Now
  * screen is on. Terms: identifying User-Agent, at most every 30 min per identical request, credit MET Norway.
  */
 object Weather {
-    private const val UA = "Lounassaa/0.1 github.com/egades14/weatherapp"
+    private const val UA = "Saaasema/0.1 github.com/egades14/weatherapp"
     private const val FORECAST_EVERY = 60 * 60 * 1000L
     private const val NOWCAST_EVERY = 5 * 60 * 1000L
     private const val HORIZON = 48 * 3600 * 1000L
