@@ -1348,6 +1348,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             if (place) Sun.darkIntervals(start, end, lat, lon, zone) else emptyList(),
             if (place) Sun.events(start, end, lat, lon, zone) else emptyList(),
             past, au.first, au.second, Aurora.levelNow(ctx),
+            db.rainHours(start, now),
         )
         chart.data = cd
         indoorChart?.data = cd
@@ -1409,6 +1410,8 @@ class ChartData(
     val auroraForecast: Map<Long, Int> = emptyMap(),
     /** Observed level now (0: none seen, or no observation). */
     val auroraNow: Int = 0,
+    /** Observed rain (Rain): end of hour, mm. */
+    val rain: List<Pair<Long, Double>> = emptyList(),
 )
 
 /** History: daily highest (reddish) and lowest (bluish) when shown as lines. */
@@ -1878,6 +1881,8 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         fun x(ts: Long) = left + (ts - d.start) / span * (right - left)
 
         val bars = d.forecast.filter { it.ts + 3600_000L > d.now && it.ts < d.end && !it.precip.isNaN() && it.precip > 0.0 }
+        // Observed rain of the past hours (the hour ending at ts)
+        val rained = d.rain.filter { it.second > 0.0 && it.first > d.start && it.first - 3600_000L < d.now }
 
         // Legend and source credit. A precipitation type appears only when that type is forecast on the chart.
         var lx = left
@@ -1898,6 +1903,13 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 c.drawText(name, lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
                 lx += sq + ui.pxF(6f) + label.measureText(name) + ui.pxF(14f)
             }
+        }
+        if (rained.isNotEmpty()) {
+            val sq = ui.pxF(12f)
+            ratingSq.color = History.RAIN
+            c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, ratingSq)
+            c.drawText("Satanut", lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
+            lx += sq + ui.pxF(6f) + label.measureText("Satanut") + ui.pxF(14f)
         }
         // Northern lights in the legend when the chart shows them
         if ((d.aurora.keys + d.auroraForecast.keys).any { hr -> hr < d.end && hr + 3600_000L > d.start && d.dark.any { hr + 3600_000L > it.first && hr < it.second } }) {
@@ -1962,6 +1974,33 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             cal.add(Calendar.HOUR_OF_DAY, 1)
         }
 
+        // Precipitation scale on the right (the two lowest 5° steps, fixed mm/h) and the observed rain of
+        // the past hours, drawn before the cabin and snowman so they stay in front
+        val precipBand = y(tMin.toDouble()) - y(tMin + 10.0)
+        if (bars.isNotEmpty() || rained.isNotEmpty()) {
+            val scale = PRECIP_SCALE_MM
+            for (f in listOf(0.0, 0.5, 1.0)) {
+                val yy = bottom - (f * precipBand).toFloat()
+                val v = scale * f
+                val s = (if (v % 1.0 == 0.0) String.format(FI, "%.0f", v) else String.format(FI, "%.1f", v)) +
+                    if (f == 1.0) " mm/h" else ""
+                c.drawLine(right, yy, right + ui.pxF(5f), yy, grid)
+                c.drawText(s, right + ui.pxF(8f), yy + label.textSize / 3, label)
+            }
+            ratingSq.color = History.RAIN
+            val gap = ui.pxF(2f)
+            for ((ts, mm) in rained) {
+                val x0 = maxOf(x(ts - 3600_000L), left) + gap
+                val x1 = minOf(x(ts), x(d.now), right) - gap
+                if (x1 <= x0) continue
+                c.drawRect(x0, bottom - (mm / scale).toFloat().coerceAtMost(1f) * precipBand, x1, bottom, ratingSq)
+                if (mm > scale) {
+                    val v = String.format(FI, "%.1f", mm)
+                    c.drawText(v, (x0 + x1 - label.measureText(v)) / 2, bottom - precipBand - ui.pxF(4f), label)
+                }
+            }
+        }
+
         // Christmas pixel decorations over the grid but behind the curves: cabin and snowman at the bottom
         // of the past half, ornaments hanging at the top of the future half (below the sunrise/sunset row)
         if (Theme.christmas) {
@@ -2001,16 +2040,7 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             // Fixed scale so bar heights compare from day to day; heavier hours are capped and labelled
             val scale = PRECIP_SCALE_MM
             // Band = the two lowest 5° steps, so 0 / half / top of the mm scale sit on temperature grid lines
-            val band = y(tMin.toDouble()) - y(tMin + 10.0)
-            // Precipitation axis on the right: 0, half and top of the band
-            for (f in listOf(0.0, 0.5, 1.0)) {
-                val yy = bottom - (f * band).toFloat()
-                val v = scale * f
-                val s = (if (v % 1.0 == 0.0) String.format(FI, "%.0f", v) else String.format(FI, "%.1f", v)) +
-                    if (f == 1.0) " mm/h" else ""
-                c.drawLine(right, yy, right + ui.pxF(5f), yy, grid)
-                c.drawText(s, right + ui.pxF(8f), yy + label.textSize / 3, label)
-            }
+            val band = precipBand
             val gap = ui.pxF(2f)
             fun barH(b: FcPoint) = (b.precip / scale).toFloat().coerceAtMost(1f) * band
             for (b in bars) {

@@ -153,9 +153,9 @@ object History {
         line: Paint, band: Paint, grid: Paint, hourLine: Paint, label: Paint, dark: Paint,
         /** Daily lowest and highest as two lines (Dev setting) instead of a band. */
         asLines: Boolean = false, maxLine: Paint? = null, minLine: Paint? = null,
-        /** Weather ratings: a faint tint behind the curve (up to a month) and a coloured strip along the bottom. */
+        /** Weather ratings: a faint tint behind the curve (up to a month) and a coloured strip along the top. */
         ratings: List<RatedSpan>? = null,
-        /** Rain bars at the bottom (above the rating strip) with their own mm scale on the right. */
+        /** Rain bars at the bottom with their own mm scale on the right. */
         rain: List<RainBar>? = null,
     ) {
         val span = (h.end - h.start).toFloat()
@@ -187,10 +187,9 @@ object History {
             c.drawLine(xx, top - ui.pxF(5f), xx, top, grid)
             if (xLabels) c.drawText(text, xx - label.measureText(text) / 2, bottom + ui.pxF(22f), label)
         }
-        // Rain: bars up to 30 % of the height from just above the rating strip, scale on the right
-        val stripH = if (ratings != null) ui.pxF(10f) else 0f
+        // Rain: bars up to 30 % of the height from the bottom, scale on the right
         if (!rain.isNullOrEmpty()) {
-            val base = bottom - stripH
+            val base = bottom
             val maxH = (bottom - top) * 0.3f
             val topMm = RainMath.scaleTop(rain.maxOf { it.mm }, h.daily)
             val gapPx = ui.pxF(1f)
@@ -209,12 +208,12 @@ object History {
             c.drawText(String.format(FI, "%.0f", topMm), ax, base - maxH + label.textSize / 3, label)
             c.drawText(unit, ax, base - maxH + label.textSize * 1.3f, label)
         }
-        // Rating strip along the bottom, under the curve; at least a pixel wide, so single periods show over a year
+        // Rating strip along the top, under the curve; at least a pixel wide, so single periods show over a year
         if (ratings != null) {
             val sh = ui.pxF(10f)
             for (r in ratings) {
                 tint.color = ratingColor(r.value)
-                c.drawRect(x(r.start), bottom - sh, maxOf(x(r.end), x(r.start) + 1f), bottom, tint)
+                c.drawRect(x(r.start), top, maxOf(x(r.end), x(r.start) + 1f), top + sh, tint)
             }
         }
         if (buckets.isEmpty()) {
