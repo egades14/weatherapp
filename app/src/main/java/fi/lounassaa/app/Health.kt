@@ -2,8 +2,11 @@ package fi.lounassaa.app
 
 import android.content.Context
 
-/** A problem with the device or its data, shown before weather warnings in the main view. */
-data class Notice(val text: String, val detail: String)
+/**
+ * A problem with the device or its data, shown before weather warnings in the main view. [battery]: the
+ * tablet's own battery is low, shown with a soft red triangle (build 136).
+ */
+data class Notice(val text: String, val detail: String, val battery: Boolean = false)
 
 /**
  * Device health: sensors that have gone quiet or run low on battery, the Bluetooth tracking being off,
@@ -15,6 +18,9 @@ object Health {
     const val FORECAST_STALE_MS = 6 * 3600_000L
     const val WARNINGS_STALE_MS = 3 * 3600_000L
     const val LUNCH_STALE_MS = 3 * 24 * 3600_000L
+    /** The tablet's battery at or below this (%) while not charging is reported. */
+    const val DEVICE_BATTERY_LOW = 20
+
     /** Data that has never been fetched is reported only after the app has run this long. */
     private const val GRACE_MS = 30 * 60_000L
 
@@ -24,6 +30,19 @@ object Health {
      * RuuviTag battery (CR2477) low, as in Ruuvi's own app: the voltage limit depends on the temperature,
      * since a cold battery shows a lower voltage.
      */
+    /** The tablet's battery is low: at most 20 % and not charging (on the charger it fills up by itself). */
+    fun deviceBatteryLow(percent: Int, charging: Boolean): Boolean =
+        percent in 0..DEVICE_BATTERY_LOW && !charging
+
+    /** The tablet's battery (%) and whether it is charging; null if Android does not say. */
+    private fun deviceBattery(c: Context): Pair<Int, Boolean>? = try {
+        val bm = c.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (pct in 0..100) pct to bm.isCharging else null
+    } catch (e: Exception) {
+        null
+    }
+
     fun lowBattery(voltage: Double, tempC: Double): Boolean = when {
         tempC <= -20.0 -> voltage < 2.0
         tempC < 0.0 -> voltage < 2.3
@@ -46,6 +65,12 @@ object Health {
 
     fun notices(c: Context, now: Long = System.currentTimeMillis()): List<Notice> {
         val out = ArrayList<Notice>()
+        // The tablet's own battery first: when it runs out, everything else stops too
+        deviceBattery(c)?.let { (pct, charging) ->
+            if (deviceBatteryLow(pct, charging)) {
+                out += Notice("Akku $pct %", "Tabletin akku on vähissä. Kytke tabletti laturiin, niin mittaukset jatkuvat.", battery = true)
+            }
+        }
         val running = ScanService.running
         if (!running) {
             out += Notice(

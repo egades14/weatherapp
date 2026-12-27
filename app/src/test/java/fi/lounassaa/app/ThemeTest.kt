@@ -59,6 +59,11 @@ class ThemeTest {
 class HealthTest {
     @Test
     fun batteryLimitDependsOnTemperature() {
+        // The tablet's own battery: at most 20 % and not charging
+        assertTrue(Health.deviceBatteryLow(20, charging = false))
+        assertTrue(Health.deviceBatteryLow(3, charging = false))
+        assertFalse(Health.deviceBatteryLow(21, charging = false))
+        assertFalse(Health.deviceBatteryLow(15, charging = true))
         assertTrue(Health.lowBattery(2.45, 5.0))
         assertFalse(Health.lowBattery(2.55, 5.0))
         assertFalse(Health.lowBattery(2.45, -5.0))

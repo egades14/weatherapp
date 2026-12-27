@@ -465,18 +465,25 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
     }
 
     /**
-     * The dog: with a present left it fetches a bone from one; with none left it chases the reindeer if
-     * it is there, otherwise it goes into the cabin. Away it comes back after two minutes.
+     * The dog (DogChoice): a 7 % chance of the cabin and of the reindeer even with presents left;
+     * otherwise a bone from a present, then the reindeer if it is there, then the cabin. Away it comes
+     * back after two minutes.
      */
     private fun dogTap() {
         val ind = indoorChart ?: return
         val run = dogRun ?: return
         if (ind.dogBusy() || run.busy) return
-        if (ind.fetchGift()) return
+        val deer = sleighView
+        val scene = chart.cabin()
+        val go = DogChoice.pick(kotlin.random.Random.nextDouble(), ind.giftLeft(), deer?.deerHere == true, scene != null)
+        if (go == DogChoice.Go.NONE) return
+        if (go == DogChoice.Go.GIFT) {
+            ind.fetchGift()
+            return
+        }
         val (homeLocal, px) = ind.dogHome() ?: return
         val home = toOverlay(ind, homeLocal, run)
-        val deer = sleighView
-        if (deer != null && deer.deerHere) {
+        if (go == DogChoice.Go.DEER && deer != null) {
             ind.dogAway()
             // The reindeer's lane at the top, as in SleighView: its top 14 art pixels below the window's top
             val lane = (14f + PixelArt.height(PixelArt.REINDEER)) * deer.deerPx
@@ -484,8 +491,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
             run.getLocationInWindow(r)
             run.chase(home, px, lane - r[1])
             run.postDelayed({ deer.flee() }, 300)
-        } else {
-            val scene = chart.cabin() ?: return
+        } else if (scene != null) {
             ind.dogAway()
             run.toCabin(home, px, toOverlay(chart, scene.door, run), scene.px)
         }
@@ -615,8 +621,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, ui.px(12f), 0, ui.px(4f))
                 }
-                head.addView(NoticeIcon(ctx), lp(ui.px(24f), ui.px(24f)))
-                head.addView(tv(19f, bold = true, single = false).apply {
+                head.addView(if (n.battery) BatteryIcon(ctx) else NoticeIcon(ctx), lp(ui.px(24f), ui.px(24f)))
+                head.addView(tv(19f, if (n.battery) BATTERY_RED else FG, bold = true, single = false).apply {
                     text = n.text
                     setPadding(ui.px(10f), 0, 0, 0)
                 }, lp(0, WRAP_CONTENT, 1f))
@@ -1139,8 +1145,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         warnBox.removeAllViews()
         if (notices.isNotEmpty()) {
             for (n in notices.take(2)) {
-                warnBox.addView(NoticeIcon(ctx), lp(ui.px(22f), ui.px(22f)))
-                warnBox.addView(tv(18f, FG, bold = true).apply {
+                warnBox.addView(if (n.battery) BatteryIcon(ctx) else NoticeIcon(ctx), lp(ui.px(22f), ui.px(22f)))
+                warnBox.addView(tv(18f, if (n.battery) BATTERY_RED else FG, bold = true).apply {
                     text = n.text
                     setPadding(ui.px(6f), 0, ui.px(16f), 0)
                 })
@@ -2151,6 +2157,9 @@ class IndoorChartView(ctx: Context, private val ui: Ui) : View(ctx) {
         invalidate()
     }
 
+    /** A present is left for the dog to open. */
+    fun giftLeft(): Boolean = tree != null && gifts.intact().isNotEmpty()
+
     /** Goes for a present if one is left; false if none. */
     fun fetchGift(): Boolean {
         val left = gifts.intact()
@@ -2450,6 +2459,36 @@ class NoticeIcon(ctx: Context) : View(ctx) {
         c.drawCircle(width / 2f, height / 2f, r, fill)
         mark.textSize = r * 1.4f
         c.drawText("!", width / 2f, height / 2f + r * 0.5f, mark)
+    }
+}
+
+/** Soft red for the tablet's low battery: noticeable, not alarming. */
+val BATTERY_RED = Color.parseColor("#f28b82")
+
+/** Tablet battery low: a soft red rounded triangle with a dark "!" (build 136). */
+class BatteryIcon(ctx: Context) : View(ctx) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = BATTERY_RED
+        pathEffect = android.graphics.CornerPathEffect(4f)
+    }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#3a1a18")
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val p = Path().apply {
+            moveTo(w / 2, h * 0.04f)
+            lineTo(w * 0.98f, h * 0.96f)
+            lineTo(w * 0.02f, h * 0.96f)
+            close()
+        }
+        c.drawPath(p, fill)
+        mark.textSize = h * 0.62f
+        c.drawText("!", w / 2, h * 0.88f, mark)
     }
 }
 
