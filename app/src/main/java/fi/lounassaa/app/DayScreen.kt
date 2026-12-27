@@ -1359,9 +1359,9 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         chart.data = cd
         indoorChart?.data = cd
 
-        val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
-        val (nFrom, nTo) = if (hour < 9) at(now, -1, 18) to now else at(now, -1, 18) to at(now, 0, 9)
-        lastNightLabel?.text = if (hour < 9) "Tämä yö alin" else "Viime yö alin"
+        // The same window the web page gets (WebShare)
+        val (nFrom, nTo, nightLabel) = WebShareMath.nightWindow(now)
+        lastNightLabel?.text = nightLabel
         val low = db.roleTemps(Db.ROLE_OUT, nFrom, nTo).minByOrNull { it.second }
         if (low != null) {
             lastNightValue.text = deg(low.second)
@@ -1386,11 +1386,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         fcTemp.text = Weather.tempAt(fc, now)?.let { deg(it) } ?: "–"
         val pn = Weather.precipNow(nc, fc, now)
         val cur = fc.lastOrNull { it.ts <= now }
-        fcPrecip.text = when {
-            pn == null -> ""
-            pn < 0.05 -> "ei sadetta"
-            else -> String.format(FI, "%.1f mm/h ", pn) + Weather.kindWord(Weather.kindFor(cur?.symbol ?: "", cur?.temp ?: Double.NaN))
-        }
+        fcPrecip.text = Weather.precipNowText(pn, cur)
         fcPrecip.setTextColor(if (pn != null && pn >= 0.05) Color.parseColor("#5ec8e5") else MUTED)
         val p = Weather.precipText(nc, fc, now)
         precipLine.text = p ?: ""

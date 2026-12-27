@@ -4,7 +4,8 @@ Kansiossa on Sääaseman (aiemmin Lounassää) Apps Script -verkkosovellus. Sama
 
 - vastaanottaa tabletin varmuuskopiot (alla),
 - vastaanottaa kotitallentajan lukemat, tilan ja sääennusteen ja tallentaa lukemat Driveen,
-- näyttää verkkosivun, jolta lukemat ja ennusteen näkee puhelimella.
+- näyttää verkkosivun, jolta säätiedot näkee puhelimella. Tabletin jakaessa sivu toistaa tabletin
+  päivänäkymän ulkoilmatiedot ja historian (alla).
 
 | Tiedosto | Sisältö |
 | --- | --- |
@@ -48,15 +49,30 @@ toistuva tunti pysyy yksiselitteisenä. Rivejä vain lisätään, ja sama aika j
 
 Tabletti lähettää samalla osoitteella ja avaimella kuin varmuuskopion (`KEY`) 5 minuutin välein uudet
 ulkolukemat (ilman tabletin merkitsemiä virhehyppyjä; sisälukemia ei buildista 138 alkaen lähetetä
-lainkaan, eikä buildista 140 alkaen anturin pariston jännitettä ja signaalin voimakkuutta), ennusteen ja kerran vuorokaudessa
+lainkaan, eikä buildista 140 alkaen anturin pariston jännitettä ja signaalin voimakkuutta) ja kerran vuorokaudessa
 ulkolämpötilan yhteenvedon jokaisesta päättyneestä päivästä. Tauon jälkeen ja lisäksi kerran
 vuorokaudessa tabletti lähettää viimeiset 10 päivää uudelleen (build 139; RuuviTagin muistin pituus),
 jotta muistista jälkikäteen paikatut lukemat tulevat sivulle; skripti ohittaa rivit, jotka sillä jo on. Ne menevät alikansioon `sivu-tabletti`:
 päivätiedostot `mittaukset-VVVV-KK-PP.csv` kuten tallentajalla ja `yhteenveto.csv`
 (`paiva;alin;ylin;keskiarvo`, korvataan joka kerta). Ulkoanturin osoitteen sijaan rivit käyttävät kiinteää
 tunnusta `00:00:00:00:00:01`, joten sarja jatkuu anturin vaihtuessa.
-Sivu näyttää tabletin tiedot, kun jako on päällä (muuten tallentajan): 24 h ja 7 vrk päivätiedostoista,
-30 ja 365 vrk yhteenvedosta. Jos `VIEW_KEY` puuttuu, ensimmäinen jako luo sen. Vastauksessa on sivun
+Web-6 ja build 141: jokaisessa lähetyksessä on myös ulkoilmapaneeli, joka tallentuu tiedostoon
+`paneeli.json`: päivänäkymän ulkoilmagraafin yläpuolen arvot (viime yön alin, ensi yön ennuste, päivän
+ylin, ennuste nyt sateineen, sadeteksti) ja graafin 24 + 24 tuntia (mittaukset 5 minuutin keskiarvoina,
+ennuste silloin ja nyt, ennustettu sade lajeittain, havaittu sade) sekä paikan voimassa olevat
+säävaroitukset (nimi, taso, alku ja loppu; ei alueita eikä tekstejä, koska ne kertoisivat paikan).
+Lisäksi tabletti lähettää ulkolämpötilan (keskiarvo, alin, ylin) ja havaitun sateen tunneittain
+kuukausitiedostoihin `tunnit-VVVV-KK.csv` (`tunti;keskiarvo;alin;ylin;sade`; uusi arvo korvaa saman tunnin
+vanhan): ensin koko historian kuukausi kerrallaan, sitten uudet tunnit ja kerran vuorokaudessa viimeiset
+10 päivää uudelleen. `SHARE_HOURS_FIRST` on tuntihistorian ensimmäinen päivä.
+
+Sivu näyttää tabletin tiedot, kun jako on päällä (muuten tallentajan): Ulkona (uusin lukema ja paneelin
+arvot), Säävaroitukset (jos on), Lämpötila (paneelin graafi) ja Historia, jossa voi valita 7, 30 tai 365
+vuorokautta tai minkä tahansa päivämäärävälin (`pageData(avain, 1, alku, loppu)`; sivun osoitteessa
+`&a=VVVV-KK-PP&b=VVVV-KK-PP`). Kuten sovelluksessa, yli kahden viikon väli näytetään vuorokausittain
+(keskiarvo ja alin–ylin, sademäärä vuorokaudessa), lyhyempi noin 420 pisteenä päivätiedostojen
+lukemista ja muuten tuntitiedoista. Sivulle ei tule mitään paikasta johdettua: ei paikan nimeä,
+auringon aikoja, yövarjostusta eikä pimeään sidottuja revontulia. Jos `VIEW_KEY` puuttuu, ensimmäinen jako luo sen. Vastauksessa on sivun
 avain, ja tabletti näyttää sivun linkin asetuksissa (Nettisivu). Tabletin "Lopeta jako" asettaa
 `SHARE_OFF`, jolloin sivu ei näytä tabletin tietoja; "Poista tiedot nettisivulta" siirtää kansion
 roskakoriin, poistaa `SHARE_*`-ominaisuudet ja lopettaa jaon. Päiväkirja ei koskaan lähde tabletista.

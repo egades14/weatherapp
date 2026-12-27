@@ -74,6 +74,9 @@ object Prefs {
     fun webShareSent(c: Context) = sp(c).getLong("webShareSent", 0L)
     fun setWebShareSent(c: Context, v: Long) = sp(c).edit().putLong("webShareSent", v).apply()
     /** Epoch day whose summary has been sent; 0 = none yet. */
+    /** Web page share: the next outdoor hour not yet sent to the page's history (0: none sent). */
+    fun webHoursSent(c: Context) = sp(c).getLong("webHoursSent", 0L)
+    fun setWebHoursSent(c: Context, v: Long) = sp(c).edit().putLong("webHoursSent", v).apply()
     fun webSummaryDay(c: Context) = sp(c).getLong("webSummaryDay", 0L)
     fun setWebSummaryDay(c: Context, v: Long) = sp(c).edit().putLong("webSummaryDay", v).apply()
     /** The page's address (with its key) as the web app gave it; only on the tablet. */

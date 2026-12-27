@@ -144,6 +144,13 @@ object Weather {
         return fc.firstOrNull { now >= it.ts && now < it.ts + 3600_000L }?.precip?.takeIf { !it.isNaN() }
     }
 
+    /** "Ennuste nyt" precipitation: "ei sadetta", "0,4 mm/h lunta" or "" when unknown. */
+    fun precipNowText(pn: Double?, cur: FcPoint?): String = when {
+        pn == null -> ""
+        pn < 0.05 -> "ei sadetta"
+        else -> String.format(fi, "%.1f mm/h ", pn) + kindWord(kindFor(cur?.symbol ?: "", cur?.temp ?: Double.NaN))
+    }
+
     fun kindWord(k: PrecipKind): String = when (k) {
         PrecipKind.RAIN -> "vettä"
         PrecipKind.SLEET -> "räntää"

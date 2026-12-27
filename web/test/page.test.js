@@ -39,7 +39,6 @@ function sample(extra = {}) {
       [IN]: { t: NOW - 60, temp: 21.04, hum: 30, pres: 1003.2, volt: 2.2, rssi: -60 },
     },
     status: { received: NOW - 120, fw: 'fw-1', status: { uptime: 93780, reset: 'poweron', rssi: -62, queue: 0, fc: 'ok', err: '' } },
-    forecast: { fetched: NOW - 1800, received: NOW - 1700, hours: [[NOW - 3600, -11, 'cloudy', 0], [NOW, -12, 'lightsnow', 0.4], [NOW + 3600, -13, 'clearsky_night', 0]] },
     series,
     extremes: { [OUT]: { min: [NOW - 3600, -15.2], max: [NOW - 40000, -5.1] }, [IN]: { min: [NOW, 21], max: [NOW, 21] } },
   }, extra);
@@ -73,35 +72,6 @@ test('battery warning follows the tablet: lower limits in the cold', () => {
   assert.equal(L.lowBattery(2.2, -5), true);
   assert.equal(L.lowBattery(2.1, -25), false);
   assert.equal(L.lowBattery(1.9, -25), true);
-});
-
-test('every MET symbol code gets an icon and a Finnish description', () => {
-  const L = lq();
-  const withVariants = ['clearsky', 'fair', 'partlycloudy', 'rainshowers', 'rainshowersandthunder', 'sleetshowers',
-    'snowshowers', 'sleetshowersandthunder', 'snowshowersandthunder', 'lightrainshowersandthunder',
-    'heavyrainshowersandthunder', 'lightssleetshowersandthunder', 'heavysleetshowersandthunder',
-    'lightssnowshowersandthunder', 'heavysnowshowersandthunder', 'lightrainshowers', 'heavyrainshowers',
-    'lightsleetshowers', 'heavysleetshowers', 'lightsnowshowers', 'heavysnowshowers'];
-  const plain = ['cloudy', 'rain', 'heavyrain', 'heavyrainandthunder', 'sleet', 'snow', 'snowandthunder', 'fog',
-    'rainandthunder', 'sleetandthunder', 'lightrainandthunder', 'lightsleetandthunder', 'heavysleetandthunder',
-    'lightsnowandthunder', 'heavysnowandthunder', 'lightrain', 'lightsleet', 'heavysleet', 'lightsnow', 'heavysnow'];
-  const codes = plain.slice();
-  withVariants.forEach((c) => ['day', 'night', 'polartwilight'].forEach((v) => codes.push(c + '_' + v)));
-  for (const code of codes) {
-    const d = L.describe(code);
-    assert.ok(d, code);
-    assert.ok(d.text && !/undefined/.test(d.text), code);
-    const svg = L.icon(code, 36);
-    assert.match(svg, /^<svg viewBox="0 0 48 48" width="36" height="36" role="img"/, code);
-    assert.ok(!/NaN|undefined/.test(svg), code);
-  }
-  assert.equal(L.describe('lightssnowshowersandthunder_night').text, 'heikkoja lumikuuroja, ukkosta');
-  assert.equal(L.describe('heavysleet').text, 'voimakasta räntää');
-  assert.equal(L.describe('fair_day').text, 'enimmäkseen selkeää');
-  assert.equal(L.describe('clearsky_night').variant, 'night');
-  assert.equal(L.describe(''), null);
-  assert.equal(L.describe('Pilvi-1'), null);
-  assert.equal(L.icon('tuntematon', 36), '');
 });
 
 test('chart axes, ticks and gaps', () => {
@@ -138,18 +108,18 @@ test('sensors are named and ordered by TAGS', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(L.sensors(sample({ names: {} })))).map((s) => s.name), [OUT, IN].sort());
 });
 
-test('page sections: warnings, forecast window and status', () => {
+test('recorder page: warnings, sensors, charts and status; no forecast card', () => {
   const L = lq();
   const d = sample();
   let html = L.page(d, L.sensors(d), NOW, '');
   assert.ok(!/class="warn"/.test(html));
   assert.match(html, /Ulkona/);
-  assert.match(html, /−12,4 °C/);
-  assert.match(html, /MET Norway, haettu klo 21\.30/);
-  assert.equal((html.match(/class="hour"/g) || []).length, 2); // the past hour is left out
-  assert.match(html, /paristo 2,20 V, vaihda paristo/); // 2,2 V indoors is low
+  assert.match(html, /−12,4\u00a0°C/);
+  assert.ok(!html.includes('<h2>Ennuste</h2>'));
+  assert.match(html, /paristo 2,20\u00a0V, vaihda paristo/); // 2,2 V indoors is low
   assert.match(html, /Anturit saa nimettyä/);
   assert.match(html, /aria-pressed="true">24 h/);
+  assert.ok(!html.includes('data-days="30"'));
   assert.equal((html.match(/class="chart" data-i=/g) || []).length, 2); // a chart per sensor
   assert.match(html, /alin \u221215,2° klo 21\.00 · ylin \u22125,1° klo 10\.53/);
   const week = sample({ days: 7 });
@@ -159,12 +129,8 @@ test('page sections: warnings, forecast window and status', () => {
   const stale = sample({ now: NOW + 3 * 3600 });
   html = L.page(stale, L.sensors(stale), NOW, '');
   assert.match(html, /Uusin lukema on 3 t 1 min sitten/);
-  assert.ok(!/Ennuste<\/h2>/.test(html) || /haettu/.test(html));
-  const old = sample({ now: NOW + 7 * 3600 });
-  assert.equal(L.forecastHours(old).length, 0); // older than six hours: hidden
-  assert.ok(!/<h2>Ennuste<\/h2>/.test(L.page(old, L.sensors(old), NOW, '')));
 
-  const none = sample({ latest: {}, series: {}, status: null, forecast: null });
+  const none = sample({ latest: {}, series: {}, status: null });
   html = L.page(none, L.sensors(none), NOW, 'Päivitys epäonnistui');
   assert.match(html, /ei ole vielä lähettänyt lukemia/);
   assert.match(html, /ei vielä yhteyttä/);
@@ -177,34 +143,133 @@ test('page sections: warnings, forecast window and status', () => {
 
   const tricky = sample({ names: { [OUT]: '<img src=x onerror=alert(1)>' } });
   assert.ok(!L.page(tricky, L.sensors(tricky), NOW, '').includes('<img'));
+  // Nothing shared
+  html = L.page({ version: 'web-6', now: NOW, days: 1, source: null, shareOff: true }, [], NOW, '');
+  assert.ok(html.includes('Tabletin tietoja ei jaeta tällä hetkellä.'));
 });
 
-test('tablet source: status title, periods, daily chart and no battery line without voltage', () => {
+const ULKO = '00:00:00:00:00:01';
+
+function tabletPanel() {
+  const measured = [];
+  for (let t = NOW - 86400 + 150; t < NOW; t += 300) measured.push([t, -10 + 3 * Math.sin(t / 9000)]);
+  const forecast = [];
+  for (let t = NOW - 3600; t <= NOW + 48 * 3600; t += 3600) forecast.push([t, -12, t === NOW + 3600 ? 3.1 : t === NOW + 7200 ? 0.4 : 0, t === NOW + 7200 ? 'sleet' : 'snow']);
+  const past = [];
+  for (let t = NOW - 86400; t < NOW; t += 3600) past.push([t, -11]);
+  return {
+    t: NOW, received: NOW,
+    night: { label: 'Viime yö alin', temp: -18.23, t: NOW - 50000 },
+    nightFc: { temp: -20, t: NOW + 6 * 3600 },
+    dayMax: { temp: -9.5, t: NOW - 20000 },
+    fcNow: -12.2,
+    precipNow: { text: '0,4 mm/h lunta', wet: true },
+    precipText: 'Lunta nyt, päättyy noin klo 23.40',
+    chart: { start: NOW - 86400, end: NOW + 86400, measured, past, forecast, rain: [[NOW, 0.3], [NOW - 3600, 0]] },
+    warnings: [
+      { event: 'Liukkausvaroitus', level: 'yellow', onset: NOW - 3600, expires: NOW + 86400 },
+      { event: 'Tuulivaroitus', level: 'orange', onset: NOW + 7200, expires: NOW + 86400 },
+      { event: 'Vanha', level: 'red', onset: NOW - 9000, expires: NOW - 60 },
+    ],
+  };
+}
+
+function tabletData(extra = {}) {
+  return Object.assign({
+    version: 'web-6', now: NOW, days: 1, source: 'tabletti',
+    names: { [ULKO]: 'Ulkona' },
+    latest: { [ULKO]: { t: NOW - 60, temp: -12.36, hum: 85.2, pres: 1003.1, volt: null, rssi: null } },
+    status: { received: NOW - 120, build: 141 },
+    series: {}, extremes: {},
+    panel: tabletPanel(),
+    history: {
+      from: '2026-12-04', to: '2026-12-10', start: Date.UTC(2026, 11, 3, 22) / 1000, end: NOW, daily: false, bucket: 1440,
+      points: [[NOW - 5 * 86400, -8, -9, -7], [NOW - 5 * 86400 + 1440, -8.5, -9, -8], [NOW - 3600, -12, -12.5, -11.5]],
+      rain: [[NOW - 3600, NOW, 0.7]], first: '2026-11-30',
+    },
+  }, extra);
+}
+
+test('tablet page: outdoor values, warnings, the 48 h chart and the history; no forecast card', () => {
   const L = lq();
-  const data = sample({
-    source: 'tabletti', dailyAvailable: true, status: { received: NOW - 120, build: 137 },
-    latest: { [OUT]: { t: NOW - 60, temp: -12.36, hum: 85.2, pres: 1003.1, volt: null, rssi: null } },
-  });
-  const list = L.sensors(data);
-  let html = L.page(data, list, NOW, '');
-  assert.ok(html.includes('<h2>Tabletti</h2>'));
-  assert.ok(html.includes('build 137'));
-  assert.ok(html.includes('data-days="365"'));
-  assert.ok(!html.includes('vaihda paristo'));
-  // 30 days from the summary
-  const month = sample({
-    source: 'tabletti', dailyAvailable: true, days: 30, step: 86400, series: {},
-    daily: [['2026-12-08', -10, -4, -7], ['2026-12-09', -15, -9, -12]],
-  });
-  html = L.page(month, L.sensors(month), NOW, '');
-  assert.ok(html.includes('data-daily="1"'));
-  assert.ok(html.includes('alin −15,0° 9.12. · ylin −4,0° 8.12.'));
-  const c = L.dailyChart(month, 600, 180);
+  const d = tabletData();
+  const list = L.sensors(d);
+  const html = L.page(d, list, NOW, '');
+  for (const s of ['<h2>Ulkona</h2>', '−12,4 °C', '85 % · 1 003 hPa', 'Viime yö alin', '−18,2 °C', 'klo 08.06',
+    'Ensi yö ennuste', '−20,0 °C', 'klo 04', 'Päivän ylin', 'Ennuste nyt', '0,4 mm/h lunta', 'Lunta nyt, päättyy',
+    '<h2>Säävaroitukset</h2>', 'Liukkausvaroitus', 'Tuulivaroitus pe 00.00 alkaen', 'taso oranssi',
+    '<h2>Lämpötila</h2>', 'data-kind="main"', '<h2>Historia</h2>', 'data-kind="hist"', '4.12.–10.12.2026',
+    'data-range="7" aria-pressed="true"', 'min="2026-11-30"', 'max="2026-12-10"', '<h2>Tabletti</h2>', 'build 141']) {
+    assert.ok(html.replace(/\u00a0/g, ' ').replace(/\u202f/g, ' ').includes(s), s);
+  }
+  assert.ok(!html.includes('Vanha'));
+  assert.ok(!html.includes('<h2>Ennuste</h2>'));
+  assert.ok(!html.includes('paristo'));
+  assert.ok(!/NaN|undefined/.test(html));
+  // Legend: the forecast types on the chart and the observed rain
+  const legend = L.mainLegend(d.panel);
+  assert.ok(legend.includes('Lumi') && legend.includes('Räntä') && !legend.includes('Vesi') && legend.includes('Satanut'));
+  // No warnings: no card; no panel yet: the latest reading only
+  assert.equal(L.warningsCard(tabletData({ panel: Object.assign(tabletPanel(), { warnings: [] }) })), '');
+  const bare = L.page(tabletData({ panel: null }), list, NOW, '');
+  assert.ok(bare.includes('−12,4\u00a0°C') && !bare.includes('data-kind="main"'));
+});
+
+test('the 48 h chart follows the app', () => {
+  const L = lq();
+  const p = tabletPanel();
+  const c = L.mainChart(p, 600, 230);
+  assert.ok(!/NaN|undefined/.test(c.svg));
+  assert.match(c.svg, /stroke-dasharray="7 5"/);           // the forecast curve
+  assert.match(c.svg, /fill="var\(--p-snow\)"/);
+  assert.match(c.svg, /fill="var\(--p-sleet\)"/);
+  assert.match(c.svg, /fill="var\(--rained\)"/);
+  assert.match(c.svg, />3,1</);                             // over the 2 mm/h scale: labelled
+  assert.match(c.svg, />2 mm\/h</);
+  assert.match(c.svg, />−15°</);                            // fixed −15…+15
+  assert.match(c.svg, />15°</);
+  assert.equal(c.geom.from, NOW - 86400);
+  const past = L.mainAt(p, NOW - 3600 + 60);
+  assert.match(past, /^to 10\.12\. klo 21\.01: Ulkona −\d+,\d\u00a0°C · ennuste −11,0\u00a0°C · satanut 0,3\u00a0mm$/);
+  assert.equal(L.mainAt(p, NOW + 7200 + 60), 'pe 11.12. klo 00.01: ennuste −12,0\u00a0°C · 0,4\u00a0mm/h räntää');
+  const empty = L.mainChart(Object.assign({}, p, { chart: { start: NOW - 86400, end: NOW + 86400, measured: [], past: [], forecast: [], rain: [] } }), 400);
+  assert.match(empty.svg, /Ei vielä dataa/);
+});
+
+test('history: ticks, rain scale, daily band and values', () => {
+  const L = lq();
+  const ticks = (a, b) => JSON.parse(JSON.stringify(L.historyTicks(a, b))).map((k) => k[1]);
+  const start = Date.UTC(2026, 11, 3, 22) / 1000; // 4.12. 00.00
+  assert.deepEqual(ticks(start, start + 86400), ['00', '06', '12', '18', '00']);
+  assert.deepEqual(ticks(start, start + 7 * 86400), ['pe 4.12.', 'la 5.12.', 'su 6.12.', 'ma 7.12.', 'ti 8.12.', 'ke 9.12.', 'to 10.12.', 'pe 11.12.']);
+  assert.deepEqual(JSON.parse(JSON.stringify(L.historyTicks(start, start + 2 * 86400 + 1, true))).map((k) => k[1]), ['pe', 'la', 'su']);
+  assert.deepEqual(ticks(start, start + 30 * 86400), ['7.12.', '14.12.', '21.12.', '28.12.']);
+  const year = ticks(Date.UTC(2025, 11, 10, 22) / 1000, start);
+  assert.equal(year.length, 12);
+  assert.equal(year[0], 'tammi');
+  assert.ok(year.includes('huhti')); // summer time changes do not shift the days
+  assert.equal(L.rainTop(1.2, false), 2);
+  assert.equal(L.rainTop(3.1, false), 5);
+  assert.equal(L.rainTop(8, true), 10);
+  assert.equal(L.rainTop(14, true), 20);
+  assert.equal(L.isoDay(NOW), '2026-12-10');
+  assert.deepEqual(JSON.parse(JSON.stringify(L.quickRange(NOW, 30))), { from: '2026-11-11', to: '2026-12-10' });
+
+  const h = tabletData().history;
+  let c = L.historyChart(h, 600, 220);
+  assert.ok(!/NaN|undefined/.test(c.svg));
+  assert.match(c.svg, />mm\/h</);
+  assert.ok(!c.svg.includes('fill-opacity="0.22"'));
+  assert.equal(L.historyAt(h, NOW - 3600 + 1000), 'to 10.12. klo 21.00: −12,0\u00a0°C · sade 0,7\u00a0mm');
+  const daily = { from: '2026-11-11', to: '2026-12-10', start: Date.UTC(2026, 10, 10, 22) / 1000, end: NOW, daily: true, bucket: 86400,
+    points: [[Date.UTC(2026, 11, 8, 10) / 1000, -7, -10, -4], [Date.UTC(2026, 11, 9, 10) / 1000, -12, -15, -9]],
+    rain: [[Date.UTC(2026, 11, 8, 22) / 1000, Date.UTC(2026, 11, 9, 22) / 1000, 2.2]] };
+  c = L.historyChart(daily, 600, 220);
   assert.match(c.svg, /fill-opacity="0.22"/);
-  assert.equal(L.dayAt(month, Date.UTC(2026, 11, 9, 11) / 1000), 'ke 9.12.: alin −15,0°, ylin −9,0°, keskiarvo −12,0°');
-  // Nothing shared
-  html = L.page({ version: 'web-4', now: NOW, days: 1, source: null, shareOff: true }, [], NOW, '');
-  assert.ok(html.includes('Tabletin tietoja ei jaeta tällä hetkellä.'));
-  // The recorder has only 24 h and 7 days
-  assert.ok(!L.page(sample(), L.sensors(sample()), NOW, '').includes('data-days="30"'));
+  assert.match(c.svg, />mm\/vrk</);
+  assert.equal(L.historyAt(daily, Date.UTC(2026, 11, 9, 12) / 1000), 'ke 9.12.: keskiarvo −12,0°, alin −15,0°, ylin −9,0° · sade 2,2\u00a0mm');
+  assert.equal(L.rangeLabel(daily), '11.11.–10.12.2026');
+  assert.equal(L.rangeLabel({ from: '2025-12-11', to: '2026-12-10' }), '11.12.2025–10.12.2026');
+  const none = L.historyChart(Object.assign({}, daily, { points: [], rain: [] }), 400);
+  assert.match(none.svg, /Ei mittauksia tältä ajalta/);
 });

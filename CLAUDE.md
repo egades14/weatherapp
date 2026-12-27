@@ -43,6 +43,12 @@ Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".
 - **`web/Code.gs`:** muuta `VERSION` jokaisessa muutoksessa. Funktio, jonka nimi ei pääty alaviivaan, on
   kutsuttavissa sivulta (`google.script.run`): sellaisen pitää tarkistaa avain, ja testi luettelee sallitut.
   Verkkosovellus päivitetään Googlelle käsin; kerro käyttäjälle aina, kun `Code.gs` tai `Page.html` muuttuu.
+- **Sovellus ja nettisivu:** nettisivu toistaa sovelluksen toiminnot soveltuvin osin. Kun sovellusta
+  muutetaan, tee sama muutos pyytämättä myös sivulle (tabletin `WebShare`, `web/Code.gs`, `web/Page.html`),
+  ellei käyttäjä toisin sano. Sivulle ei viedä henkilötietoja (päiväkirja, arviot, korostusnimet,
+  nimipäivät) eikä paikkatietoja, ei myöskään paikasta johdettuja (paikan nimi, auringon ajat,
+  yövarjostus, pimeään sidotut revontulet, varoitusten alueet ja tekstit). Käyttäjän päätöksellä sivulle
+  eivät tule myöskään sisälämpötila, anturin paristo ja signaali eivätkä tabletin laitevaroitukset.
 - **Tiedonsiirron muoto:** tallentajan lähetyksen `format` (nyt 1) kasvaa vain yhteensopimattomissa
   muutoksissa, ja skripti hyväksyy silloin vanhan ja uuden muodon, kunnes kortit on päivitetty.
   Jonotiedostojen otsakkeessa on oma versionsa.

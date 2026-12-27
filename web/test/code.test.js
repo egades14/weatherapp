@@ -101,7 +101,7 @@ test('readings go to Finnish day files, sorted and without duplicates', () => {
   const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
   const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
   let res = post(env.gs, readings(rows));
-  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-5' });
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-6' });
 
   const folder = env.root.folder('tallentaja');
   assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
@@ -181,7 +181,7 @@ test('wrong key, unknown format, missing key and a busy lock are refused without
   const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
   assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
   const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
-  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-5' });
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-6' });
 });
 
 test('tablet backups work as before', () => {
@@ -214,7 +214,7 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
 
   const day = plain(env.gs.pageData(VIEW, 1));
-  assert.equal(day.version, 'web-5');
+  assert.equal(day.version, 'web-6');
   assert.equal(day.step, 300);
   assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
   assert.ok(day.series[IN].every((p) => p[1] === 21));
@@ -223,13 +223,14 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   assert.equal(day.names[OUT], 'Ulkona');
   assert.equal(day.latest[OUT].t, NOW);
   assert.equal(day.status.received, NOW);
-  assert.equal(day.forecast.hours[0][0], NOW - 3600);
-  assert.equal(day.forecast.hours.length, 49);
+  assert.equal(day.forecast, undefined); // the forecast card is gone (web-6)
+  assert.equal(day.panel, null);
 
   const week = plain(env.gs.pageData(VIEW, 7));
   assert.equal(week.step, 1800);
   assert.equal(week.series[OUT].length, 337);
   assert.equal(plain(env.gs.pageData(VIEW, 99)).days, 1);
+  assert.equal(plain(env.gs.pageData(VIEW, 30)).days, 1);
   assert.throws(() => env.gs.pageData('x', 1), /väärä avain/);
   assert.throws(() => env.gs.pageData(REC, 1), /väärä avain/);
 });
@@ -304,10 +305,9 @@ function share(extra = {}) {
   }, extra);
 }
 
-test('the tablet shares rows, names, forecast and summary; the page shows them', () => {
+test('the tablet shares rows, names and summary; the page shows them', () => {
   const env = load({ props: { FOLDER_ID: 'root-id', KEY }, now: NOW });
   const res = post(env.gs, share({
-    forecast: { fetched: NOW - 600, hours: [[NOW + 3600, -13, 'cloudy', 0.2]] },
     summary: [['2026-12-09', -15, -9, -12], ['2026-12-08', -10, -4, -7]],
   }));
   assert.equal(res.ok, true);
@@ -329,12 +329,95 @@ test('the tablet shares rows, names, forecast and summary; the page shows them',
   assert.equal(day.latest[ULKO].temp, -12.4);
   assert.equal(day.latest[ULKO].volt, null);
   assert.equal(day.status.build, 137);
-  assert.equal(day.forecast.hours.length, 1);
-  assert.ok(day.series[SISA].length >= 1);
-  const year = plain(env.gs.pageData(res.view, 365));
-  assert.equal(year.days, 365);
-  assert.deepEqual(year.daily, [['2026-12-09', -15, -9, -12]]);
-  assert.deepEqual(year.series, {});
+  assert.deepEqual(day.series, {});
+  // Default history: the last 7 days, readings from the day files (outdoor only)
+  assert.equal(day.history.from, '2026-12-04');
+  assert.equal(day.history.to, '2026-12-10');
+  assert.equal(day.history.daily, false);
+  assert.ok(day.history.points.length >= 1);
+  assert.ok(day.history.points.every((p) => p[1] < 0));
+  // Over two weeks per day; the summary fills days without hours
+  const year = plain(env.gs.pageData(res.view, 1, '2025-12-11', '2026-12-10'));
+  assert.equal(year.history.daily, true);
+  assert.deepEqual(year.history.points, [[utc('2026-12-09T10:00:00Z'), -12, -15, -9]]);
+});
+
+function panel(extra = {}) {
+  return Object.assign({
+    t: NOW,
+    night: { label: 'Viime yö alin', temp: -18.234, t: NOW - 50000 },
+    nightFc: { temp: -20, t: NOW + 6 * 3600 },
+    dayMax: { temp: -9.5, t: NOW - 20000 },
+    fcNow: -12.2,
+    precipNow: { text: '0,4 mm/h lunta', wet: true },
+    precipText: 'Lunta nyt, päättyy noin klo 23.40',
+    chart: {
+      start: NOW - 86400, end: NOW + 86400,
+      measured: [[NOW - 600, -12.5], [NOW - 300, -12.4], ['x', 1], [NOW, 999]],
+      past: [[NOW - 3600, -12]],
+      forecast: [[NOW, -12, 0.4, 'snow'], [NOW + 3600, -13, null, 'hail'], [NOW + 7200, -13, -1, 'rain']],
+      rain: [[NOW - 3600, 0.3]],
+    },
+    warnings: [
+      { event: 'Liukkausvaroitus', level: 'yellow', onset: NOW - 3600, expires: NOW + 86400, area: 'x' },
+      { event: 'Outo', level: 'purple', onset: NOW, expires: NOW },
+    ],
+    place: 'ei kuulu sivulle',
+  }, extra);
+}
+
+test('the panel and the hourly history reach the page, kept to known fields', () => {
+  const env = load({ props: { FOLDER_ID: 'root-id', KEY, VIEW_KEY: VIEW }, now: NOW });
+  const h0 = utc('2026-11-30T22:00:00Z'); // 1.12. 00.00 Finnish time
+  const hours = [
+    [h0 - 3600, -5, -6, -4, null],         // 30.11. 23.00: November's file
+    [h0, -6, -7, -5, 0.5],
+    [h0 + 3600, null, null, null, 1.5],    // rain only
+    [h0 + 7200, -6, -5, -7, null],         // lowest above highest: dropped
+    [h0 + 1800, -6, -7, -5, null],         // not an hour start: dropped
+  ];
+  const res = post(env.gs, share({ rows: [], panel: panel(), hours }));
+  assert.equal(res.hours, 3);
+  assert.equal(res.panel, true);
+  const folder = env.root.folder('sivu-tabletti');
+  assert.equal(folder.file('tunnit-2026-11.csv').content, 'tunti;keskiarvo;alin;ylin;sade\n2026-11-30T23:00:00+02:00;-5.00;-6.00;-4.00;\n');
+  assert.equal(folder.file('tunnit-2026-12.csv').content,
+    'tunti;keskiarvo;alin;ylin;sade\n2026-12-01T00:00:00+02:00;-6.00;-7.00;-5.00;0.50\n2026-12-01T01:00:00+02:00;;;;1.50\n');
+  assert.equal(env.props.SHARE_HOURS_FIRST, '2026-11-30');
+  // A later value replaces the hour's old one
+  post(env.gs, share({ rows: [], hours: [[h0, -6.5, -7, -5, 0.7]] }));
+  assert.ok(folder.file('tunnit-2026-12.csv').content.includes('2026-12-01T00:00:00+02:00;-6.50;-7.00;-5.00;0.70\n'));
+  assert.equal(post(env.gs, share({ hours: new Array(801).fill([h0, 1, 1, 1, null]) })).error, 'kelvoton tuntilista');
+
+  const d = plain(env.gs.pageData(VIEW, 1));
+  const p = d.panel;
+  assert.equal(p.received, NOW);
+  assert.equal(p.place, undefined);
+  assert.equal(p.night.temp, -18.23);
+  assert.equal(p.precipNow.wet, true);
+  assert.deepEqual(p.chart.measured, [[NOW - 600, -12.5], [NOW - 300, -12.4]]);
+  assert.deepEqual(p.chart.forecast, [[NOW, -12, 0.4, 'snow'], [NOW + 3600, -13, null, 'rain']]);
+  assert.deepEqual(p.warnings, [{ event: 'Liukkausvaroitus', level: 'yellow', onset: NOW - 3600, expires: NOW + 86400 }]);
+  assert.equal(post(env.gs, share({ rows: [], panel: panel({ t: NOW - 3 * 86400 }) })).panel, false);
+
+  // Short range: hours where the day files have nothing, hourly rain bars
+  let h = plain(env.gs.pageData(VIEW, 1, '2026-11-30', '2026-12-01')).history;
+  assert.equal(h.daily, false);
+  assert.equal(h.first, '2026-11-30');
+  assert.deepEqual(h.points, [[h0 - 1800, -5, -6, -4], [h0 + 1800, -6.5, -7, -5]]);
+  assert.deepEqual(h.rain, [[h0, h0 + 3600, 0.7], [h0 + 3600, h0 + 7200, 1.5]]);
+  // Long range: one point per day, daily rain sums; the days swap if given the wrong way round
+  h = plain(env.gs.pageData(VIEW, 1, '2026-12-10', '2026-11-01')).history;
+  assert.equal(h.from, '2026-11-01');
+  assert.equal(h.daily, true);
+  assert.deepEqual(h.points, [
+    [utc('2026-11-30T10:00:00Z'), -5, -6, -4],
+    [utc('2026-12-01T10:00:00Z'), -6.5, -7, -5],
+  ]);
+  assert.deepEqual(h.rain, [[utc('2026-11-30T22:00:00Z'), utc('2026-12-01T22:00:00Z'), 2.2]]);
+  // The page's own address can carry the days too
+  const html = env.gs.doGet({ parameter: { k: VIEW, a: '2026-11-01', b: '2026-12-10' } }).getContent();
+  assert.equal(JSON.parse(html.match(/var BOOT = (.*);\n/)[1]).data.history.from, '2026-11-01');
 });
 
 test('the share refuses a wrong key and a bad summary, and off and delete hide it', () => {
@@ -346,8 +429,8 @@ test('the share refuses a wrong key and a bad summary, and off and delete hide i
   assert.equal(plain(env.gs.pageData(VIEW, 1)).source, 'tabletti');
 
   // Off: the page goes back to the recorder, and the tablet's data stays
-  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-5' });
-  let d = plain(env.gs.pageData(VIEW, 30));
+  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-6' });
+  let d = plain(env.gs.pageData(VIEW, 7));
   assert.equal(d.source, 'tallentaja');
   assert.equal(d.shareOff, true);
   assert.equal(d.days, 7);
@@ -360,7 +443,7 @@ test('the share refuses a wrong key and a bad summary, and off and delete hide i
   assert.equal(post(env.gs, { key: 'väärä', action: 'shareDelete' }).ok, false);
   assert.equal(post(env.gs, { key: KEY, action: 'shareDelete' }).deleted, 1);
   assert.equal(env.root.folder('sivu-tabletti'), undefined);
-  for (const k of ['SHARE_LATEST', 'SHARE_STATUS', 'SHARE_FORECAST', 'SHARE_NAMES']) assert.equal(env.props[k], undefined, k);
+  for (const k of ['SHARE_LATEST', 'SHARE_STATUS', 'SHARE_FORECAST', 'SHARE_NAMES', 'SHARE_HOURS_FIRST']) assert.equal(env.props[k], undefined, k);
   assert.equal(env.props.SHARE_OFF, '1');
   d = plain(env.gs.pageData(VIEW, 1));
   assert.equal(d.source, 'tallentaja');
