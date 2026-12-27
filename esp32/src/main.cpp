@@ -1,4 +1,4 @@
-// Lounassää home recorder: listens to RuuviTags, keeps one reading per sensor per minute in a flash
+// Sääasema home recorder: listens to RuuviTags, keeps one reading per sensor per minute in a flash
 // queue and sends the queue every five minutes to the Apps Script web app, together with its status
 // and the MET Norway forecast for the place set on the settings page. Specification: the
 // "Kotitallentaja ja verkkosivu" chapter; settings page: hold BOOT for five seconds.
@@ -271,7 +271,7 @@ void setup() {
 #endif
   delay(300);
   gLock = xSemaphoreCreateMutex();
-  logLine("Lounassää-tallentaja %s, käynnistyksen syy: %s", FW_VERSION, resetReason());
+  logLine("Sääasema-tallentaja %s, käynnistyksen syy: %s", FW_VERSION, resetReason());
 
   esp_task_wdt_init(WATCHDOG_S, true);
   esp_task_wdt_add(nullptr);

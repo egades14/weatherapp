@@ -1,6 +1,6 @@
 # Google Apps Script -verkkosovellus
 
-Kansiossa on Lounassään Apps Script -verkkosovellus. Sama sovellus
+Kansiossa on Sääaseman (aiemmin Lounassää) Apps Script -verkkosovellus. Sama sovellus
 
 - vastaanottaa tabletin varmuuskopiot (alla),
 - vastaanottaa kotitallentajan lukemat, tilan ja sääennusteen ja tallentaa lukemat Driveen,

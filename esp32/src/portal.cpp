@@ -16,7 +16,7 @@
 
 namespace portal {
 
-static const char* AP_NAME = "Lounassaa-tallentaja";
+static const char* AP_NAME = "Saaasema-tallentaja";
 static WebServer gServer(80);
 static DNSServer gDns;
 static Config* gCfg = nullptr;
@@ -42,7 +42,7 @@ static std::string esc(const std::string& s) {
 static std::string head() {
   return "<!DOCTYPE html><html lang=\"fi\"><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-         "<title>Lounassää-tallentaja</title><style>"
+         "<title>Sääasema-tallentaja</title><style>"
          "body{font-family:system-ui,sans-serif;max-width:36rem;margin:0 auto;padding:1rem;line-height:1.45;"
          "color:#1d1d1f;background:#fff}h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}"
          "label{display:block;margin-top:1.1rem;font-weight:600}"
@@ -51,7 +51,7 @@ static std::string head() {
          "button{margin-top:1.5rem;font:inherit;font-weight:600;padding:.7rem 1.2rem;border:0;border-radius:6px;"
          "background:#0b57d0;color:#fff}.err{color:#b3261e;font-weight:600}.ok{color:#146c2e;font-weight:600}"
          "table{border-collapse:collapse}td,th{padding:.25rem .8rem .25rem 0;text-align:left;font-size:.95rem}"
-         "</style></head><body><h1>Lounassää-tallentaja</h1>";
+         "</style></head><body><h1>Sääasema-tallentaja</h1>";
 }
 
 static std::string networksHtml() {

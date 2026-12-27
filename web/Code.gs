@@ -1,5 +1,5 @@
 /**
- * Lounassää – Google Apps Script -verkkosovellus. Ohjeet: web/README.md.
+ * Sääasema (aiemmin Lounassää) – Google Apps Script -verkkosovellus. Ohjeet: web/README.md.
  *
  * 1. Tabletin varmuuskopiot: POST ilman action-kenttää kirjoittaa tiedoston Drive-kansion alikansioon.
  * 2. Kotitallentajan lukemat: POST {"action": "readings", ...} lisää rivit päiväkohtaisiin
@@ -20,7 +20,7 @@
  * alaviivaan. Muuta VERSION-merkintää jokaisen muutoksen yhteydessä.
  */
 
-var VERSION = 'web-2';
+var VERSION = 'web-3';
 var RECORDER_FOLDER = 'tallentaja';
 var FORMAT = 1;
 /** Same columns as the tablet's backup files (Backup.kt); time has the UTC offset. */
@@ -68,7 +68,7 @@ function doGet(e) {
   var html = HtmlService.createHtmlOutputFromFile('Page').getContent()
     .replace('/*BOOT*/null', function () { return boot; });
   return HtmlService.createHtmlOutput(html)
-    .setTitle('Lounassää')
+    .setTitle('Sääasema')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

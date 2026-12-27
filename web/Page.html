@@ -436,7 +436,7 @@ var LQ = (function () {
 
   /** The whole page except the chart, which needs the width of the screen. */
   function page(data, list, refreshed, error) {
-    var html = '<header><h1>Lounassää</h1><span class="small muted">' +
+    var html = '<header><h1>Sääasema</h1><span class="small muted">' +
       (error ? '<span class="bad">' + esc(error) + '</span>' : 'päivitetty klo ' + clock(refreshed)) + '</span></header>';
     var latest = latestTime(data);
     if (!latest) {

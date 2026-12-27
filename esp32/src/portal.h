@@ -10,7 +10,7 @@
 namespace portal {
 
 /**
- * Opens the access point "Lounassaa-tallentaja" and the settings page. timeoutMs 0: open until the
+ * Opens the access point "Saaasema-tallentaja" and the settings page. timeoutMs 0: open until the
  * settings are saved. statusHtml gives the status part of the page.
  */
 void start(Config& cfg, uint64_t monoMs, uint32_t timeoutMs, std::function<std::string()> statusHtml);

@@ -18,7 +18,7 @@
 
 namespace net {
 
-static const char* USER_AGENT = "Lounassaa-tallentaja/" FW_VERSION " github.com/egades14/weatherapp";
+static const char* USER_AGENT = "Saaasema-tallentaja/" FW_VERSION " github.com/egades14/weatherapp";
 static String gSsid;
 static String gPass;
 static bool gStarted = false;
@@ -35,7 +35,7 @@ void begin(const Config& cfg, uint64_t monoMs) {
   gSsid = cfg.ssid;
   gPass = cfg.pass;
   WiFi.persistent(false);
-  WiFi.setHostname("lounassaa-tallentaja");
+  WiFi.setHostname("saaasema-tallentaja");
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   connect();

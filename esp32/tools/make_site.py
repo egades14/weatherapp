@@ -40,7 +40,7 @@ def main():
         sys.exit("firmware.bin does not fit the app partition")
 
     manifest = {
-        "name": "Lounassää-tallentaja",
+        "name": "Sääasema-tallentaja",
         "version": version,
         "new_install_prompt_erase": True,
         "builds": [{"chipFamily": "ESP32-C3", "parts": parts}],

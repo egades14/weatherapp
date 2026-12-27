@@ -101,7 +101,7 @@ test('readings go to Finnish day files, sorted and without duplicates', () => {
   const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
   const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
   let res = post(env.gs, readings(rows));
-  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-2' });
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-3' });
 
   const folder = env.root.folder('tallentaja');
   assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
@@ -181,7 +181,7 @@ test('wrong key, unknown format, missing key and a busy lock are refused without
   const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
   assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
   const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
-  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-2' });
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-3' });
 });
 
 test('tablet backups work as before', () => {
@@ -214,7 +214,7 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
 
   const day = plain(env.gs.pageData(VIEW, 1));
-  assert.equal(day.version, 'web-2');
+  assert.equal(day.version, 'web-3');
   assert.equal(day.step, 300);
   assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
   assert.ok(day.series[IN].every((p) => p[1] === 21));
@@ -248,7 +248,7 @@ test('the page needs the view key and embeds its data safely', () => {
   assert.equal(boot.key, VIEW);
   assert.equal(boot.data.names[OUT], tricky);
   assert.equal(boot.data.days, 1);
-  assert.equal(page.title, 'Lounassää');
+  assert.equal(page.title, 'Sääasema');
   assert.equal(page.meta.viewport, 'width=device-width, initial-scale=1');
   assert.equal(JSON.parse(env.gs.doGet({ parameter: { k: VIEW, d: '7' } }).getContent().match(/var BOOT = (.*);\n/)[1]).data.days, 7);
 });

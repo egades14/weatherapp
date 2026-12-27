@@ -42,7 +42,7 @@ MET Norwayn sääennusteen ja lähettää sen samalla. Käyttöönotto: [alla](#
   30 sekunnin välein. Mukana tila: versio, käynnissäoloaika, käynnistyksen syy, Wi-Fi-signaali, muisti,
   jonon pituus, pudotetut ja hylätyt lukemat, ennusteen tila ja viimeisin virhe.
 - **Ennuste:** tunnin välein (ei ennen MET:n Expires-aikaa), If-Modified-Since-otsakkeella, tunnisteella
-  `Lounassaa-tallentaja/fw-N github.com/egades14/weatherapp`. Paikka on vain kortissa, kahden desimaalin
+  `Saaasema-tallentaja/fw-N github.com/egades14/weatherapp`. Paikka on vain kortissa, kahden desimaalin
   tarkkuudella.
 - **Toipuminen:** Wi-Fi yhdistetään uudelleen kasvavin viivein, vahtikoira käynnistää jumiutuneen kortin
   uudelleen kahdessa minuutissa, ja jos onnistunutta lähetystä ei ole kuuteen tuntiin, kortti käynnistyy
@@ -97,7 +97,7 @@ Vaihe 6 tehdään silti editorissa. `.clasp.json` ei mene repoon.
 
 ### 5. Asetukset
 
-1. Uusi kortti avaa avoimen Wi-Fi-tukiaseman **Lounassaa-tallentaja**. Yhdistä siihen samalla
+1. Uusi kortti avaa avoimen Wi-Fi-tukiaseman **Saaasema-tallentaja**. Yhdistä siihen samalla
    tietokoneella, niin avaimen voi liittää Apps Scriptin lokista. Jos asetussivu ei aukea, mene osoitteeseen
    <http://192.168.4.1/>.
 2. Täytä kentät:
