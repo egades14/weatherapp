@@ -16,7 +16,8 @@ import java.util.concurrent.Executors
  * readings is caught up a thousand rows a minute, and once a day the last 10 days are sent again
  * (build 139), so rows filled in later from a sensor's memory reach the page too. The web app answers with the page's key, so Settings
  * can show the link. Off: the web app is told to stop showing the data. Delete: the web app removes it.
- * Indoor readings (build 138: removed) and the diary are never sent.
+ * Indoor readings (build 138: removed), the sensor's battery and signal (build 140) and the diary are
+ * never sent.
  */
 object WebShare {
     private const val EVERY = 5 * 60_000L
@@ -110,7 +111,8 @@ object WebShare {
             .put("rows", JSONArray().apply {
                 for (r in rows) if (r.role == Db.ROLE_OUT) put(JSONArray().put(r.ts / 1000).put(WebShareMath.OUT_ID)
                     .put(r.temp).put(r.hum).put(r.pres)
-                    .put(r.volt ?: JSONObject.NULL).put(r.rssi ?: JSONObject.NULL))
+                    // No battery voltage or signal strength: the sensor's details stay off the page (build 140)
+                    .put(JSONObject.NULL).put(JSONObject.NULL))
             })
         forecast(c, now)?.let { body.put("forecast", it) }
         val today = LocalDate.now(zone).toEpochDay()

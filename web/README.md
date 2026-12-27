@@ -48,7 +48,7 @@ toistuva tunti pysyy yksiselitteisenä. Rivejä vain lisätään, ja sama aika j
 
 Tabletti lähettää samalla osoitteella ja avaimella kuin varmuuskopion (`KEY`) 5 minuutin välein uudet
 ulkolukemat (ilman tabletin merkitsemiä virhehyppyjä; sisälukemia ei buildista 138 alkaen lähetetä
-lainkaan), ennusteen ja kerran vuorokaudessa
+lainkaan, eikä buildista 140 alkaen anturin pariston jännitettä ja signaalin voimakkuutta), ennusteen ja kerran vuorokaudessa
 ulkolämpötilan yhteenvedon jokaisesta päättyneestä päivästä. Tauon jälkeen ja lisäksi kerran
 vuorokaudessa tabletti lähettää viimeiset 10 päivää uudelleen (build 139; RuuviTagin muistin pituus),
 jotta muistista jälkikäteen paikatut lukemat tulevat sivulle; skripti ohittaa rivit, jotka sillä jo on. Ne menevät alikansioon `sivu-tabletti`:
