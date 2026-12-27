@@ -2076,33 +2076,42 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         // Sunrise / sunset markers along the top of the plot: icon and time side by side, starting right at
         // the edge of the night shading (the moment), on one side of it. Winter (21.12. ± 91 days): sunrise
         // on the left of the moment, sunset on the right, so the labels point away from the short day.
-        // Summer: the other way round. They may extend past the plot into the card's margins; if one would
-        // leave the card, it goes on the other side.
+        // Summer: the other way round. They extend past the plot into the card's margins as needed; one that
+        // would leave the card is shifted back inside rather than turned to the other side (build 135: turning
+        // it put yesterday's sunrise on top of its sunset when the day was short). A label that would still
+        // overlap another goes on a second row.
         val fmt = java.text.SimpleDateFormat("H.mm", FI)
         val zone = java.time.ZoneId.systemDefault()
         val iconHalf = ui.pxF(10f)
         val pad = ui.pxF(3f)
         val gap = ui.pxF(4f)
         val edge = ui.pxF(4f)
+        val rowH = ui.pxF(24f)
+        val placed = ArrayList<Pair<android.graphics.RectF, Int>>()
         for ((ts, rising) in d.sunEvents) {
             val sx = x(ts)
-            val sy = top + ui.pxF(12f)
             val paint = if (rising) risePaint else setPaint
             val txt = fmt.format(java.util.Date(ts))
             val tw = paint.measureText(txt)
             val groupW = pad + 2 * iconHalf + gap + tw
             val winter = Sun.isWinterHalf(java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate())
-            var onLeft = if (winter) rising else !rising
-            if (onLeft && sx - groupW < edge) onLeft = false
-            else if (!onLeft && sx + groupW > w - edge) onLeft = true
+            val onLeft = if (winter) rising else !rising
+            // The group's span, [l, l + groupW]: the time on the outer side, the icon next to the moment
+            var l = if (onLeft) sx - groupW else sx
+            l = l.coerceIn(edge, maxOf(edge, w - edge - groupW))
+            val span = android.graphics.RectF(l, 0f, l + groupW, 1f)
+            var row = 0
+            while (placed.any { it.second == row && it.first.left < span.right + gap && span.left < it.first.right + gap }) row++
+            placed += span to row
+            val sy = top + ui.pxF(12f) + row * rowH
             if (onLeft) {
                 // [time][icon]| moment
-                val cx = sx - pad - iconHalf
+                val cx = l + groupW - pad - iconHalf
                 drawSunIcon(c, cx, sy, rising, paint)
-                c.drawText(txt, cx - iconHalf - gap - tw, sy + paint.textSize / 3, paint)
+                c.drawText(txt, l, sy + paint.textSize / 3, paint)
             } else {
                 // moment |[icon][time]
-                val cx = sx + pad + iconHalf
+                val cx = l + pad + iconHalf
                 drawSunIcon(c, cx, sy, rising, paint)
                 c.drawText(txt, cx + iconHalf + gap, sy + paint.textSize / 3, paint)
             }
