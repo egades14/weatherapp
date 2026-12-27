@@ -5,6 +5,10 @@
  * 2. Kotitallentajan lukemat: POST {"action": "readings", ...} lisää rivit päiväkohtaisiin
  *    CSV-tiedostoihin alikansiossa "tallentaja" ja tallentaa tallentajan tilan ja sääennusteen.
  * 3. Verkkosivu: GET ?k=<sivun avain> näyttää lukemat, graafin, ennusteen ja tallentajan tilan.
+ * 4. Tabletin jako (web-4): POST {"action": "share", ...} tabletin avaimella tuo tabletin tuoreet
+ *    lukemat (roolin mukaan: Ulkona, Sisällä), ennusteen ja ulkolämpötilan päivittäiset yhteenvedot
+ *    alikansioon "sivu-tabletti". {"enabled": false} lopettaa näyttämisen; {"action": "shareDelete"}
+ *    poistaa kansion ja tiedot. Sivu näyttää tabletin tiedot, kun jako on päällä, muuten tallentajan.
  *
  * Skriptin ominaisuudet (Project Settings → Script properties):
  *   FOLDER_ID     Drive-kansion tunnus (kansion osoitteen loppuosa)
@@ -13,15 +17,22 @@
  *   VIEW_KEY      sivun linkkiavain (luoAvaimet luo)
  *   TAGS          valinnainen JSON, anturien nimet: {"C2:3A:1B:00:11:22": "Ulkona"}
  * Skripti kirjoittaa itse: LATEST (uusimmat lukemat), RECORDER_STATUS (tallentajan tila) ja
- * FORECAST (ennuste). Paikkatietoja skripti ei saa eikä tallenna.
+ * FORECAST (ennuste) sekä tabletin jaosta SHARE_LATEST, SHARE_STATUS, SHARE_FORECAST, SHARE_NAMES ja
+ * SHARE_OFF. Jos VIEW_KEY puuttuu, ensimmäinen jako luo sen. Paikkatietoja skripti ei saa eikä tallenna.
  *
  * Tietoturva: kaikki funktiot, joiden nimi ei pääty alaviivaan, ovat sivulta kutsuttavissa
  * (google.script.run). Uusi tällainen funktio tarkistaa aina avaimen; apufunktioiden nimet päättyvät
  * alaviivaan. Muuta VERSION-merkintää jokaisen muutoksen yhteydessä.
  */
 
-var VERSION = 'web-3';
+var VERSION = 'web-4';
 var RECORDER_FOLDER = 'tallentaja';
+var SHARE_FOLDER = 'sivu-tabletti';
+var SUMMARY_FILE = 'yhteenveto.csv';
+var SUMMARY_HEADER = 'paiva;alin;ylin;keskiarvo';
+var MAX_SUMMARY = 20000;
+var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+var SHARE_PROPS = ['SHARE_LATEST', 'SHARE_STATUS', 'SHARE_FORECAST', 'SHARE_NAMES'];
 var FORMAT = 1;
 /** Same columns as the tablet's backup files (Backup.kt); time has the UTC offset. */
 var CSV_HEADER = 'aika;anturi;lampotila;kosteus;paine;jannite;rssi';
@@ -51,6 +62,8 @@ function doPost(e) {
   try {
     var props = PropertiesService.getScriptProperties();
     if (req && req.action === 'readings') return reply_(handleReadings_(req, props, nowS_()));
+    if (req && req.action === 'share') return reply_(handleShare_(req, props, nowS_()));
+    if (req && req.action === 'shareDelete') return reply_(handleShareDelete_(req, props));
     return reply_(handleBackup_(req || {}, props));
   } catch (err) {
     return reply_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -63,7 +76,7 @@ function doGet(e) {
   if (!keyMatches_(param.k, props.getProperty('VIEW_KEY'), MIN_KEY_LENGTH)) {
     return ContentService.createTextOutput('');
   }
-  var days = param.d === '7' ? 7 : 1;
+  var days = daysParam_(param.d);
   var boot = safeJson_({ key: param.k, data: pageDataFor_(props, nowS_(), days) });
   var html = HtmlService.createHtmlOutputFromFile('Page').getContent()
     .replace('/*BOOT*/null', function () { return boot; });
@@ -76,7 +89,13 @@ function doGet(e) {
 function pageData(key, days) {
   var props = PropertiesService.getScriptProperties();
   if (!keyMatches_(key, props.getProperty('VIEW_KEY'), MIN_KEY_LENGTH)) throw new Error('väärä avain');
-  return pageDataFor_(props, nowS_(), days === 7 ? 7 : 1);
+  return pageDataFor_(props, nowS_(), daysParam_(days));
+}
+
+/** The page's period: 1, 7, 30 or 365 days. */
+function daysParam_(d) {
+  var n = Number(d);
+  return [7, 30, 365].indexOf(n) >= 0 ? n : 1;
 }
 
 // ---------- run from the editor (Suorita) ----------
@@ -116,6 +135,9 @@ function tarkistaAsetukset() {
   if (tags) out.push('TAGS: ' + (parseJson_(tags) ? Object.keys(parseJson_(tags)).length + ' nimeä' : 'VIRHE: ei kelvollista JSONia'));
   var st = parseJson_(props.getProperty('RECORDER_STATUS'));
   out.push('Tallentajan viimeisin yhteys: ' + (st ? formatLocal_(st.received) + ', ' + st.fw : 'ei vielä'));
+  var sh = parseJson_(props.getProperty('SHARE_STATUS'));
+  out.push('Tabletin jako: ' + (props.getProperty('SHARE_OFF') === '1' ? 'pois päältä' :
+    sh ? 'viimeksi ' + formatLocal_(sh.received) + ', build ' + sh.build : 'ei vielä'));
   console.log(out.join('\n'));
 }
 
@@ -159,19 +181,7 @@ function handleReadings_(req, props, now) {
   try {
     var stored = 0;
     if (checked.valid.length) {
-      var folder = recorderFolder_(props);
-      var byDay = groupByDay_(checked.valid);
-      Object.keys(byDay).sort().forEach(function (day) {
-        var name = 'mittaukset-' + day + '.csv';
-        var found = folder.getFilesByName(name);
-        var file = found.hasNext() ? found.next() : null;
-        var merged = mergeCsv_(file ? file.getBlob().getDataAsString('UTF-8') : '', byDay[day]);
-        if (merged.added) {
-          if (file) file.setContent(merged.content);
-          else folder.createFile(name, merged.content, 'text/csv');
-        }
-        stored += merged.added;
-      });
+      stored = storeRows_(recorderFolder_(props), checked.valid);
       props.setProperty('LATEST', JSON.stringify(mergeLatest_(parseJson_(props.getProperty('LATEST')), checked.valid)));
     }
     var forecast = req.forecast == null ? null : checkForecast_(req.forecast);
@@ -196,8 +206,143 @@ function handleReadings_(req, props, now) {
   }
 }
 
-/** Validates rows [t, mac, temp, hum, pres, volt, rssi]; returns {valid, invalid, outOfRange}. */
-function checkRows_(rows, now) {
+// ---------- tablet's share for the page ----------
+
+/**
+ * Tablet's data for the page, with the tablet's backup key. Rows as from the recorder, but the battery
+ * voltage may be missing (rows filled in from a sensor's memory) and the "MAC" is the role's fixed id.
+ * names {id: name}, forecast as from the recorder, summary [[day, min, max, mean], ...] (outdoor, the
+ * whole history; replaces the file). Answers the page's key, so the tablet can show the link.
+ */
+function handleShare_(req, props, now) {
+  if (!keyMatches_(req.key, props.getProperty('KEY'), 1)) return { ok: false, error: 'väärä avain' };
+  if (req.format !== FORMAT) return { ok: false, error: 'tuntematon datamuoto: ' + req.format };
+  if (req.enabled === false) {
+    props.setProperty('SHARE_OFF', '1');
+    return { ok: true, off: true };
+  }
+  var rows = req.rows == null ? [] : req.rows;
+  if (!Array.isArray(rows) || rows.length > MAX_ROWS) return { ok: false, error: 'kelvoton rivilista' };
+  var summary = req.summary == null ? null : checkSummary_(req.summary);
+  if (req.summary != null && !summary) return { ok: false, error: 'kelvoton yhteenveto' };
+  var checked = checkRows_(rows, now, true);
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { ok: false, error: 'kiireinen, yritä myöhemmin' };
+  try {
+    var folder = subfolder_(DriveApp.getFolderById(props.getProperty('FOLDER_ID')), SHARE_FOLDER);
+    var stored = storeRows_(folder, checked.valid);
+    if (checked.valid.length) {
+      props.setProperty('SHARE_LATEST', JSON.stringify(mergeLatest_(parseJson_(props.getProperty('SHARE_LATEST')), checked.valid)));
+    }
+    if (summary) {
+      var content = SUMMARY_HEADER + '\n' + summary.map(function (d) {
+        return [d[0], d[1].toFixed(2), d[2].toFixed(2), d[3].toFixed(2)].join(';');
+      }).join('\n') + (summary.length ? '\n' : '');
+      var found = folder.getFilesByName(SUMMARY_FILE);
+      if (found.hasNext()) found.next().setContent(content);
+      else folder.createFile(SUMMARY_FILE, content, 'text/csv');
+    }
+    var names = sanitizeNames_(req.names);
+    if (names) props.setProperty('SHARE_NAMES', JSON.stringify(names));
+    var forecast = req.forecast == null ? null : checkForecast_(req.forecast);
+    if (forecast) {
+      forecast.received = now;
+      props.setProperty('SHARE_FORECAST', JSON.stringify(forecast));
+    }
+    props.setProperty('SHARE_STATUS', JSON.stringify({
+      received: now,
+      build: isInt_(req.build) ? req.build : 0,
+      stored: stored,
+      skipped: rows.length - stored,
+      invalid: checked.invalid
+    }));
+    props.deleteProperty('SHARE_OFF');
+    var view = props.getProperty('VIEW_KEY');
+    if (!view || view.length < MIN_KEY_LENGTH) {
+      view = newKey_();
+      props.setProperty('VIEW_KEY', view);
+    }
+    return { ok: true, stored: stored, skipped: rows.length - stored, view: view };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Removes the tablet's share: its folder to the bin, its properties gone, and the share off. */
+function handleShareDelete_(req, props) {
+  if (!keyMatches_(req.key, props.getProperty('KEY'), 1)) return { ok: false, error: 'väärä avain' };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { ok: false, error: 'kiireinen, yritä myöhemmin' };
+  try {
+    var root = DriveApp.getFolderById(props.getProperty('FOLDER_ID'));
+    var found = root.getFoldersByName(SHARE_FOLDER);
+    var removed = 0;
+    while (found.hasNext()) {
+      found.next().setTrashed(true);
+      removed++;
+    }
+    SHARE_PROPS.forEach(function (k) { props.deleteProperty(k); });
+    props.setProperty('SHARE_OFF', '1');
+    return { ok: true, deleted: removed };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Summary rows [day, min, max, mean]; null if any row is wrong (the file is replaced whole). */
+function checkSummary_(rows) {
+  if (!Array.isArray(rows) || rows.length > MAX_SUMMARY) return null;
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (!Array.isArray(r) || r.length < 4 || typeof r[0] !== 'string' || !DAY_RE.test(r[0])) return null;
+    if (!inRange_(r[1], LIMITS.tempMinC, LIMITS.tempMaxC) || !inRange_(r[2], LIMITS.tempMinC, LIMITS.tempMaxC) ||
+        !inRange_(r[3], LIMITS.tempMinC, LIMITS.tempMaxC) || r[1] > r[3] + 1e-6 || r[3] > r[2] + 1e-6) return null;
+    out.push([r[0], r[1], r[2], r[3]]);
+  }
+  out.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
+  return out;
+}
+
+/** At most 10 names {MAC-like id: name of at most 30 characters}; null if none. */
+function sanitizeNames_(names) {
+  if (!names || typeof names !== 'object' || Array.isArray(names)) return null;
+  var out = {};
+  var n = 0;
+  Object.keys(names).slice(0, 10).forEach(function (k) {
+    var id = String(k).toUpperCase();
+    if (!MAC_RE.test(id) || typeof names[k] !== 'string') return;
+    out[id] = names[k].slice(0, 30);
+    n++;
+  });
+  return n ? out : null;
+}
+
+/** Adds rows to the day files of [folder]; returns the number added. */
+function storeRows_(folder, rows) {
+  var stored = 0;
+  if (!rows.length) return 0;
+  var byDay = groupByDay_(rows);
+  Object.keys(byDay).sort().forEach(function (day) {
+    var name = 'mittaukset-' + day + '.csv';
+    var found = folder.getFilesByName(name);
+    var file = found.hasNext() ? found.next() : null;
+    var merged = mergeCsv_(file ? file.getBlob().getDataAsString('UTF-8') : '', byDay[day]);
+    if (merged.added) {
+      if (file) file.setContent(merged.content);
+      else folder.createFile(name, merged.content, 'text/csv');
+    }
+    stored += merged.added;
+  });
+  return stored;
+}
+
+/**
+ * Validates rows [t, mac, temp, hum, pres, volt, rssi]; returns {valid, invalid, outOfRange}. With
+ * [voltOptional] (the tablet) a missing battery voltage is allowed.
+ */
+function checkRows_(rows, now, voltOptional) {
   var out = { valid: [], invalid: 0, outOfRange: 0 };
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
@@ -206,21 +351,23 @@ function checkRows_(rows, now) {
     if (!MAC_RE.test(mac)) { out.invalid++; continue; }
     if (r[0] < now - MAX_AGE_S || r[0] > now + MAX_FUTURE_S) { out.outOfRange++; continue; }
     var rssi = r[6] == null ? null : r[6];
+    var volt = r[5] == null ? null : r[5];
     if (!inRange_(r[2], LIMITS.tempMinC, LIMITS.tempMaxC) ||
         !inRange_(r[3], LIMITS.humidityMin, LIMITS.humidityMax) ||
         !inRange_(r[4], LIMITS.pressureMinHpa, LIMITS.pressureMaxHpa) ||
-        !inRange_(r[5], LIMITS.voltageMinV, LIMITS.voltageMaxV) ||
+        (volt === null ? !voltOptional : !inRange_(volt, LIMITS.voltageMinV, LIMITS.voltageMaxV)) ||
         (rssi !== null && !(isInt_(rssi) && rssi >= -127 && rssi <= 20))) {
       out.invalid++;
       continue;
     }
-    out.valid.push({ t: r[0], mac: mac, temp: r[2], hum: r[3], pres: r[4], volt: r[5], rssi: rssi });
+    out.valid.push({ t: r[0], mac: mac, temp: r[2], hum: r[3], pres: r[4], volt: volt, rssi: rssi });
   }
   return out;
 }
 
 function csvLine_(r) {
-  return [formatLocal_(r.t), r.mac, r.temp.toFixed(2), r.hum.toFixed(2), r.pres.toFixed(2), r.volt.toFixed(2),
+  return [formatLocal_(r.t), r.mac, r.temp.toFixed(2), r.hum.toFixed(2), r.pres.toFixed(2),
+    r.volt === null ? '' : r.volt.toFixed(2),
     r.rssi === null ? '' : String(r.rssi)].join(';');
 }
 
@@ -307,35 +454,48 @@ function sanitizeStatus_(st) {
 
 // ---------- page data ----------
 
+/**
+ * The page's data. Source: the tablet's share when it is on, otherwise the recorder. 1 and 7 days from
+ * the day files; 30 and 365 days (tablet only) from the outdoor summary, as daily [day, min, max, mean].
+ */
 function pageDataFor_(props, now, days) {
+  var shareOff = props.getProperty('SHARE_OFF') === '1';
+  var source = !shareOff && props.getProperty('SHARE_STATUS') ? 'tabletti'
+    : props.getProperty('RECORDER_STATUS') ? 'tallentaja' : null;
+  if (source !== 'tabletti' && days > 7) days = 7;
+  var tablet = source === 'tabletti';
   var from = now - days * 86400;
-  var step = days > 1 ? 1800 : 300;
-  var rows = readRows_(props, from, now);
-  var fc = parseJson_(props.getProperty('FORECAST'));
+  var step = days > 7 ? 86400 : days > 1 ? 1800 : 300;
+  var rows = days <= 7 ? readRows_(props, from, now, tablet ? SHARE_FOLDER : RECORDER_FOLDER) : [];
+  var fc = parseJson_(props.getProperty(tablet ? 'SHARE_FORECAST' : 'FORECAST'));
   return {
     version: VERSION,
     now: now,
     days: days,
     step: step,
-    names: parseJson_(props.getProperty('TAGS')) || {},
-    latest: parseJson_(props.getProperty('LATEST')) || {},
-    status: parseJson_(props.getProperty('RECORDER_STATUS')),
+    source: source,
+    shareOff: shareOff,
+    dailyAvailable: tablet,
+    names: parseJson_(props.getProperty(tablet ? 'SHARE_NAMES' : 'TAGS')) || {},
+    latest: parseJson_(props.getProperty(tablet ? 'SHARE_LATEST' : 'LATEST')) || {},
+    status: parseJson_(props.getProperty(tablet ? 'SHARE_STATUS' : 'RECORDER_STATUS')),
     forecast: fc ? {
       fetched: fc.fetched,
       received: fc.received,
       hours: fc.hours.filter(function (h) { return h[0] >= now - 3600 && h[0] < now + 48 * 3600; })
     } : null,
     series: downsample_(rows, from, step),
-    extremes: extremes_(rows)
+    extremes: extremes_(rows),
+    daily: tablet && days > 7 ? readSummary_(props, localDay_(from)) : []
   };
 }
 
-/** Temperature rows {t, mac, temp} between from and to from the recorder's day files. */
-function readRows_(props, from, to) {
+/** Temperature rows {t, mac, temp} between from and to from the day files of the folder. */
+function readRows_(props, from, to, folderName) {
   var folder;
   try {
     var root = DriveApp.getFolderById(props.getProperty('FOLDER_ID'));
-    var found = root.getFoldersByName(RECORDER_FOLDER);
+    var found = root.getFoldersByName(folderName || RECORDER_FOLDER);
     if (!found.hasNext()) return [];
     folder = found.next();
   } catch (err) {
@@ -359,6 +519,28 @@ function readRows_(props, from, to) {
     day = localDay_(dayStart_(day) + 30 * 3600);
   }
   return rows;
+}
+
+/** The tablet's outdoor summary from fromDay on: [[day, min, max, mean], ...]. */
+function readSummary_(props, fromDay) {
+  try {
+    var root = DriveApp.getFolderById(props.getProperty('FOLDER_ID'));
+    var folders = root.getFoldersByName(SHARE_FOLDER);
+    if (!folders.hasNext()) return [];
+    var files = folders.next().getFilesByName(SUMMARY_FILE);
+    if (!files.hasNext()) return [];
+    var out = [];
+    files.next().getBlob().getDataAsString('UTF-8').split(/\r?\n/).forEach(function (line) {
+      var p = line.split(';');
+      if (p.length < 4 || !DAY_RE.test(p[0]) || p[0] < fromDay) return;
+      var v = [parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3])];
+      if (v.some(isNaN)) return;
+      out.push([p[0], v[0], v[1], v[2]]);
+    });
+    return out;
+  } catch (err) {
+    return [];
+  }
 }
 
 /** Averages per sensor in buckets of step seconds: {MAC: [[bucket middle, mean], ...]}. */

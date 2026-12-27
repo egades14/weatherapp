@@ -44,6 +44,20 @@ Lukemat menevät Drive-kansion alikansioon `tallentaja` päiväkohtaisiin tiedos
 UTC-poikkeamineen (esimerkiksi `2026-12-10T21:53:00+02:00`), jotta kesäajan päättymisen kahdesti
 toistuva tunti pysyy yksiselitteisenä. Rivejä vain lisätään, ja sama aika ja anturi tallentuu vain kerran.
 
+### Tabletin jako sivulle (web-4, build 137)
+
+Tabletti lähettää samalla osoitteella ja avaimella kuin varmuuskopion (`KEY`) 5 minuutin välein uudet
+ulko- ja sisälukemat (ilman tabletin merkitsemiä virhehyppyjä), ennusteen ja kerran vuorokaudessa
+ulkolämpötilan yhteenvedon jokaisesta päättyneestä päivästä. Ne menevät alikansioon `sivu-tabletti`:
+päivätiedostot `mittaukset-VVVV-KK-PP.csv` kuten tallentajalla ja `yhteenveto.csv`
+(`paiva;alin;ylin;keskiarvo`, korvataan joka kerta). Anturien osoitteiden sijaan rivit käyttävät roolin
+kiinteää tunnusta (`00:00:00:00:00:01` ulkona, `…:02` sisällä), joten sarja jatkuu anturin vaihtuessa.
+Sivu näyttää tabletin tiedot, kun jako on päällä (muuten tallentajan): 24 h ja 7 vrk päivätiedostoista,
+30 ja 365 vrk yhteenvedosta. Jos `VIEW_KEY` puuttuu, ensimmäinen jako luo sen. Vastauksessa on sivun
+avain, ja tabletti näyttää sivun linkin asetuksissa (Nettisivu). Tabletin "Lopeta jako" asettaa
+`SHARE_OFF`, jolloin sivu ei näytä tabletin tietoja; "Poista tiedot nettisivulta" siirtää kansion
+roskakoriin, poistaa `SHARE_*`-ominaisuudet ja lopettaa jaon. Päiväkirja ei koskaan lähde tabletista.
+
 ## Varmuuskopiointi Google Driveen
 
 Tabletti lähettää varmuuskopiot pienelle Google Apps Script -verkkosovellukselle, joka kirjoittaa ne

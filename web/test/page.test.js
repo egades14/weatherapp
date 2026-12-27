@@ -31,7 +31,7 @@ function sample(extra = {}) {
     series[IN].push([t, 21]);
   }
   return Object.assign({
-    version: 'web-2', now: NOW, days: 1, step: 300,
+    version: 'web-2', now: NOW, days: 1, step: 300, source: 'tallentaja',
     names: { [OUT]: 'Ulkona' },
     latest: {
       [OUT]: { t: NOW - 60, temp: -12.36, hum: 85.2, pres: 1003.1, volt: 2.98, rssi: -78 },
@@ -175,4 +175,34 @@ test('page sections: warnings, forecast window and status', () => {
 
   const tricky = sample({ names: { [OUT]: '<img src=x onerror=alert(1)>' } });
   assert.ok(!L.page(tricky, L.sensors(tricky), NOW, '').includes('<img'));
+});
+
+test('tablet source: status title, periods, daily chart and no battery line without voltage', () => {
+  const L = lq();
+  const data = sample({
+    source: 'tabletti', dailyAvailable: true, status: { received: NOW - 120, build: 137 },
+    latest: { [OUT]: { t: NOW - 60, temp: -12.36, hum: 85.2, pres: 1003.1, volt: null, rssi: null } },
+  });
+  const list = L.sensors(data);
+  let html = L.page(data, list, NOW, '');
+  assert.ok(html.includes('<h2>Tabletti</h2>'));
+  assert.ok(html.includes('build 137'));
+  assert.ok(html.includes('data-days="365"'));
+  assert.ok(!html.includes('vaihda paristo'));
+  // 30 days from the summary
+  const month = sample({
+    source: 'tabletti', dailyAvailable: true, days: 30, step: 86400, series: {},
+    daily: [['2026-12-08', -10, -4, -7], ['2026-12-09', -15, -9, -12]],
+  });
+  html = L.page(month, L.sensors(month), NOW, '');
+  assert.ok(html.includes('data-daily="1"'));
+  assert.ok(html.includes('alin −15,0° 9.12. · ylin −4,0° 8.12.'));
+  const c = L.dailyChart(month, 600, 180);
+  assert.match(c.svg, /fill-opacity="0.22"/);
+  assert.equal(L.dayAt(month, Date.UTC(2026, 11, 9, 11) / 1000), 'ke 9.12.: alin −15,0°, ylin −9,0°, keskiarvo −12,0°');
+  // Nothing shared
+  html = L.page({ version: 'web-4', now: NOW, days: 1, source: null, shareOff: true }, [], NOW, '');
+  assert.ok(html.includes('Tabletin tietoja ei jaeta tällä hetkellä.'));
+  // The recorder has only 24 h and 7 days
+  assert.ok(!L.page(sample(), L.sensors(sample()), NOW, '').includes('data-days="30"'));
 });

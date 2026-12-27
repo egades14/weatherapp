@@ -111,6 +111,7 @@ class ScanService : Service() {
             TagSync.maybeRun(this@ScanService)
             SpikeFilter.maybeRun(this@ScanService)
             Rain.maybeRun(this@ScanService)
+            WebShare.maybeRun(this@ScanService)
             if (!lowPower) Weather.maybeFetchNowcast(this@ScanService)
             try {
                 if (Lunch.ENABLED) Lunch.maybeRefresh(this@ScanService)

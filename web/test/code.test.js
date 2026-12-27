@@ -101,7 +101,7 @@ test('readings go to Finnish day files, sorted and without duplicates', () => {
   const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
   const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
   let res = post(env.gs, readings(rows));
-  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-3' });
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-4' });
 
   const folder = env.root.folder('tallentaja');
   assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
@@ -181,7 +181,7 @@ test('wrong key, unknown format, missing key and a busy lock are refused without
   const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
   assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
   const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
-  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-3' });
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-4' });
 });
 
 test('tablet backups work as before', () => {
@@ -214,7 +214,7 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
 
   const day = plain(env.gs.pageData(VIEW, 1));
-  assert.equal(day.version, 'web-3');
+  assert.equal(day.version, 'web-4');
   assert.equal(day.step, 300);
   assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
   assert.ok(day.series[IN].every((p) => p[1] === 21));
@@ -285,4 +285,89 @@ test('Apps Script project files are the ones clasp pushes', () => {
   const ignore = fs.readFileSync(path.join(WEB, '.claspignore'), 'utf8').trim().split('\n');
   assert.deepEqual(ignore, ['**/**', '!Code.gs', '!Page.html', '!appsscript.json']);
   assert.ok(fs.readFileSync(path.join(WEB, 'Page.html'), 'utf8').includes('var BOOT = /*BOOT*/null;\n'));
+});
+
+// ---------- tablet's share (web-4) ----------
+
+const ULKO = '00:00:00:00:00:01';
+const SISA = '00:00:00:00:00:02';
+
+function share(extra = {}) {
+  return Object.assign({
+    key: KEY, action: 'share', format: 1, build: 137,
+    names: { [ULKO]: 'Ulkona', [SISA]: 'Sisällä' },
+    rows: [
+      [NOW - 120, ULKO, -12.5, 85, 1003, 2.9, -70],
+      [NOW - 60, ULKO, -12.4, 85, 1003, null, null], // from the sensor's memory: no voltage
+      [NOW - 60, SISA, 21.2, 30, 1003, 3.0, -55],
+    ],
+  }, extra);
+}
+
+test('the tablet shares rows, names, forecast and summary; the page shows them', () => {
+  const env = load({ props: { FOLDER_ID: 'root-id', KEY }, now: NOW });
+  const res = post(env.gs, share({
+    forecast: { fetched: NOW - 600, hours: [[NOW + 3600, -13, 'cloudy', 0.2]] },
+    summary: [['2026-12-09', -15, -9, -12], ['2026-12-08', -10, -4, -7]],
+  }));
+  assert.equal(res.ok, true);
+  assert.equal(res.stored, 3);
+  // No VIEW_KEY yet: the share creates it and tells the tablet
+  assert.match(res.view, /^[0-9a-f]{32}$/);
+  assert.equal(env.props.VIEW_KEY, res.view);
+  const folder = env.root.folder('sivu-tabletti');
+  assert.ok(folder.file('mittaukset-2026-12-10.csv').content.includes(';-12.40;85.00;1003.00;;'));
+  assert.equal(folder.file('yhteenveto.csv').content,
+    'paiva;alin;ylin;keskiarvo\n2026-12-08;-10.00;-4.00;-7.00\n2026-12-09;-15.00;-9.00;-12.00\n');
+  // The summary is replaced whole
+  post(env.gs, share({ rows: [], summary: [['2026-12-09', -15, -9, -12]] }));
+  assert.equal(folder.file('yhteenveto.csv').content, 'paiva;alin;ylin;keskiarvo\n2026-12-09;-15.00;-9.00;-12.00\n');
+
+  const day = plain(env.gs.pageData(res.view, 1));
+  assert.equal(day.source, 'tabletti');
+  assert.equal(day.names[ULKO], 'Ulkona');
+  assert.equal(day.latest[ULKO].temp, -12.4);
+  assert.equal(day.latest[ULKO].volt, null);
+  assert.equal(day.status.build, 137);
+  assert.equal(day.forecast.hours.length, 1);
+  assert.ok(day.series[SISA].length >= 1);
+  const year = plain(env.gs.pageData(res.view, 365));
+  assert.equal(year.days, 365);
+  assert.deepEqual(year.daily, [['2026-12-09', -15, -9, -12]]);
+  assert.deepEqual(year.series, {});
+});
+
+test('the share refuses a wrong key and a bad summary, and off and delete hide it', () => {
+  const env = load({ props: Object.assign({}, PROPS, { RECORDER_STATUS: JSON.stringify({ received: NOW - 60, fw: 'fw-6' }) }), now: NOW });
+  assert.equal(post(env.gs, share({ key: 'väärä' })).error, 'väärä avain');
+  assert.equal(post(env.gs, share({ summary: [['2026-12-09', -5, -9, -7]] })).error, 'kelvoton yhteenveto');
+  assert.equal(env.root.folder('sivu-tabletti'), undefined);
+  assert.equal(post(env.gs, share()).ok, true);
+  assert.equal(plain(env.gs.pageData(VIEW, 1)).source, 'tabletti');
+
+  // Off: the page goes back to the recorder, and the tablet's data stays
+  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-4' });
+  let d = plain(env.gs.pageData(VIEW, 30));
+  assert.equal(d.source, 'tallentaja');
+  assert.equal(d.shareOff, true);
+  assert.equal(d.days, 7);
+  assert.ok(env.root.folder('sivu-tabletti'));
+  // On again with the next share
+  post(env.gs, share({ rows: [] }));
+  assert.equal(plain(env.gs.pageData(VIEW, 1)).source, 'tabletti');
+
+  // Delete: folder to the bin, properties gone, share off
+  assert.equal(post(env.gs, { key: 'väärä', action: 'shareDelete' }).ok, false);
+  assert.equal(post(env.gs, { key: KEY, action: 'shareDelete' }).deleted, 1);
+  assert.equal(env.root.folder('sivu-tabletti'), undefined);
+  for (const k of ['SHARE_LATEST', 'SHARE_STATUS', 'SHARE_FORECAST', 'SHARE_NAMES']) assert.equal(env.props[k], undefined, k);
+  assert.equal(env.props.SHARE_OFF, '1');
+  d = plain(env.gs.pageData(VIEW, 1));
+  assert.equal(d.source, 'tallentaja');
+});
+
+test('the recorder still needs the battery voltage', () => {
+  const { gs } = load();
+  assert.equal(plain(gs.checkRows_([[NOW, OUT, 1, 50, 1000, null, -70]], NOW)).invalid, 1);
+  assert.equal(plain(gs.checkRows_([[NOW, OUT, 1, 50, 1000, null, -70]], NOW, true)).valid.length, 1);
 });

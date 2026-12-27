@@ -64,6 +64,26 @@ object Prefs {
     /** Christmas ornament colour choices, "0,0,0,0". */
     fun ornamentColors(c: Context): String = sp(c).getString("ornamentColors", "") ?: ""
     fun setOrnamentColors(c: Context, v: String) = sp(c).edit().putString("ornamentColors", v).apply()
+    // Sharing to the web page (WebShare, build 137) through the same web app as the backup
+    fun webShare(c: Context) = sp(c).getBoolean("webShare", true)
+    fun setWebShare(c: Context, v: Boolean) = sp(c).edit().putBoolean("webShare", v).apply()
+    /** The "off" still has to reach the web app. */
+    fun webShareOffPending(c: Context) = sp(c).getBoolean("webShareOffPending", false)
+    fun setWebShareOffPending(c: Context, v: Boolean) = sp(c).edit().putBoolean("webShareOffPending", v).apply()
+    /** Time (ms) of the newest reading sent; 0 = none yet. */
+    fun webShareSent(c: Context) = sp(c).getLong("webShareSent", 0L)
+    fun setWebShareSent(c: Context, v: Long) = sp(c).edit().putLong("webShareSent", v).apply()
+    /** Epoch day whose summary has been sent; 0 = none yet. */
+    fun webSummaryDay(c: Context) = sp(c).getLong("webSummaryDay", 0L)
+    fun setWebSummaryDay(c: Context, v: Long) = sp(c).edit().putLong("webSummaryDay", v).apply()
+    /** The page's address (with its key) as the web app gave it; only on the tablet. */
+    fun webViewUrl(c: Context): String = sp(c).getString("webViewUrl", "") ?: ""
+    fun setWebViewUrl(c: Context, v: String) = sp(c).edit().putString("webViewUrl", v).apply()
+    fun webShareResultAt(c: Context) = sp(c).getLong("webShareResultAt", 0L)
+    fun webShareResult(c: Context): String = sp(c).getString("webShareResult", "") ?: ""
+    fun setWebShareResult(c: Context, at: Long, text: String) =
+        sp(c).edit().putLong("webShareResultAt", at).putString("webShareResult", text).apply()
+
     // Backup to Google Drive through an Apps Script web app; address and secret only on the tablet
     fun backupUrl(c: Context): String = sp(c).getString("backupUrl", "") ?: ""
     fun backupKey(c: Context): String = sp(c).getString("backupKey", "") ?: ""

@@ -137,6 +137,28 @@ class SettingsActivity : PanelActivity() {
             button("Varmuuskopion asetukset") { backupSettings() },
         ))
 
+        // The tablet's weather on the web page (WebShare)
+        val web = section(col, "Nettisivu")
+        webView = text(16f)
+        web.addView(webView)
+        webLink = text(16f).apply {
+            setTextColor(android.graphics.Color.parseColor("#8ab4f8"))
+            paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+            setPadding(0, ui.px(6f), 0, ui.px(6f))
+            setOnClickListener { openWebPage() }
+        }
+        web.addView(webLink)
+        webToggle = button("Lopeta jako") {
+            val on = !Prefs.webShare(this)
+            WebShare.setEnabled(this, on)
+            toast(if (on) "Jako nettisivulle on päällä" else "Jako lopetettu: sivu ei enää näytä tabletin tietoja")
+            refresh()
+        }
+        web.addView(actions(
+            webToggle,
+            button("Poista tiedot nettisivulta", Look.DANGER) { confirmWebDelete() },
+        ))
+
         // Updates
         val updates = section(col, "Päivitykset")
         updateView = text(16f)
@@ -175,6 +197,12 @@ class SettingsActivity : PanelActivity() {
     }
 
     private lateinit var backupView: TextView
+
+    private lateinit var webView: TextView
+
+    private lateinit var webLink: TextView
+
+    private lateinit var webToggle: Button
     private lateinit var updateView: TextView
     private lateinit var memoryView: TextView
     private lateinit var allowInstallButton: Button
@@ -527,6 +555,7 @@ class SettingsActivity : PanelActivity() {
         allowInstallButton.visibility = if (android.os.Build.VERSION.SDK_INT >= 31 && !Updater.canInstallSilently(this)) View.VISIBLE else View.GONE
         memoryView.text = TagSync.status(this).ifEmpty { "Antureita ei ole valittu." }
 
+        refreshWeb()
         backupView.text = if (!Backup.configured(this)) "Varmuuskopiointia ei ole asetettu."
         else buildString {
             append("Kansio: ${Prefs.backupDevice(this@SettingsActivity)}")
@@ -541,6 +570,50 @@ class SettingsActivity : PanelActivity() {
     }
 
     /** One line per restaurant: a tap on the box or the name shows or hides it on the lunch list. */
+    /** The web page section: state, the page's link, and the button's text. */
+    private fun refreshWeb() {
+        val on = Prefs.webShare(this)
+        val url = Prefs.webViewUrl(this)
+        webView.text = when {
+            !Backup.configured(this) -> "Jako käyttää varmuuskopion verkkosovellusta. Anna ensin varmuuskopion asetukset."
+            else -> buildString {
+                append(if (on) "Tabletin säätiedot näkyvät nettisivulla: nykyiset lukemat, historia ja ennuste. Ei paikkatietoja eikä päiväkirjaa."
+                else "Jako on pois päältä: sivu ei näytä tabletin tietoja.")
+                val at = Prefs.webShareResultAt(this@SettingsActivity)
+                if (at > 0) append("\nViimeisin " + java.text.SimpleDateFormat("d.M. H.mm", Locale("fi", "FI")).format(java.util.Date(at)) +
+                    ": " + Prefs.webShareResult(this@SettingsActivity))
+                if (on && url.isEmpty()) append("\nLinkki näkyy tässä ensimmäisen lähetyksen jälkeen.")
+            }
+        }
+        webLink.text = if (url.isEmpty()) "" else "Avaa nettisivu: $url"
+        webLink.visibility = if (url.isEmpty()) View.GONE else View.VISIBLE
+        webToggle.text = if (on) "Lopeta jako" else "Jaa nettisivulle"
+        webToggle.isEnabled = Backup.configured(this)
+    }
+
+    private fun openWebPage() {
+        val url = Prefs.webViewUrl(this)
+        if (url.isEmpty()) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (e: Exception) {
+            toast("Selainta ei voitu avata")
+        }
+    }
+
+    private fun confirmWebDelete() {
+        if (!Backup.configured(this)) return
+        AlertDialog.Builder(this)
+            .setTitle("Poistetaanko tiedot nettisivulta?")
+            .setMessage("Tabletin lukemat, historia ja ennuste poistetaan nettisivulta ja niiden Drive-kansiosta, ja jako lopetetaan. Tabletin omat tiedot ja varmuuskopiot säilyvät.")
+            .setPositiveButton("Poista") { _, _ ->
+                toast("Poistetaan…")
+                WebShare.delete(this) { _, msg -> runOnUiThread { toast(msg); refresh() } }
+            }
+            .setNegativeButton("Peruuta", null)
+            .show()
+    }
+
     private fun refreshRestaurants() {
         val db = Db.get(this)
         val byId = Lunch.restaurants(this).associateBy { it.id }

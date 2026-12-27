@@ -278,6 +278,8 @@ class MainActivity : PanelActivity() {
             append("Roolien korjaus: " + (db.lastEvent("roolit") ?: "ei tehty") + "\n")
             append("Suodatus: " + (db.lastEvent("suodatus") ?: "ei merkintöjä vielä") + "\n")
             append("Sade: " + (db.lastEvent("sade") ?: db.lastEvent("VIRHE_sade") ?: "ei haettu vielä") + "\n")
+            append("Nettisivu: " + (if (Prefs.webShare(this@MainActivity)) "jako päällä" else "jako pois") +
+                Prefs.webShareResult(this@MainActivity).let { if (it.isEmpty()) "" else ", $it" } + "\n")
             append("Virheitä 24 h: ${db.errorCountSince(now - 24 * 3600 * 1000L)}")
         }
         val errors = db.recentErrors(15)

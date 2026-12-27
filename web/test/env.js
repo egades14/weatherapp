@@ -33,11 +33,12 @@ class FakeFolder {
     this.files = [];
   }
   getName() { return this.name; }
-  getFoldersByName(n) { return iterator(this.folders.filter((f) => f.name === n)); }
+  getFoldersByName(n) { return iterator(this.folders.filter((f) => f.name === n && !f.trashed)); }
   createFolder(n) { const f = new FakeFolder(n); this.folders.push(f); return f; }
   getFilesByName(n) { return iterator(this.files.filter((f) => f.name === n)); }
   createFile(n, c, mime) { const f = new FakeFile(n, c, mime); this.files.push(f); return f; }
-  folder(n) { return this.folders.find((f) => f.name === n); }
+  folder(n) { return this.folders.find((f) => f.name === n && !f.trashed); }
+  setTrashed(v) { this.trashed = !!v; return this; }
   file(n) { return this.files.find((f) => f.name === n); }
 }
 
@@ -52,6 +53,7 @@ function load({ props = {}, now = null, lockFree = true } = {}) {
       getScriptProperties: () => ({
         getProperty: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
         setProperty: (k, v) => { store[k] = String(v); },
+        deleteProperty: (k) => { delete store[k]; },
       }),
     },
     DriveApp: {

@@ -330,6 +330,27 @@ class Db private constructor(ctx: Context) :
         return out
     }
 
+    // ---- Sharing to the web page (WebShare) ----
+
+    /** Outdoor and indoor rows after [since] without the marked spikes, oldest first, at most [limit]. */
+    @Synchronized
+    fun shareRows(since: Long, limit: Int): List<ShareRow> {
+        val out = ArrayList<ShareRow>()
+        readableDatabase.rawQuery(
+            "SELECT ts, role, temp, hum, pres, volt, rssi FROM readings WHERE role IN (1, 2) AND ts > ? " +
+                "AND temp IS NOT NULL AND hum IS NOT NULL AND pres IS NOT NULL AND spike IS NULL ORDER BY ts LIMIT ?",
+            arrayOf(since.toString(), limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(ShareRow(
+                    c.getLong(0), c.getInt(1), c.getDouble(2), c.getDouble(3), c.getDouble(4),
+                    if (c.isNull(5)) null else c.getDouble(5), if (c.isNull(6)) null else c.getInt(6),
+                ))
+            }
+        }
+        return out
+    }
+
     // ---- Observed rain (Rain): one row per hour, ts = end of the hour ----
 
     private fun createRain(db: SQLiteDatabase) {

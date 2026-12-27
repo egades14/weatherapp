@@ -348,6 +348,89 @@ var LQ = (function () {
     }).filter(Boolean);
   }
 
+  // ---------- daily outdoor summary (30 and 365 days, tablet) ----------
+
+  var MONTHS = ['tammi', 'helmi', 'maalis', 'huhti', 'touko', 'kesä', 'heinä', 'elo', 'syys', 'loka', 'marras', 'joulu'];
+
+  /** Unix second of noon UTC of the day VVVV-KK-PP: the day's place on the time axis. */
+  function dayNoon(day) {
+    var p = day.split('-');
+    return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 10) / 1000;
+  }
+  function shortDay(day) {
+    var p = day.split('-');
+    return Number(p[2]) + '.' + Number(p[1]) + '.';
+  }
+  /** Lowest minimum and highest maximum with their days: {min: [day, v], max: [day, v]} or null. */
+  function dailyExtremes(daily) {
+    if (!daily || !daily.length) return null;
+    var e = { min: [daily[0][0], daily[0][1]], max: [daily[0][0], daily[0][2]] };
+    daily.forEach(function (d) {
+      if (d[1] < e.min[1]) e.min = [d[0], d[1]];
+      if (d[2] > e.max[1]) e.max = [d[0], d[2]];
+    });
+    return e;
+  }
+  /**
+   * Outdoor days as a band from the lowest to the highest and the mean as a line; the x axis has
+   * Mondays (30 days) or month starts (365 days).
+   */
+  function dailyChart(data, width, height) {
+    height = height || 180;
+    var left = 40, right = 10, top = 8, bottom = 24;
+    var from = data.now - data.days * 86400, to = data.now;
+    var daily = data.daily || [];
+    var min = Infinity, max = -Infinity;
+    daily.forEach(function (d) { min = Math.min(min, d[1]); max = Math.max(max, d[2]); });
+    var ya = yAxis(min, max);
+    var X = function (t) { return left + (t - from) / (to - from) * (width - left - right); };
+    var Y = function (v) { return top + (ya.hi - v) / (ya.hi - ya.lo) * (height - top - bottom); };
+    var svg = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Ulkolämpötila ' + data.days + ' vuorokautta">';
+    ya.ticks.forEach(function (v) {
+      var y = Y(v).toFixed(1), zero = Math.abs(v) < 1e-9;
+      svg += '<line x1="' + left + '" x2="' + (width - right) + '" y1="' + y + '" y2="' + y + '" stroke="' +
+        (zero ? 'var(--muted)' : 'var(--grid)') + '" stroke-width="' + (zero ? 1.2 : 1) + '"/>' +
+        '<text x="' + (left - 6) + '" y="' + (Number(y) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' +
+        num(v, v % 1 ? 1 : 0) + '°</text>';
+    });
+    for (var t = Math.floor(from / 86400) * 86400 + 36000; t <= to; t += 86400) {
+      var p = parts(t), x = X(t).toFixed(1), label = '';
+      if (data.days > 31) { if (Number(p.day) === 1) label = MONTHS[Number(p.month) - 1]; }
+      else if (p.weekday === 'ma') label = p.day + '.' + p.month + '.';
+      if (!label) continue;
+      svg += '<line x1="' + x + '" x2="' + x + '" y1="' + top + '" y2="' + (height - bottom) + '" stroke="var(--grid)"/>' +
+        '<text x="' + x + '" y="' + (height - 7) + '" text-anchor="' + (data.days > 31 ? 'start' : 'middle') +
+        '" font-size="11" fill="var(--muted)">' + esc(label) + '</text>';
+    }
+    var c = 'var(--s0)';
+    segments(daily.map(function (d) { return [dayNoon(d[0]), d]; }), 86400).forEach(function (seg) {
+      if (seg.length > 1) {
+        var up = seg.map(function (q, i) { return (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1][2]).toFixed(1); }).join('');
+        var down = seg.slice().reverse().map(function (q) { return 'L' + X(q[0]).toFixed(1) + ' ' + Y(q[1][1]).toFixed(1); }).join('');
+        svg += '<path d="' + up + down + 'Z" fill="' + c + '" fill-opacity="0.22" stroke="none"/>';
+        svg += '<path d="' + seg.map(function (q, i) { return (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1][3]).toFixed(1); }).join('') +
+          '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linejoin="round"/>';
+      } else {
+        var q = seg[0], x0 = X(q[0]).toFixed(1);
+        svg += '<line x1="' + x0 + '" x2="' + x0 + '" y1="' + Y(q[1][2]).toFixed(1) + '" y2="' + Y(q[1][1]).toFixed(1) +
+          '" stroke="' + c + '" stroke-opacity="0.4" stroke-width="3"/><circle cx="' + x0 + '" cy="' + Y(q[1][3]).toFixed(1) + '" r="2" fill="' + c + '"/>';
+      }
+    });
+    svg += '<line class="cursor" x1="0" x2="0" y1="' + top + '" y2="' + (height - bottom) + '" stroke="var(--fg)" stroke-width="1" visibility="hidden"/>';
+    svg += '</svg>';
+    return { svg: svg, geom: { left: left, right: right, width: width, from: from, to: to } };
+  }
+  /** The day nearest to time t: "ti 9.12.: alin −15,0°, ylin −9,0°, keskiarvo −12,0°", or ''. */
+  function dayAt(data, t) {
+    var best = null;
+    (data.daily || []).forEach(function (d) {
+      var n = dayNoon(d[0]);
+      if (Math.abs(n - t) <= 86400 && (!best || Math.abs(n - t) < Math.abs(dayNoon(best[0]) - t))) best = d;
+    });
+    if (!best) return '';
+    return dayLabel(dayNoon(best[0])) + ': alin ' + num(best[1], 1) + '°, ylin ' + num(best[2], 1) + '°, keskiarvo ' + num(best[3], 1) + '°';
+  }
+
   // ---------- page ----------
 
   function latestTime(data) {
@@ -406,6 +489,7 @@ var LQ = (function () {
 
   function statusCard(data, list) {
     var st = data.status;
+    var tablet = data.source === 'tabletti';
     var rows = [];
     function row(label, value, bad) { rows.push('<dt>' + esc(label) + '</dt><dd' + (bad ? ' class="bad"' : '') + '>' + value + '</dd>'); }
     if (!st) {
@@ -414,6 +498,7 @@ var LQ = (function () {
       var s = st.status || {};
       row('Viimeisin yhteys', esc(ago(data.now - st.received) + ' (klo ' + clock(st.received) + ')'), data.now - st.received > STALE_S);
       if (st.fw) row('Firmware', esc(st.fw) + (s.uptime ? ', käynnissä ' + esc(duration(s.uptime)) : ''));
+      if (tablet && st.build) row('Versio', 'build ' + esc(st.build));
       if (typeof s.rssi === 'number' && s.rssi < 0) row('Wi-Fi-signaali', num(s.rssi, 0) + '\u00a0dBm, ' + signalText(s.rssi), s.rssi < -80);
       if (typeof s.queue === 'number') row('Lähettämättä', num(s.queue, 0) + ' lukemaa', s.queue > 30);
       if (s.dropped) row('Pudotettu', num(s.dropped, 0) + ' lukemaa (jono täynnä tai kello puuttui)', true);
@@ -425,34 +510,51 @@ var LQ = (function () {
     list.forEach(function (sn) {
       var l = (data.latest || {})[sn.mac];
       if (!l) return;
+      if (typeof l.volt !== 'number') return;  // a reading from the sensor's memory has no voltage
       var low = lowBattery(l.volt, l.temp);
       row(sn.name === sn.mac ? sn.mac : sn.name, 'paristo ' + num(l.volt, 2) + '\u00a0V' + (low ? ', vaihda paristo' : '') +
         (typeof l.rssi === 'number' ? ', signaali ' + num(l.rssi, 0) + '\u00a0dBm' : ''), low);
     });
     var unnamed = list.some(function (sn) { return sn.name === sn.mac; });
-    return '<section class="card"><h2>Tallentaja</h2><dl>' + rows.join('') + '</dl>' +
-      (unnamed ? '<p class="small muted">Anturit saa nimettyä skriptin TAGS-ominaisuudella.</p>' : '') + '</section>';
+    return '<section class="card"><h2>' + (tablet ? 'Tabletti' : 'Tallentaja') + '</h2><dl>' + rows.join('') + '</dl>' +
+      (unnamed && !tablet ? '<p class="small muted">Anturit saa nimettyä skriptin TAGS-ominaisuudella.</p>' : '') + '</section>';
   }
 
   /** The whole page except the chart, which needs the width of the screen. */
   function page(data, list, refreshed, error) {
     var html = '<header><h1>Sääasema</h1><span class="small muted">' +
       (error ? '<span class="bad">' + esc(error) + '</span>' : 'päivitetty klo ' + clock(refreshed)) + '</span></header>';
+    if (!data.source) {
+      html += '<div class="warn">' + (data.shareOff ? 'Tabletin tietoja ei jaeta tällä hetkellä.' : 'Lukemia ei ole vielä lähetetty.') + '</div>';
+      html += '<footer class="small muted">' + esc(data.version) + '</footer>';
+      return html;
+    }
+    var who = data.source === 'tabletti' ? 'Tabletti' : 'Tallentaja';
     var latest = latestTime(data);
     if (!latest) {
-      html += '<div class="warn">Tallentaja ei ole vielä lähettänyt lukemia.</div>';
+      html += '<div class="warn">' + who + ' ei ole vielä lähettänyt lukemia.</div>';
     } else if (data.now - latest > STALE_S) {
-      html += '<div class="warn">Uusin lukema on ' + esc(ago(data.now - latest)) + '. Tallentaja ei ole lähettänyt lukemia.</div>';
+      html += '<div class="warn">Uusin lukema on ' + esc(ago(data.now - latest)) + '. ' + who + ' ei ole lähettänyt lukemia.</div>';
     }
     html += sensorCards(data, list);
+    var periods = data.dailyAvailable ? [[1, '24 h'], [7, '7 vrk'], [30, '30 vrk'], [365, '365 vrk']] : [[1, '24 h'], [7, '7 vrk']];
     html += '<section class="card"><div class="row"><h2>Lämpötila</h2><div class="seg" role="group" aria-label="Jakso">' +
-      '<button type="button" data-days="1" aria-pressed="' + (data.days === 1) + '">24 h</button>' +
-      '<button type="button" data-days="7" aria-pressed="' + (data.days === 7) + '">7 vrk</button></div></div>' +
-      '<div class="tip small muted" id="tip">Kosketa graafia nähdäksesi lukemat.</div>' +
-      list.map(function (s, i) {
+      periods.map(function (p) {
+        return '<button type="button" data-days="' + p[0] + '" aria-pressed="' + (data.days === p[0]) + '">' + p[1] + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="tip small muted" id="tip">Kosketa graafia nähdäksesi lukemat.</div>';
+    if (data.days > 7) {
+      var e = dailyExtremes(data.daily);
+      html += '<div class="series"><div class="row small"><span class="dot name" style="--c:var(--s0)">Ulkona, vuorokauden alin–ylin ja keskiarvo</span>' +
+        '<span class="muted">' + (e ? esc('alin ' + num(e.min[1], 1) + '° ' + shortDay(e.min[0]) + ' · ylin ' + num(e.max[1], 1) + '° ' + shortDay(e.max[0])) : 'ei yhteenvetoja vielä') +
+        '</span></div><div class="chart" data-daily="1"></div></div>';
+    } else {
+      html += list.map(function (s, i) {
         return '<div class="series"><div class="row small"><span class="dot name" style="--c:' + s.color + '">' + esc(s.name) +
           '</span><span class="muted">' + esc(extremesText(data, s.mac)) + '</span></div><div class="chart" data-i="' + i + '"></div></div>';
-      }).join('') + '</section>';
+      }).join('');
+    }
+    html += '</section>';
     html += forecastCard(data);
     html += statusCard(data, list);
     html += '<footer class="small muted">Sääennuste: MET Norway · ' + esc(data.version) + '</footer>';
@@ -462,7 +564,7 @@ var LQ = (function () {
   return {
     temp: temp, num: num, clock: clock, dayLabel: dayLabel, ago: ago, duration: duration, esc: esc,
     lowBattery: lowBattery, describe: describe, icon: icon, yAxis: yAxis, xTicks: xTicks, segments: segments,
-    chart: chart, valuesAt: valuesAt, sensors: sensors, forecastHours: forecastHours, extremesText: extremesText, page: page,
+    chart: chart, valuesAt: valuesAt, dailyChart: dailyChart, dayAt: dayAt, dailyExtremes: dailyExtremes, sensors: sensors, forecastHours: forecastHours, extremesText: extremesText, page: page,
     REFRESH_MS: 5 * 60 * 1000
   };
 })();
@@ -479,6 +581,10 @@ if (typeof document !== 'undefined' && BOOT) {
 
     function drawChart() {
       var list = LQ.sensors(data);
+      Array.prototype.forEach.call(document.querySelectorAll('.chart[data-daily]'), function (box) {
+        current = LQ.dailyChart(data, Math.max(280, Math.round(box.clientWidth || 600)), 180);
+        box.innerHTML = current.svg;
+      });
       Array.prototype.forEach.call(document.querySelectorAll('.chart[data-i]'), function (box) {
         var s = list[Number(box.getAttribute('data-i'))];
         if (!s) return;
@@ -512,6 +618,16 @@ if (typeof document !== 'undefined' && BOOT) {
       var x = (clientX - r.left) / r.width * g.width;
       if (x < g.left || x > g.width - g.right) return;
       var t = g.from + (x - g.left) / (g.width - g.left - g.right) * (g.to - g.from);
+      if (data.days > 7) {
+        var txt = LQ.dayAt(data, t);
+        Array.prototype.forEach.call(document.querySelectorAll('.chart .cursor'), function (c) {
+          c.setAttribute('x1', x.toFixed(1));
+          c.setAttribute('x2', x.toFixed(1));
+          c.setAttribute('visibility', txt ? 'visible' : 'hidden');
+        });
+        tip.textContent = txt || 'Ei yhteenvetoa tältä päivältä.';
+        return;
+      }
       var values = LQ.valuesAt(data, LQ.sensors(data), t);
       Array.prototype.forEach.call(document.querySelectorAll('.chart .cursor'), function (c) {
         c.setAttribute('x1', x.toFixed(1));
