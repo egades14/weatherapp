@@ -101,7 +101,7 @@ test('readings go to Finnish day files, sorted and without duplicates', () => {
   const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
   const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
   let res = post(env.gs, readings(rows));
-  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-4' });
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-5' });
 
   const folder = env.root.folder('tallentaja');
   assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
@@ -181,7 +181,7 @@ test('wrong key, unknown format, missing key and a busy lock are refused without
   const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
   assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
   const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
-  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-4' });
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-5' });
 });
 
 test('tablet backups work as before', () => {
@@ -214,7 +214,7 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
 
   const day = plain(env.gs.pageData(VIEW, 1));
-  assert.equal(day.version, 'web-4');
+  assert.equal(day.version, 'web-5');
   assert.equal(day.step, 300);
   assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
   assert.ok(day.series[IN].every((p) => p[1] === 21));
@@ -242,7 +242,7 @@ test('the page needs the view key and embeds its data safely', () => {
   assert.equal(env.gs.doGet(undefined).getContent(), '');
   const page = env.gs.doGet({ parameter: { k: VIEW } });
   const html = page.getContent();
-  assert.ok(!html.includes('/*BOOT*/null'));
+  assert.ok(!html.includes('<?!= boot ?>'));
   assert.ok(!html.includes('</script><b>'));
   const boot = JSON.parse(html.match(/var BOOT = (.*);\n/)[1]);
   assert.equal(boot.key, VIEW);
@@ -284,7 +284,7 @@ test('Apps Script project files are the ones clasp pushes', () => {
   assert.deepEqual(manifest.webapp, { executeAs: 'USER_DEPLOYING', access: 'ANYONE_ANONYMOUS' });
   const ignore = fs.readFileSync(path.join(WEB, '.claspignore'), 'utf8').trim().split('\n');
   assert.deepEqual(ignore, ['**/**', '!Code.gs', '!Page.html', '!appsscript.json']);
-  assert.ok(fs.readFileSync(path.join(WEB, 'Page.html'), 'utf8').includes('var BOOT = /*BOOT*/null;\n'));
+  assert.ok(fs.readFileSync(path.join(WEB, 'Page.html'), 'utf8').includes('var BOOT = <?!= boot ?>;\n'));
 });
 
 // ---------- tablet's share (web-4) ----------
@@ -346,7 +346,7 @@ test('the share refuses a wrong key and a bad summary, and off and delete hide i
   assert.equal(plain(env.gs.pageData(VIEW, 1)).source, 'tabletti');
 
   // Off: the page goes back to the recorder, and the tablet's data stays
-  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-4' });
+  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-5' });
   let d = plain(env.gs.pageData(VIEW, 30));
   assert.equal(d.source, 'tallentaja');
   assert.equal(d.shareOff, true);

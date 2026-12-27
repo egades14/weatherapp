@@ -25,7 +25,7 @@
  * alaviivaan. Muuta VERSION-merkintää jokaisen muutoksen yhteydessä.
  */
 
-var VERSION = 'web-4';
+var VERSION = 'web-5';
 var RECORDER_FOLDER = 'tallentaja';
 var SHARE_FOLDER = 'sivu-tabletti';
 var SUMMARY_FILE = 'yhteenveto.csv';
@@ -77,10 +77,11 @@ function doGet(e) {
     return ContentService.createTextOutput('');
   }
   var days = daysParam_(param.d);
-  var boot = safeJson_({ key: param.k, data: pageDataFor_(props, nowS_(), days) });
-  var html = HtmlService.createHtmlOutputFromFile('Page').getContent()
-    .replace('/*BOOT*/null', function () { return boot; });
-  return HtmlService.createHtmlOutput(html)
+  // A template scriptlet puts the data into the page (web-5; the earlier text replacement left the
+  // page empty on Google). If it still comes up empty, the page fetches the data itself.
+  var page = HtmlService.createTemplateFromFile('Page');
+  page.boot = safeJson_({ key: param.k, data: pageDataFor_(props, nowS_(), days) });
+  return page.evaluate()
     .setTitle('Sääasema')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

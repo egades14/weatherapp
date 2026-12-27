@@ -60,7 +60,7 @@
 <body>
 <main id="app"><p class="muted">Ladataan…</p></main>
 <script>
-var BOOT = /*BOOT*/null;
+var BOOT = <?!= boot ?>;
 
 /** Formatting, weather symbols and the chart: pure functions, tested in Node (web/test/page.test.js). */
 var LQ = (function () {
@@ -569,11 +569,12 @@ var LQ = (function () {
   };
 })();
 
-if (typeof document !== 'undefined' && BOOT) {
+/** Runs the page with {key, data}. */
+function startPage(boot) {
   (function () {
     'use strict';
-    var key = BOOT.key;
-    var data = BOOT.data;
+    var key = boot.key;
+    var data = boot.data;
     var refreshed = data.now;
     var error = '';
     var app = document.getElementById('app');
@@ -657,8 +658,27 @@ if (typeof document !== 'undefined' && BOOT) {
     setInterval(function () { if (!document.hidden) load(data.days); }, LQ.REFRESH_MS);
     render();
   })();
-} else if (typeof document !== 'undefined') {
-  document.getElementById('app').innerHTML = '<p>Ei tietoja.</p>';
+}
+
+if (typeof document !== 'undefined') {
+  if (BOOT) {
+    startPage(BOOT);
+  } else if (typeof google !== 'undefined' && google.script && google.script.url) {
+    // The data did not come with the page: the key from the address, then the data from the script
+    google.script.url.getLocation(function (loc) {
+      var p = (loc && loc.parameter) || {};
+      if (!p.k) { document.getElementById('app').innerHTML = '<p>Ei tietoja.</p>'; return; }
+      var days = [7, 30, 365].indexOf(Number(p.d)) >= 0 ? Number(p.d) : 1;
+      google.script.run
+        .withSuccessHandler(function (d) { startPage({ key: p.k, data: d }); })
+        .withFailureHandler(function (e) {
+          document.getElementById('app').innerHTML = '<p>Tietojen haku epäonnistui: ' + LQ.esc(e && e.message ? e.message : e) + '</p>';
+        })
+        .pageData(p.k, days);
+    });
+  } else {
+    document.getElementById('app').innerHTML = '<p>Ei tietoja.</p>';
+  }
 }
 </script>
 </body>

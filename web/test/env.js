@@ -74,6 +74,13 @@ function load({ props = {}, now = null, lockFree = true } = {}) {
     },
     HtmlService: {
       createHtmlOutputFromFile: (n) => ({ getContent: () => fs.readFileSync(path.join(WEB, n + '.html'), 'utf8') }),
+      // A template with the one scriptlet the page uses: <?!= boot ?>
+      createTemplateFromFile: (n) => ({
+        evaluate() {
+          const h = fs.readFileSync(path.join(WEB, n + '.html'), 'utf8').split('<?!= boot ?>').join(String(this.boot));
+          return sandbox.HtmlService.createHtmlOutput(h);
+        },
+      }),
       createHtmlOutput: (h) => ({
         html: h,
         title: '',

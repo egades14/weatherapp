@@ -14,7 +14,8 @@ const IN = 'D1:00:00:00:00:02';
 
 function script() {
   const html = fs.readFileSync(path.join(WEB, 'Page.html'), 'utf8');
-  return html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  // The template's scriptlet as doGet leaves it when there is no data
+  return html.match(/<script>([\s\S]*?)<\/script>/)[1].replace('<?!= boot ?>', 'null');
 }
 
 function lq() {
@@ -46,7 +47,8 @@ function sample(extra = {}) {
 
 test('the page script compiles and its BOOT line is where doGet puts the data', () => {
   assert.doesNotThrow(() => new vm.Script(script(), { filename: 'Page.html' }));
-  assert.match(script(), /^\nvar BOOT = \/\*BOOT\*\/null;\n/);
+  const raw = fs.readFileSync(path.join(WEB, 'Page.html'), 'utf8');
+  assert.match(raw, /<script>\nvar BOOT = <\?!= boot \?>;\n/);
 });
 
 test('Finnish formats in Finnish time', () => {
