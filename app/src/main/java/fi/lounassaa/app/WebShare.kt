@@ -10,12 +10,12 @@ import java.util.concurrent.Executors
 
 /**
  * The tablet's weather on the web page (build 137), through the same Apps Script web app as the backup
- * and with its key: every 5 minutes the new outdoor and indoor readings (without the marked spikes, under
- * fixed ids instead of the sensors' addresses), the forecast and, once a day, the outdoor summary of
+ * and with its key: every 5 minutes the new outdoor readings (without the marked spikes, under a fixed id
+ * instead of the sensor's address), the forecast and, once a day, the outdoor summary of
  * every finished day (lowest, highest, mean, as in the history view). After a pause up to a week of
  * readings is caught up a thousand rows a minute. The web app answers with the page's key, so Settings
  * can show the link. Off: the web app is told to stop showing the data. Delete: the web app removes it.
- * The diary is never sent.
+ * Indoor readings (build 138: removed) and the diary are never sent.
  */
 object WebShare {
     private const val EVERY = 5 * 60_000L
@@ -104,9 +104,9 @@ object WebShare {
         val rows = db.shareRows(from, CHUNK)
         val body = base(c)
             .put("build", try { Updater.installedBuild(c) } catch (e: Exception) { 0L })
-            .put("names", JSONObject().put(WebShareMath.OUT_ID, "Ulkona").put(WebShareMath.IN_ID, "Sisällä"))
+            .put("names", JSONObject().put(WebShareMath.OUT_ID, "Ulkona"))
             .put("rows", JSONArray().apply {
-                for (r in rows) put(JSONArray().put(r.ts / 1000).put(WebShareMath.roleId(r.role))
+                for (r in rows) if (r.role == Db.ROLE_OUT) put(JSONArray().put(r.ts / 1000).put(WebShareMath.OUT_ID)
                     .put(r.temp).put(r.hum).put(r.pres)
                     .put(r.volt ?: JSONObject.NULL).put(r.rssi ?: JSONObject.NULL))
             })

@@ -577,7 +577,7 @@ class SettingsActivity : PanelActivity() {
         webView.text = when {
             !Backup.configured(this) -> "Jako käyttää varmuuskopion verkkosovellusta. Anna ensin varmuuskopion asetukset."
             else -> buildString {
-                append(if (on) "Tabletin säätiedot näkyvät nettisivulla: nykyiset lukemat, historia ja ennuste. Ei paikkatietoja eikä päiväkirjaa."
+                append(if (on) "Ulkolämpötila näkyy nettisivulla: nykyinen lukema, historia ja ennuste. Sisälämpötilaa, paikkaa ja päiväkirjaa ei jaeta."
                 else "Jako on pois päältä: sivu ei näytä tabletin tietoja.")
                 val at = Prefs.webShareResultAt(this@SettingsActivity)
                 if (at > 0) append("\nViimeisin " + java.text.SimpleDateFormat("d.M. H.mm", Locale("fi", "FI")).format(java.util.Date(at)) +
@@ -605,7 +605,7 @@ class SettingsActivity : PanelActivity() {
         if (!Backup.configured(this)) return
         AlertDialog.Builder(this)
             .setTitle("Poistetaanko tiedot nettisivulta?")
-            .setMessage("Tabletin lukemat, historia ja ennuste poistetaan nettisivulta ja niiden Drive-kansiosta, ja jako lopetetaan. Tabletin omat tiedot ja varmuuskopiot säilyvät.")
+            .setMessage("Ulkolukemat, historia ja ennuste poistetaan nettisivulta ja niiden Drive-kansiosta, ja jako lopetetaan. Tabletin omat tiedot ja varmuuskopiot säilyvät.")
             .setPositiveButton("Poista") { _, _ ->
                 toast("Poistetaan…")
                 WebShare.delete(this) { _, msg -> runOnUiThread { toast(msg); refresh() } }

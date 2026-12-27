@@ -332,12 +332,12 @@ class Db private constructor(ctx: Context) :
 
     // ---- Sharing to the web page (WebShare) ----
 
-    /** Outdoor and indoor rows after [since] without the marked spikes, oldest first, at most [limit]. */
+    /** Outdoor rows after [since] without the marked spikes, oldest first, at most [limit]. Indoor never leaves the tablet. */
     @Synchronized
     fun shareRows(since: Long, limit: Int): List<ShareRow> {
         val out = ArrayList<ShareRow>()
         readableDatabase.rawQuery(
-            "SELECT ts, role, temp, hum, pres, volt, rssi FROM readings WHERE role IN (1, 2) AND ts > ? " +
+            "SELECT ts, role, temp, hum, pres, volt, rssi FROM readings WHERE role = 1 AND ts > ? " +
                 "AND temp IS NOT NULL AND hum IS NOT NULL AND pres IS NOT NULL AND spike IS NULL ORDER BY ts LIMIT ?",
             arrayOf(since.toString(), limit.toString())
         ).use { c ->

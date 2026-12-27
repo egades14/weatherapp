@@ -47,11 +47,12 @@ toistuva tunti pysyy yksiselitteisenä. Rivejä vain lisätään, ja sama aika j
 ### Tabletin jako sivulle (web-4, build 137)
 
 Tabletti lähettää samalla osoitteella ja avaimella kuin varmuuskopion (`KEY`) 5 minuutin välein uudet
-ulko- ja sisälukemat (ilman tabletin merkitsemiä virhehyppyjä), ennusteen ja kerran vuorokaudessa
+ulkolukemat (ilman tabletin merkitsemiä virhehyppyjä; sisälukemia ei buildista 138 alkaen lähetetä
+lainkaan), ennusteen ja kerran vuorokaudessa
 ulkolämpötilan yhteenvedon jokaisesta päättyneestä päivästä. Ne menevät alikansioon `sivu-tabletti`:
 päivätiedostot `mittaukset-VVVV-KK-PP.csv` kuten tallentajalla ja `yhteenveto.csv`
-(`paiva;alin;ylin;keskiarvo`, korvataan joka kerta). Anturien osoitteiden sijaan rivit käyttävät roolin
-kiinteää tunnusta (`00:00:00:00:00:01` ulkona, `…:02` sisällä), joten sarja jatkuu anturin vaihtuessa.
+(`paiva;alin;ylin;keskiarvo`, korvataan joka kerta). Ulkoanturin osoitteen sijaan rivit käyttävät kiinteää
+tunnusta `00:00:00:00:00:01`, joten sarja jatkuu anturin vaihtuessa.
 Sivu näyttää tabletin tiedot, kun jako on päällä (muuten tallentajan): 24 h ja 7 vrk päivätiedostoista,
 30 ja 365 vrk yhteenvedosta. Jos `VIEW_KEY` puuttuu, ensimmäinen jako luo sen. Vastauksessa on sivun
 avain, ja tabletti näyttää sivun linkin asetuksissa (Nettisivu). Tabletin "Lopeta jako" asettaa

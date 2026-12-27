@@ -2,7 +2,7 @@ package fi.lounassaa.app
 
 import java.time.LocalDate
 
-/** One reading for the web page: role 1 outdoor, 2 indoor. */
+/** One outdoor reading for the web page (role 1; indoor readings are never shared). */
 data class ShareRow(
     val ts: Long, val role: Int, val temp: Double, val hum: Double, val pres: Double,
     val volt: Double?, val rssi: Int?,
@@ -10,11 +10,8 @@ data class ShareRow(
 
 /** The web page share (WebShare): the pure, unit tested parts. */
 object WebShareMath {
-    /** Fixed ids in place of the sensors' addresses: the series stay whole when a sensor is changed. */
+    /** A fixed id in place of the outdoor sensor's address: the series stays whole when the sensor is changed. */
     const val OUT_ID = "00:00:00:00:00:01"
-    const val IN_ID = "00:00:00:00:00:02"
-
-    fun roleId(role: Int): String = if (role == Db.ROLE_IN) IN_ID else OUT_ID
 
     /** The web app's address with the page key: …/exec?k=KEY. */
     fun viewUrl(base: String, key: String): String {

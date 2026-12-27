@@ -19,12 +19,6 @@ class WebShareMathTest {
     }
 
     @Test
-    fun ids() {
-        assertEquals(WebShareMath.OUT_ID, WebShareMath.roleId(1))
-        assertEquals(WebShareMath.IN_ID, WebShareMath.roleId(2))
-    }
-
-    @Test
     fun startFrom() {
         val now = 1_000_000_000L
         assertEquals(now - 100, WebShareMath.startFrom(now - 100, now, 1000))
