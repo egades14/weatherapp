@@ -81,7 +81,8 @@ käy), ja pääsyn Apps Script -projektiin, joka nyt vastaanottaa tabletin varmu
    Manage deployments → Edit → Version: New version → Deploy). Osoite
    (`…/exec`) pysyy samana, joten tabletin asetuksiin ei tarvitse koskea.
 7. Avaa selaimessa verkkosovelluksen osoite ja perään `?k=` ja sivun avain. Sivulla pitäisi lukea
-   ”Tallentaja ei ole vielä lähettänyt lukemia”.
+   ”Lukemia ei ole vielä lähetetty”, tai siinä näkyvät tabletin tiedot, jos tabletin jako on päällä
+   (build 137, ks. [web/README.md](../web/README.md)).
 8. Tarkista tabletilta, että varmuuskopio toimii edelleen (Asetukset → Varmuuskopioi nyt).
 
 Vaihtoehto käsin liittämiselle on [clasp](https://github.com/google/clasp): kansioon `web` tiedosto
