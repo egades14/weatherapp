@@ -202,7 +202,7 @@ class NightReceiver : BroadcastReceiver() {
                             Night.lock(c, "yöjakso alkoi")
                         }
                         else -> {
-                            db.logEvent("yö_siirretty", "tabletti käytössä, uusi yritys 5 min")
+                            db.logEvent("yö_siirretty", "sääasema käytössä, uusi yritys 5 min")
                             Night.recheckLater(c)
                         }
                     }

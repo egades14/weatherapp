@@ -3,6 +3,10 @@
 Sovellus on Sääasema (aiemmin Lounassää). Paketin nimi `fi.lounassaa.app` ja repo pysyvät ennallaan, koska
 paketin vaihto tekisi uuden sovelluksen ilman dataa ja päivityksiä.
 
+Käyttöliittymässä ja nettisivulla laitteesta puhutaan sääasemana, ei tablettina, koska asema voi olla
+muukin kuin tabletti. Sisäiset nimet (esim. Drive-kansio `sivu-tabletti`, tietojen `source: 'tabletti'`)
+pysyvät, jotta tallennettu data löytyy.
+
 Nämä säännöt koskevat jokaista muutosta tässä repossa, myös ajastettuja tehtäviä. Repo, sen
 historia, julkaisut, APK, firmware ja GitHub Pages ovat julkisia.
 

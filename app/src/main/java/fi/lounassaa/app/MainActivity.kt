@@ -226,7 +226,7 @@ class MainActivity : PanelActivity() {
                     .setTitle("Näytönsäästäjä ei käynnistynyt")
                     .setMessage(
                         "Tämä laite ei salli sovelluksen käynnistää näytönsäästäjää. Se käynnistyy itsestään, " +
-                            "kun tabletti on laturissa ja näytön aikakatkaisu umpeutuu. Testaa se asetuksista: " +
+                            "kun sääasema on laturissa ja näytön aikakatkaisu umpeutuu. Testaa se asetuksista: " +
                             "Näyttö → Näytönsäästäjä → Esikatsele."
                     )
                     .setPositiveButton("Avaa asetukset") { _, _ -> openDreamSettings() }

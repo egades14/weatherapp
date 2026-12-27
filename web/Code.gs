@@ -29,7 +29,7 @@
  * alaviivaan. Muuta VERSION-merkintää jokaisen muutoksen yhteydessä.
  */
 
-var VERSION = 'web-6';
+var VERSION = 'web-7';
 var RECORDER_FOLDER = 'tallentaja';
 var SHARE_FOLDER = 'sivu-tabletti';
 var SUMMARY_FILE = 'yhteenveto.csv';
@@ -145,7 +145,7 @@ function tarkistaAsetukset() {
   } catch (err) {
     out.push('VIRHE: FOLDER_ID puuttuu tai kansiota ei voi avata (' + err + ')');
   }
-  out.push('KEY (tabletti): ' + (props.getProperty('KEY') ? 'asetettu' : 'puuttuu'));
+  out.push('KEY (sääasema): ' + (props.getProperty('KEY') ? 'asetettu' : 'puuttuu'));
   ['RECORDER_KEY', 'VIEW_KEY'].forEach(function (name) {
     var v = props.getProperty(name);
     out.push(name + ': ' + (v && v.length >= MIN_KEY_LENGTH ? 'asetettu' : 'puuttuu tai liian lyhyt: suorita luoAvaimet'));
@@ -155,7 +155,7 @@ function tarkistaAsetukset() {
   var st = parseJson_(props.getProperty('RECORDER_STATUS'));
   out.push('Tallentajan viimeisin yhteys: ' + (st ? formatLocal_(st.received) + ', ' + st.fw : 'ei vielä'));
   var sh = parseJson_(props.getProperty('SHARE_STATUS'));
-  out.push('Tabletin jako: ' + (props.getProperty('SHARE_OFF') === '1' ? 'pois päältä' :
+  out.push('Sääaseman jako: ' + (props.getProperty('SHARE_OFF') === '1' ? 'pois päältä' :
     sh ? 'viimeksi ' + formatLocal_(sh.received) + ', build ' + sh.build : 'ei vielä'));
   console.log(out.join('\n'));
 }
@@ -166,7 +166,7 @@ function handleBackup_(req, props) {
   if (!keyMatches_(req.key, props.getProperty('KEY'), 1)) return { ok: false, error: 'väärä avain' };
   var name = String(req.name || '');
   if (!/^[\w.\-äöåÄÖÅ]{1,80}$/.test(name)) return { ok: false, error: 'kelvoton nimi' };
-  var device = String(req.device || 'tabletti').replace(/[^\w\-äöåÄÖÅ ]/g, '').slice(0, 40) || 'tabletti';
+  var device = String(req.device || 'sääasema').replace(/[^\w\-äöåÄÖÅ ]/g, '').slice(0, 40) || 'sääasema';
 
   var root = DriveApp.getFolderById(props.getProperty('FOLDER_ID'));
   var folder = subfolder_(root, device);

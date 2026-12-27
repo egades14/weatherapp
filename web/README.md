@@ -98,7 +98,7 @@ Jos tabletti paikkaa jo lähetetyn päivän aukon anturin omasta muistista, päi
 tiedostona `mittaukset-VVVV-KK-PP-paikkaus.csv` (samat sarakkeet, jännite ja signaali tyhjinä). Se korvataan,
 jos samaan päivään tulee myöhemmin lisää, joten siinä ovat aina kaikki päivän paikatut rivit.
 Ensimmäisellä kerralla lähetetään enintään 30 edellistä päivää, 14 päivää kerrallaan.
-Tiedostot menevät kansion alikansioon, jonka nimi on tabletin asetuksissa (oletus "tabletti").
+Tiedostot menevät kansion alikansioon, jonka nimi on tabletin asetuksissa (oletus "sääasema"; ennen buildia 142 "tabletti").
 
 ### Käyttöönotto
 

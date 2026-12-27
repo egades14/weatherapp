@@ -599,8 +599,8 @@ var LQ = (function () {
     var html = '<header><h1>Sääasema</h1><span class="small muted">' +
       (error ? '<span class="bad">' + esc(error) + '</span>' : 'päivitetty klo ' + clock(refreshed)) + '</span></header>';
     var latest = latestTime(data);
-    if (!latest) html += '<div class="warn">Tabletti ei ole vielä lähettänyt lukemia.</div>';
-    else if (data.now - latest > STALE_S) html += '<div class="warn">Uusin lukema on ' + esc(ago(data.now - latest)) + '. Tabletti ei ole lähettänyt lukemia.</div>';
+    if (!latest) html += '<div class="warn">Sääasema ei ole vielä lähettänyt lukemia.</div>';
+    else if (data.now - latest > STALE_S) html += '<div class="warn">Uusin lukema on ' + esc(ago(data.now - latest)) + '. Sääasema ei ole lähettänyt lukemia.</div>';
     html += outdoorCard(data, list);
     html += warningsCard(data);
     if (data.panel && data.panel.chart) {
@@ -674,7 +674,7 @@ var LQ = (function () {
         (typeof l.rssi === 'number' ? ', signaali ' + num(l.rssi, 0) + '\u00a0dBm' : ''), low);
     });
     var unnamed = list.some(function (sn) { return sn.name === sn.mac; });
-    return '<section class="card"><h2>' + (tablet ? 'Tabletti' : 'Tallentaja') + '</h2><dl>' + rows.join('') + '</dl>' +
+    return '<section class="card"><h2>' + (tablet ? 'Sääasema' : 'Tallentaja') + '</h2><dl>' + rows.join('') + '</dl>' +
       (unnamed && !tablet ? '<p class="small muted">Anturit saa nimettyä skriptin TAGS-ominaisuudella.</p>' : '') + '</section>';
   }
 
@@ -683,7 +683,7 @@ var LQ = (function () {
     var html = '<header><h1>Sääasema</h1><span class="small muted">' +
       (error ? '<span class="bad">' + esc(error) + '</span>' : 'päivitetty klo ' + clock(refreshed)) + '</span></header>';
     if (!data.source) {
-      html += '<div class="warn">' + (data.shareOff ? 'Tabletin tietoja ei jaeta tällä hetkellä.' : 'Lukemia ei ole vielä lähetetty.') + '</div>';
+      html += '<div class="warn">' + (data.shareOff ? 'Sääaseman tietoja ei jaeta tällä hetkellä.' : 'Lukemia ei ole vielä lähetetty.') + '</div>';
       html += '<footer class="small muted">' + esc(data.version) + '</footer>';
       return html;
     }

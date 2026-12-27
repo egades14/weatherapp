@@ -151,7 +151,7 @@ class SettingsActivity : PanelActivity() {
         webToggle = button("Lopeta jako") {
             val on = !Prefs.webShare(this)
             WebShare.setEnabled(this, on)
-            toast(if (on) "Jako nettisivulle on päällä" else "Jako lopetettu: sivu ei enää näytä tabletin tietoja")
+            toast(if (on) "Jako nettisivulle on päällä" else "Jako lopetettu: sivu ei enää näytä sääaseman tietoja")
             refresh()
         }
         web.addView(actions(
@@ -232,7 +232,7 @@ class SettingsActivity : PanelActivity() {
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Tallenna") { _, _ ->
                 Prefs.setBackup(this, url.text.toString().trim(), key.text.toString().trim(),
-                    dev.text.toString().trim().ifEmpty { "tabletti" })
+                    dev.text.toString().trim().ifEmpty { "sääasema" })
                 Db.get(this).logEvent("varmuuskopio_asetettu", Prefs.backupDevice(this))
                 refresh()
             }
@@ -578,7 +578,7 @@ class SettingsActivity : PanelActivity() {
             !Backup.configured(this) -> "Jako käyttää varmuuskopion verkkosovellusta. Anna ensin varmuuskopion asetukset."
             else -> buildString {
                 append(if (on) "Ulkolämpötila näkyy nettisivulla: nykyinen lukema, historia ja ennuste. Sisälämpötilaa, paikkaa ja päiväkirjaa ei jaeta."
-                else "Jako on pois päältä: sivu ei näytä tabletin tietoja.")
+                else "Jako on pois päältä: sivu ei näytä sääaseman tietoja.")
                 val at = Prefs.webShareResultAt(this@SettingsActivity)
                 if (at > 0) append("\nViimeisin " + java.text.SimpleDateFormat("d.M. H.mm", Locale("fi", "FI")).format(java.util.Date(at)) +
                     ": " + Prefs.webShareResult(this@SettingsActivity))
@@ -605,7 +605,7 @@ class SettingsActivity : PanelActivity() {
         if (!Backup.configured(this)) return
         AlertDialog.Builder(this)
             .setTitle("Poistetaanko tiedot nettisivulta?")
-            .setMessage("Ulkolukemat, historia ja ennuste poistetaan nettisivulta ja niiden Drive-kansiosta, ja jako lopetetaan. Tabletin omat tiedot ja varmuuskopiot säilyvät.")
+            .setMessage("Ulkolukemat, historia ja ennuste poistetaan nettisivulta ja niiden Drive-kansiosta, ja jako lopetetaan. Sääaseman omat tiedot ja varmuuskopiot säilyvät.")
             .setPositiveButton("Poista") { _, _ ->
                 toast("Poistetaan…")
                 WebShare.delete(this) { _, msg -> runOnUiThread { toast(msg); refresh() } }

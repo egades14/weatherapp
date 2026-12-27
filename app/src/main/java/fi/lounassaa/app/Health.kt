@@ -68,7 +68,7 @@ object Health {
         // The tablet's own battery first: when it runs out, everything else stops too
         deviceBattery(c)?.let { (pct, charging) ->
             if (deviceBatteryLow(pct, charging)) {
-                out += Notice("Akku $pct %", "Tabletin akku on vähissä. Kytke tabletti laturiin, niin mittaukset jatkuvat.", battery = true)
+                out += Notice("Akku $pct %", "Sääaseman akku on vähissä. Kytke sääasema laturiin, niin mittaukset jatkuvat.", battery = true)
             }
         }
         val running = ScanService.running

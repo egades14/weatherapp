@@ -145,7 +145,7 @@ test('recorder page: warnings, sensors, charts and status; no forecast card', ()
   assert.ok(!L.page(tricky, L.sensors(tricky), NOW, '').includes('<img'));
   // Nothing shared
   html = L.page({ version: 'web-6', now: NOW, days: 1, source: null, shareOff: true }, [], NOW, '');
-  assert.ok(html.includes('Tabletin tietoja ei jaeta tällä hetkellä.'));
+  assert.ok(html.includes('Sääaseman tietoja ei jaeta tällä hetkellä.'));
 });
 
 const ULKO = '00:00:00:00:00:01';
@@ -199,7 +199,7 @@ test('tablet page: outdoor values, warnings, the 48 h chart and the history; no 
     'Ensi yö ennuste', '−20,0 °C', 'klo 04', 'Päivän ylin', 'Ennuste nyt', '0,4 mm/h lunta', 'Lunta nyt, päättyy',
     '<h2>Säävaroitukset</h2>', 'Liukkausvaroitus', 'Tuulivaroitus pe 00.00 alkaen', 'taso oranssi',
     '<h2>Lämpötila</h2>', 'data-kind="main"', '<h2>Historia</h2>', 'data-kind="hist"', '4.12.–10.12.2026',
-    'data-range="7" aria-pressed="true"', 'min="2026-11-30"', 'max="2026-12-10"', '<h2>Tabletti</h2>', 'build 141']) {
+    'data-range="7" aria-pressed="true"', 'min="2026-11-30"', 'max="2026-12-10"', '<h2>Sääasema</h2>', 'build 141']) {
     assert.ok(html.replace(/\u00a0/g, ' ').replace(/\u202f/g, ' ').includes(s), s);
   }
   assert.ok(!html.includes('Vanha'));

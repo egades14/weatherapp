@@ -90,7 +90,7 @@ object Prefs {
     // Backup to Google Drive through an Apps Script web app; address and secret only on the tablet
     fun backupUrl(c: Context): String = sp(c).getString("backupUrl", "") ?: ""
     fun backupKey(c: Context): String = sp(c).getString("backupKey", "") ?: ""
-    fun backupDevice(c: Context): String = sp(c).getString("backupDevice", "tabletti") ?: "tabletti"
+    fun backupDevice(c: Context): String = sp(c).getString("backupDevice", "sääasema") ?: "sääasema"
     fun setBackup(c: Context, url: String, key: String, device: String) =
         sp(c).edit().putString("backupUrl", url).putString("backupKey", key).putString("backupDevice", device).apply()
     /** Last finished day (epoch day) whose files have been sent; 0 = none yet. */
