@@ -12,15 +12,17 @@ import java.util.concurrent.Executors
  * The tablet's weather on the web page (build 137), through the same Apps Script web app as the backup
  * and with its key: every 5 minutes the new outdoor readings (without the marked spikes, under a fixed id
  * instead of the sensor's address), the forecast and, once a day, the outdoor summary of
- * every finished day (lowest, highest, mean, as in the history view). After a pause up to a week of
- * readings is caught up a thousand rows a minute. The web app answers with the page's key, so Settings
+ * every finished day (lowest, highest, mean, as in the history view). After a pause up to 10 days of
+ * readings is caught up a thousand rows a minute, and once a day the last 10 days are sent again
+ * (build 139), so rows filled in later from a sensor's memory reach the page too. The web app answers with the page's key, so Settings
  * can show the link. Off: the web app is told to stop showing the data. Delete: the web app removes it.
  * Indoor readings (build 138: removed) and the diary are never sent.
  */
 object WebShare {
     private const val EVERY = 5 * 60_000L
     private const val RETRY = 10 * 60_000L
-    private const val BACK = 7 * 86_400_000L
+    /** How far back is sent: after a pause, and again once a day. A RuuviTag keeps about 10 days in memory. */
+    private const val BACK = 10 * 86_400_000L
     private const val CHUNK = 1000
     private val exec = Executors.newSingleThreadExecutor()
     @Volatile var busy = false
@@ -119,9 +121,9 @@ object WebShare {
         backlog = rows.size >= CHUNK
         if (withSummary) {
             Prefs.setWebSummaryDay(c, today)
-            // Once a day the last two days again: rows filled in from the sensors' memory get there too
-            // (the web app skips the rows it already has)
-            Prefs.setWebShareSent(c, minOf(Prefs.webShareSent(c), now - 2 * 86_400_000L))
+            // Once a day the last 10 days again (as long as a RuuviTag's memory): rows filled in from the
+            // sensors' memory get there too (the web app skips the rows it already has)
+            Prefs.setWebShareSent(c, minOf(Prefs.webShareSent(c), now - BACK))
             backlog = true
         }
         val view = res.optString("view", "")
