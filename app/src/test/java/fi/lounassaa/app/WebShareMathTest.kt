@@ -58,18 +58,6 @@ class WebShareMathTest {
     }
 
     @Test
-    fun nightWindow() {
-        val (a, b, l) = WebShareMath.nightWindow(at("2026-12-10T07:30"), hki)
-        assertEquals(at("2026-12-09T18:00"), a)
-        assertEquals(at("2026-12-10T07:30"), b)
-        assertEquals("Tämä yö alin", l)
-        val (c, d, m) = WebShareMath.nightWindow(at("2026-12-10T15:00"), hki)
-        assertEquals(at("2026-12-09T18:00"), c)
-        assertEquals(at("2026-12-10T09:00"), d)
-        assertEquals("Viime yö alin", m)
-    }
-
-    @Test
     fun hoursFrom() {
         val h = WebShareMath.HOUR
         val t = at("2026-12-10T10:00")

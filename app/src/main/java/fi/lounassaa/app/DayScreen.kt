@@ -1360,20 +1360,20 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         indoorChart?.data = cd
 
         // The same window the web page gets (WebShare)
-        val (nFrom, nTo, nightLabel) = WebShareMath.nightWindow(now)
+        val (nFrom, nTo, nightLabel) = NightHours.measured(now)
         lastNightLabel?.text = nightLabel
         val low = db.roleTemps(Db.ROLE_OUT, nFrom, nTo).minByOrNull { it.second }
         if (low != null) {
             lastNightValue.text = deg(low.second)
-            lastNightDetail.text = "klo ${hhmm.format(Date(low.first))}"
+            lastNightDetail.text = "klo ${hhmm.format(Date(low.first))} · ${NightHours.TEXT}"
         } else {
             lastNightValue.text = "–"
-            lastNightDetail.text = "ei mittauksia"
+            lastNightDetail.text = "ei mittauksia · ${NightHours.TEXT}"
         }
 
         val nm = Weather.nightMin(fc, now)
         nightValue?.text = nm?.let { deg(it.temp) } ?: "–"
-        nightDetail?.text = nm?.let { "klo ${SimpleDateFormat("HH", FI).format(Date(it.ts))}" } ?: "ei ennustetta"
+        nightDetail?.text = (nm?.let { "klo ${SimpleDateFormat("HH", FI).format(Date(it.ts))}" } ?: "ei ennustetta") + " · ${NightHours.TEXT}"
 
         val dayMax = db.roleTemps(Db.ROLE_OUT, at(now, 0, 0), now).maxByOrNull { it.second }
         val line = android.text.SpannableStringBuilder()

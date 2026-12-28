@@ -158,7 +158,7 @@ function tabletPanel() {
   const past = [];
   for (let t = NOW - 86400; t < NOW; t += 3600) past.push([t, -11]);
   return {
-    t: NOW, received: NOW,
+    t: NOW, received: NOW, nightHours: 'yö 22–07',
     night: { label: 'Viime yö alin', temp: -18.23, t: NOW - 50000 },
     nightFc: { temp: -20, t: NOW + 6 * 3600 },
     dayMax: { temp: -9.5, t: NOW - 20000 },
@@ -195,8 +195,8 @@ test('tablet page: outdoor values, warnings, the 48 h chart and the history; no 
   const d = tabletData();
   const list = L.sensors(d);
   const html = L.page(d, list, NOW, '');
-  for (const s of ['<h2>Ulkona</h2>', '−12,4 °C', '85 % · 1 003 hPa', 'Viime yö alin', '−18,2 °C', 'klo 08.06',
-    'Ensi yö ennuste', '−20,0 °C', 'klo 04', 'Päivän ylin', 'Ennuste nyt', '0,4 mm/h lunta', 'Lunta nyt, päättyy',
+  for (const s of ['<h2>Ulkona</h2>', '−12,4 °C', '85 % · 1 003 hPa', 'Viime yö alin', '−18,2 °C', 'klo 08.06 · yö 22–07',
+    'Ensi yö ennuste', '−20,0 °C', 'klo 04 · yö 22–07', 'Päivän ylin', 'Ennuste nyt', '0,4 mm/h lunta', 'Lunta nyt, päättyy',
     '<h2>Säävaroitukset</h2>', 'Liukkausvaroitus', 'Tuulivaroitus pe 00.00 alkaen', 'taso oranssi',
     '<h2>Lämpötila</h2>', 'data-kind="main"', '<h2>Historia</h2>', 'data-kind="hist"', '4.12.–10.12.2026',
     'data-range="7" aria-pressed="true"', 'min="2026-11-30"', 'max="2026-12-10"', '<h2>Sääasema</h2>', 'build 141']) {

@@ -1,8 +1,6 @@
 package fi.lounassaa.app
 
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 
 /** One outdoor reading for the web page (role 1; indoor readings are never shared). */
 data class ShareRow(
@@ -57,18 +55,6 @@ object WebShareMath {
     fun thin(points: List<Pair<Long, Double>>, stepMs: Long): List<Pair<Long, Double>> =
         points.groupBy { it.first / stepMs }.toSortedMap()
             .map { (b, ps) -> b * stepMs + stepMs / 2 to ps.sumOf { it.second } / ps.size }
-
-    /**
-     * The night whose lowest the day view shows: before 09 the night going on (18 yesterday → now,
-     * "Tämä yö alin"), from 09 on the night that ended (18 yesterday → 09 today, "Viime yö alin").
-     */
-    fun nightWindow(now: Long, zone: ZoneId = ZoneId.systemDefault()): Triple<Long, Long, String> {
-        val t = Instant.ofEpochMilli(now).atZone(zone)
-        val day = t.toLocalDate()
-        val from = day.minusDays(1).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
-        return if (t.hour < 9) Triple(from, now, "Tämä yö alin")
-        else Triple(from, day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), "Viime yö alin")
-    }
 
     /**
      * Where the hourly history continues: from the first measured hour at first, later a few hours before

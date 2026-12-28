@@ -197,7 +197,9 @@ object WebShare {
         val past = if (place) db.pastForecast(start, now, lat, lon) else emptyList()
         val out = JSONObject().put("t", now / 1000)
 
-        val (nFrom, nTo, nLabel) = WebShareMath.nightWindow(now, zone)
+        // The night's hours go with the values, so the page notes them as the app does
+        val (nFrom, nTo, nLabel) = NightHours.measured(now, zone)
+        out.put("nightHours", NightHours.TEXT)
         db.roleTemps(Db.ROLE_OUT, nFrom, nTo).minByOrNull { it.second }?.let {
             out.put("night", JSONObject().put("label", nLabel).put("temp", num(it.second)).put("t", it.first / 1000))
         } ?: out.put("night", JSONObject().put("label", nLabel))

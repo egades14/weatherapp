@@ -6,7 +6,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.time.Instant
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -166,20 +165,9 @@ object Weather {
         }
     }
 
-    /** Lowest forecast temperature for the coming night (18–09, or the rest of the current night). */
+    /** Lowest forecast temperature for the coming night, or the rest of the current one (NightHours, 22–07). */
     fun nightMin(fc: List<FcPoint>, now: Long): FcPoint? {
-        val cal = Calendar.getInstance().apply { timeInMillis = now }
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        fun at(dayOffset: Int, h: Int): Long = Calendar.getInstance().apply {
-            timeInMillis = now
-            add(Calendar.DAY_OF_YEAR, dayOffset)
-            set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val (from, to) = when {
-            hour < 9 -> now to at(0, 9)
-            hour >= 18 -> now to at(1, 9)
-            else -> at(0, 18) to at(1, 9)
-        }
+        val (from, to) = NightHours.coming(now)
         return fc.filter { it.ts in from..to }.minByOrNull { it.temp }
     }
 

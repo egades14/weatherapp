@@ -29,7 +29,7 @@
  * alaviivaan. Muuta VERSION-merkintää jokaisen muutoksen yhteydessä.
  */
 
-var VERSION = 'web-7';
+var VERSION = 'web-8';
 var RECORDER_FOLDER = 'tallentaja';
 var SHARE_FOLDER = 'sivu-tabletti';
 var SUMMARY_FILE = 'yhteenveto.csv';
@@ -415,6 +415,8 @@ function checkPanel_(p, now) {
   if (!p || typeof p !== 'object' || Array.isArray(p) || !isInt_(p.t) || Math.abs(p.t - now) > 86400) return null;
   var T = function (v) { return inRange_(v, LIMITS.tempMinC, LIMITS.tempMaxC); };
   var out = { t: p.t };
+  // The night's hours as the tablet notes them (build 143: "yö 22–07")
+  if (/^yö \d{1,2}–\d{1,2}$/.test(p.nightHours || '')) out.nightHours = p.nightHours;
   if (p.night && typeof p.night === 'object') {
     out.night = { label: text_(p.night.label, 30) };
     if (T(p.night.temp) && isInt_(p.night.t)) { out.night.temp = r2_(p.night.temp); out.night.t = p.night.t; }

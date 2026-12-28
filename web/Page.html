@@ -429,9 +429,11 @@ var LQ = (function () {
     html += '</div>';
     if (data.panel) {
       var n = p.night || {};
+      // The night's hours as the app notes them in the tiles
+      var hours = p.nightHours ? ' · ' + esc(p.nightHours) : '';
       html += '<div class="tiles">' +
-        tile(n.label || 'Viime yö alin', n.temp != null ? temp(n.temp) : '–', n.temp != null ? 'klo ' + clock(n.t) : 'ei mittauksia') +
-        tile('Ensi yö ennuste', p.nightFc ? temp(p.nightFc.temp) : '–', p.nightFc ? 'klo ' + String(hourOf(p.nightFc.t)).padStart(2, '0') : 'ei ennustetta') +
+        tile(n.label || 'Viime yö alin', n.temp != null ? temp(n.temp) : '–', (n.temp != null ? 'klo ' + clock(n.t) : 'ei mittauksia') + hours) +
+        tile('Ensi yö ennuste', p.nightFc ? temp(p.nightFc.temp) : '–', (p.nightFc ? 'klo ' + String(hourOf(p.nightFc.t)).padStart(2, '0') : 'ei ennustetta') + hours) +
         tile('Päivän ylin', p.dayMax ? temp(p.dayMax.temp) : '–', p.dayMax ? 'klo ' + clock(p.dayMax.t) : 'ei mittauksia') +
         tile('Ennuste nyt', p.fcNow != null ? temp(p.fcNow) : '–', p.precipNow ? esc(p.precipNow.text) : '', p.precipNow && p.precipNow.wet ? 'wet' : 'muted') +
         '</div>';

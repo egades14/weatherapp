@@ -101,7 +101,7 @@ test('readings go to Finnish day files, sorted and without duplicates', () => {
   const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
   const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
   let res = post(env.gs, readings(rows));
-  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-7' });
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-8' });
 
   const folder = env.root.folder('tallentaja');
   assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
@@ -181,7 +181,7 @@ test('wrong key, unknown format, missing key and a busy lock are refused without
   const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
   assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
   const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
-  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-7' });
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-8' });
 });
 
 test('tablet backups work as before', () => {
@@ -215,7 +215,7 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
 
   const day = plain(env.gs.pageData(VIEW, 1));
-  assert.equal(day.version, 'web-7');
+  assert.equal(day.version, 'web-8');
   assert.equal(day.step, 300);
   assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
   assert.ok(day.series[IN].every((p) => p[1] === 21));
@@ -346,6 +346,7 @@ test('the tablet shares rows, names and summary; the page shows them', () => {
 function panel(extra = {}) {
   return Object.assign({
     t: NOW,
+    nightHours: 'yö 22–07',
     night: { label: 'Viime yö alin', temp: -18.234, t: NOW - 50000 },
     nightFc: { temp: -20, t: NOW + 6 * 3600 },
     dayMax: { temp: -9.5, t: NOW - 20000 },
@@ -395,11 +396,15 @@ test('the panel and the hourly history reach the page, kept to known fields', ()
   assert.equal(p.received, NOW);
   assert.equal(p.place, undefined);
   assert.equal(p.night.temp, -18.23);
+  assert.equal(p.nightHours, 'yö 22–07');
+  assert.equal(plain(env.gs.pageData(VIEW, 1)).panel.nightHours, 'yö 22–07');
   assert.equal(p.precipNow.wet, true);
   assert.deepEqual(p.chart.measured, [[NOW - 600, -12.5], [NOW - 300, -12.4]]);
   assert.deepEqual(p.chart.forecast, [[NOW, -12, 0.4, 'snow'], [NOW + 3600, -13, null, 'rain']]);
   assert.deepEqual(p.warnings, [{ event: 'Liukkausvaroitus', level: 'yellow', onset: NOW - 3600, expires: NOW + 86400 }]);
   assert.equal(post(env.gs, share({ rows: [], panel: panel({ t: NOW - 3 * 86400 }) })).panel, false);
+  post(env.gs, share({ rows: [], panel: panel({ nightHours: '<b>yö</b>' }) }));
+  assert.equal(plain(env.gs.pageData(VIEW, 1)).panel.nightHours, undefined);
 
   // Short range: hours where the day files have nothing, hourly rain bars
   let h = plain(env.gs.pageData(VIEW, 1, '2026-11-30', '2026-12-01')).history;
@@ -430,7 +435,7 @@ test('the share refuses a wrong key and a bad summary, and off and delete hide i
   assert.equal(plain(env.gs.pageData(VIEW, 1)).source, 'tabletti');
 
   // Off: the page goes back to the recorder, and the tablet's data stays
-  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-7' });
+  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-8' });
   let d = plain(env.gs.pageData(VIEW, 7));
   assert.equal(d.source, 'tallentaja');
   assert.equal(d.shareOff, true);
