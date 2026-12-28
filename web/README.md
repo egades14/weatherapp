@@ -28,6 +28,8 @@ Koodi oli aiemmin kansiossa `backup/` nimellä `apps-script.gs`.
 | `VIEW_KEY` | `luoAvaimet` | sivun avain; sivun osoite on verkkosovelluksen osoite ja perään `?k=` ja avain |
 | `TAGS` | sinä, valinnainen | anturien nimet JSONina, esimerkiksi `{"C2:3A:1B:00:11:22": "Ulkona"}` |
 | `LATEST`, `RECORDER_STATUS`, `FORECAST` | skripti | uusimmat lukemat, tallentajan tila ja ennuste |
+| `FEEDBACK_FILE_ID` | sinä | palautetiedoston tunnus (Driven tiedosto `Sääasema-palaute.txt`) |
+| `FEEDBACK_COUNT` | skripti | päivän palautteiden määrä (enintään 30 päivässä) |
 
 Editorin Suorita-valikossa on kaksi apufunktiota: `luoAvaimet` luo puuttuvat avaimet ja näyttää ne
 suorituslokissa, ja `tarkistaAsetukset` tarkistaa asetukset ja luo tallentajan kansion.
@@ -37,6 +39,15 @@ suorituslokissa, ja `tarkistaAsetukset` tarkistaa asetukset ja luo tallentajan k
 Kotitallentajan käyttöönotto ja skriptin päivitys: [esp32/README.md](../esp32/README.md#käyttöönotto),
 kohta 3. Päivitä aina sekä `Code.gs` että `Page.html` ja tee käyttöönotosta uusi versio, jolloin osoite
 pysyy samana. Sivun alareunassa näkyy käytössä oleva versio (`VERSION`).
+
+### Palaute (web-9, build 144)
+
+Sääaseman asetusten Palaute-osiosta ja sivun alalaidasta voi kirjoittaa palautetta (enintään 2000
+merkkiä). Asema lähettää sen varmuuskopion avaimella (`action: "feedback"`, kirjoitusaika mukana; ilman
+yhteyttä palaute odottaa asemalla ja lähtee myöhemmin), sivu kutsuu `palaute(sivun avain, teksti)`.
+Skripti lisää palautteen tiedoston `FEEDBACK_FILE_ID` loppuun: aika ja lähde (`sääasema build N` tai
+`nettisivu`) omalle rivilleen ja teksti sisennettynä sen alle. Tiedosto on luotu Clauden Google Drive
+-yhteydellä, jotta Claude voi lukea sen; sen tunnus ei kuulu repoon.
 
 ### Kotitallentajan tiedostot
 

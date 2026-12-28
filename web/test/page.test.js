@@ -273,3 +273,11 @@ test('history: ticks, rain scale, daily band and values', () => {
   const none = L.historyChart(Object.assign({}, daily, { points: [], rain: [] }), 400);
   assert.match(none.svg, /Ei mittauksia tältä ajalta/);
 });
+
+test('the page has the feedback form outside the re-rendered part', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'Page.html'), 'utf8');
+  const app = html.indexOf('<main id="app">'), box = html.indexOf('id="fb-box"');
+  assert.ok(app > 0 && box > app);
+  assert.match(html, /maxlength="2000"/);
+  assert.match(html, /\.palaute\(key, text\)/);
+});

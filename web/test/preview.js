@@ -98,6 +98,7 @@ const stub = '<script>(function () {\n' +
   '    return {\n' +
   '      withSuccessHandler: function (f) { return runner(f); },\n' +
   '      withFailureHandler: function () { return this; },\n' +
+  '      palaute: function () { setTimeout(function () { ok({ ok: true }); }, 50); },\n' +
   '      pageData: function (k, d, a) {\n' +
   '        var n = a === "2026-11-11" ? 30 : a === "2025-12-11" ? 365 : a ? 7 : d;\n' +
   '        setTimeout(function () { ok(DATA[n]); }, 50);\n' +

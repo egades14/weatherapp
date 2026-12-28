@@ -45,7 +45,7 @@ test('only the intended functions are callable from the page', () => {
   const open = Object.keys(gs)
     .filter((k) => typeof gs[k] === 'function' && !k.endsWith('_') && !services.includes(k))
     .sort();
-  assert.deepEqual(open, ['doGet', 'doPost', 'luoAvaimet', 'pageData', 'tarkistaAsetukset']);
+  assert.deepEqual(open, ['doGet', 'doPost', 'luoAvaimet', 'pageData', 'palaute', 'tarkistaAsetukset']);
 });
 
 test('Finnish time, summer time changes and day boundaries', () => {
@@ -101,7 +101,7 @@ test('readings go to Finnish day files, sorted and without duplicates', () => {
   const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
   const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
   let res = post(env.gs, readings(rows));
-  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-8' });
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-9' });
 
   const folder = env.root.folder('tallentaja');
   assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
@@ -181,7 +181,7 @@ test('wrong key, unknown format, missing key and a busy lock are refused without
   const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
   assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
   const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
-  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-8' });
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-9' });
 });
 
 test('tablet backups work as before', () => {
@@ -215,7 +215,7 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
 
   const day = plain(env.gs.pageData(VIEW, 1));
-  assert.equal(day.version, 'web-8');
+  assert.equal(day.version, 'web-9');
   assert.equal(day.step, 300);
   assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
   assert.ok(day.series[IN].every((p) => p[1] === 21));
@@ -435,7 +435,7 @@ test('the share refuses a wrong key and a bad summary, and off and delete hide i
   assert.equal(plain(env.gs.pageData(VIEW, 1)).source, 'tabletti');
 
   // Off: the page goes back to the recorder, and the tablet's data stays
-  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-8' });
+  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-9' });
   let d = plain(env.gs.pageData(VIEW, 7));
   assert.equal(d.source, 'tallentaja');
   assert.equal(d.shareOff, true);
@@ -459,4 +459,28 @@ test('the recorder still needs the battery voltage', () => {
   const { gs } = load();
   assert.equal(plain(gs.checkRows_([[NOW, OUT, 1, 50, 1000, null, -70]], NOW)).invalid, 1);
   assert.equal(plain(gs.checkRows_([[NOW, OUT, 1, 50, 1000, null, -70]], NOW, true)).valid.length, 1);
+});
+
+test('feedback from the station and the page goes to the end of the feedback file', () => {
+  const env = load({ props: { FOLDER_ID: 'root-id', KEY, VIEW_KEY: VIEW, FEEDBACK_FILE_ID: 'fb' }, now: NOW });
+  env.files.fb = new env.FakeFile('Sääasema-palaute.txt', 'Otsikko\n', 'text/plain');
+  assert.deepEqual(post(env.gs, { action: 'feedback', key: KEY, build: 144, t: NOW - 3600, text: ' Hieno!\r\nToinen rivi ' }), { ok: true, version: 'web-9' });
+  assert.equal(plain(env.gs.palaute(VIEW, 'Sivulta')).ok, true);
+  assert.equal(env.files.fb.content,
+    'Otsikko\n\n2026-12-10T21:00:00+02:00 (sääasema build 144)\n  Hieno!\n  Toinen rivi\n' +
+    '\n2026-12-10T22:00:00+02:00 (nettisivu)\n  Sivulta\n');
+  // Wrong keys, empty text, a time far off
+  assert.equal(post(env.gs, { action: 'feedback', key: 'x', text: 'a' }).error, 'väärä avain');
+  assert.throws(() => env.gs.palaute('väärä', 'a'), /väärä avain/);
+  assert.equal(post(env.gs, { action: 'feedback', key: KEY, text: '   ' }).error, 'tyhjä palaute');
+  post(env.gs, { action: 'feedback', key: KEY, t: 1, text: 'Vanha aika' });
+  assert.ok(env.files.fb.content.endsWith('2026-12-10T22:00:00+02:00 (sääasema)\n  Vanha aika\n'));
+  // At most 2000 characters, at most 30 a day
+  post(env.gs, { action: 'feedback', key: KEY, text: 'x'.repeat(3000) });
+  assert.ok(env.files.fb.content.endsWith('  ' + 'x'.repeat(2000) + '\n'));
+  for (let i = 0; i < 30; i++) post(env.gs, { action: 'feedback', key: KEY, text: 'täyttö' });
+  assert.equal(post(env.gs, { action: 'feedback', key: KEY, text: 'liikaa' }).error, 'päivän palauteraja täynnä');
+  // No file set
+  const none = load({ props: { KEY }, now: NOW });
+  assert.equal(post(none.gs, { action: 'feedback', key: KEY, text: 'a' }).error, 'palautetiedostoa ei ole asetettu');
 });

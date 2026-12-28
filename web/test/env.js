@@ -47,6 +47,7 @@ function load({ props = {}, now = null, lockFree = true } = {}) {
   const store = Object.assign({}, props);
   const root = new FakeFolder('Lounassää');
   const logs = [];
+  const files = {};
   const sandbox = {
     console: { log: (...a) => logs.push(a.join(' ')) },
     PropertiesService: {
@@ -60,6 +61,10 @@ function load({ props = {}, now = null, lockFree = true } = {}) {
       getFolderById: (id) => {
         if (id !== 'root-id') throw new Error('Kansiota ei löydy');
         return root;
+      },
+      getFileById: (id) => {
+        if (!files[id]) throw new Error('Tiedostoa ei löydy');
+        return files[id];
       },
     },
     LockService: { getScriptLock: () => ({ tryLock: () => lockFree, releaseLock: () => {} }) },
@@ -95,7 +100,7 @@ function load({ props = {}, now = null, lockFree = true } = {}) {
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(WEB, 'Code.gs'), 'utf8'), sandbox, { filename: 'Code.gs' });
   if (now !== null) sandbox.nowS_ = () => now;
-  return { gs: sandbox, props: store, root, logs };
+  return { gs: sandbox, props: store, root, logs, files, FakeFile };
 }
 
 /** Objects from the sandbox as plain objects of this realm, for deepStrictEqual. */

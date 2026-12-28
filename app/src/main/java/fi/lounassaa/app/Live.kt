@@ -82,6 +82,9 @@ object Prefs {
     /** The page's address (with its key) as the web app gave it; only on the tablet. */
     fun webViewUrl(c: Context): String = sp(c).getString("webViewUrl", "") ?: ""
     fun setWebViewUrl(c: Context, v: String) = sp(c).edit().putString("webViewUrl", v).apply()
+    /** Feedback waiting to be sent (Feedback): a JSON list of {t, text}; empty when none. */
+    fun feedbackQueue(c: Context): String = sp(c).getString("feedbackQueue", "") ?: ""
+    fun setFeedbackQueue(c: Context, v: String) = sp(c).edit().putString("feedbackQueue", v).apply()
     fun webShareResultAt(c: Context) = sp(c).getLong("webShareResultAt", 0L)
     fun webShareResult(c: Context): String = sp(c).getString("webShareResult", "") ?: ""
     fun setWebShareResult(c: Context, at: Long, text: String) =

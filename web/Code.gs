@@ -29,7 +29,7 @@
  * alaviivaan. Muuta VERSION-merkintää jokaisen muutoksen yhteydessä.
  */
 
-var VERSION = 'web-8';
+var VERSION = 'web-9';
 var RECORDER_FOLDER = 'tallentaja';
 var SHARE_FOLDER = 'sivu-tabletti';
 var SUMMARY_FILE = 'yhteenveto.csv';
@@ -62,6 +62,8 @@ var MAX_AGE_S = 31 * 86400;
 var MAX_FUTURE_S = 600;
 var MAX_ROWS = 1000;
 var MIN_KEY_LENGTH = 16;
+var MAX_FEEDBACK_CHARS = 2000;
+var MAX_FEEDBACK_PER_DAY = 30;
 var MAC_RE = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/;
 var SYMBOL_RE = /^[a-z_]{0,48}$/;
 
@@ -79,6 +81,7 @@ function doPost(e) {
     if (req && req.action === 'readings') return reply_(handleReadings_(req, props, nowS_()));
     if (req && req.action === 'share') return reply_(handleShare_(req, props, nowS_()));
     if (req && req.action === 'shareDelete') return reply_(handleShareDelete_(req, props));
+    if (req && req.action === 'feedback') return reply_(handleFeedback_(req, props, nowS_()));
     return reply_(handleBackup_(req || {}, props));
   } catch (err) {
     return reply_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -110,6 +113,13 @@ function pageData(key, days, fromDay, toDay) {
   var props = PropertiesService.getScriptProperties();
   if (!keyMatches_(key, props.getProperty('VIEW_KEY'), MIN_KEY_LENGTH)) throw new Error('väärä avain');
   return pageDataFor_(props, nowS_(), daysParam_(days), { from: fromDay, to: toDay });
+}
+
+/** Feedback from the page (its key): to the end of the feedback file, like the station's. */
+function palaute(key, text) {
+  var props = PropertiesService.getScriptProperties();
+  if (!keyMatches_(key, props.getProperty('VIEW_KEY'), MIN_KEY_LENGTH)) throw new Error('väärä avain');
+  return storeFeedback_(props, text, 'nettisivu', nowS_(), nowS_());
 }
 
 /** The recorder chart's period: 1 or 7 days. */
@@ -154,10 +164,54 @@ function tarkistaAsetukset() {
   if (tags) out.push('TAGS: ' + (parseJson_(tags) ? Object.keys(parseJson_(tags)).length + ' nimeä' : 'VIRHE: ei kelvollista JSONia'));
   var st = parseJson_(props.getProperty('RECORDER_STATUS'));
   out.push('Tallentajan viimeisin yhteys: ' + (st ? formatLocal_(st.received) + ', ' + st.fw : 'ei vielä'));
+  var fb = props.getProperty('FEEDBACK_FILE_ID');
+  try {
+    out.push('Palautetiedosto: ' + (fb ? DriveApp.getFileById(fb).getName() : 'puuttuu (FEEDBACK_FILE_ID)'));
+  } catch (err) {
+    out.push('VIRHE: palautetiedostoa FEEDBACK_FILE_ID ei voi avata (' + err + ')');
+  }
   var sh = parseJson_(props.getProperty('SHARE_STATUS'));
   out.push('Sääaseman jako: ' + (props.getProperty('SHARE_OFF') === '1' ? 'pois päältä' :
     sh ? 'viimeksi ' + formatLocal_(sh.received) + ', build ' + sh.build : 'ei vielä'));
   console.log(out.join('\n'));
+}
+
+// ---------- feedback ----------
+
+/** Feedback from the station (the backup key); t is when it was written there. */
+function handleFeedback_(req, props, now) {
+  if (!keyMatches_(req.key, props.getProperty('KEY'), 1)) return { ok: false, error: 'väärä avain' };
+  var written = isInt_(req.t) && req.t <= now + MAX_FUTURE_S && req.t >= now - MAX_AGE_S ? req.t : now;
+  return storeFeedback_(props, req.text, 'sääasema' + (isInt_(req.build) ? ' build ' + req.build : ''), written, now);
+}
+
+/**
+ * Adds the feedback to the end of the file FEEDBACK_FILE_ID: the time it was written and where from on
+ * one line, the text indented below. At most MAX_FEEDBACK_PER_DAY a day, so a stuck sender cannot fill it.
+ */
+function storeFeedback_(props, text, from, written, now) {
+  if (typeof text !== 'string') return { ok: false, error: 'tyhjä palaute' };
+  text = text.replace(/\r\n?/g, '\n').trim().slice(0, MAX_FEEDBACK_CHARS);
+  if (!text) return { ok: false, error: 'tyhjä palaute' };
+  var id = props.getProperty('FEEDBACK_FILE_ID');
+  if (!id) return { ok: false, error: 'palautetiedostoa ei ole asetettu' };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'varattu, yritä uudelleen' };
+  try {
+    var today = localDay_(now);
+    var count = (props.getProperty('FEEDBACK_COUNT') || '').split(' ');
+    var n = count[0] === today ? Number(count[1]) || 0 : 0;
+    if (n >= MAX_FEEDBACK_PER_DAY) return { ok: false, error: 'päivän palauteraja täynnä' };
+    var file = DriveApp.getFileById(id);
+    var old = file.getBlob().getDataAsString('UTF-8');
+    var entry = '\n' + formatLocal_(written) + ' (' + from + ')\n' +
+      text.split('\n').map(function (l) { return '  ' + l; }).join('\n') + '\n';
+    file.setContent(old + entry);
+    props.setProperty('FEEDBACK_COUNT', today + ' ' + (n + 1));
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ---------- tablet backups ----------

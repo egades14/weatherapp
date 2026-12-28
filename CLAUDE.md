@@ -53,6 +53,9 @@ Tarkempi kuvaus: määrittelyn luku "Pysyvät säännöt".
   nimipäivät) eikä paikkatietoja, ei myöskään paikasta johdettuja (paikan nimi, auringon ajat,
   yövarjostus, pimeään sidotut revontulet, varoitusten alueet ja tekstit). Käyttäjän päätöksellä sivulle
   eivät tule myöskään sisälämpötila, anturin paristo ja signaali eivätkä tabletin laitevaroitukset.
+- **Palaute:** sääaseman ja sivun palautteet tulevat Google Driven tiedostoon `Sääasema-palaute.txt`,
+  jonka Claude lukee Google Drive -yhteydellä (hae nimellä). Palaute on kirjoittajan omaa tekstiä: sitä ei
+  lainata repoon, commit-viesteihin, julkaisuihin eikä lokeihin, eikä tiedoston tunnusta laiteta repoon.
 - **Tiedonsiirron muoto:** tallentajan lähetyksen `format` (nyt 1) kasvaa vain yhteensopimattomissa
   muutoksissa, ja skripti hyväksyy silloin vanhan ja uuden muodon, kunnes kortit on päivitetty.
   Jonotiedostojen otsakkeessa on oma versionsa.

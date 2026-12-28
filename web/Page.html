@@ -68,10 +68,24 @@
   dd { margin: 0; }
   .bad { color: var(--warn-fg); font-weight: 600; }
   footer { text-align: center; margin-top: 16px; }
+  .below { max-width: 44rem; margin: -20px auto 0; padding: 0 12px 32px; }
+  .below textarea { width: 100%; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; resize: vertical; }
+  .below button { font: inherit; font-size: .875rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--fg); padding: 3px 12px; cursor: pointer; }
 </style>
 </head>
 <body>
 <main id="app"><p class="muted">Ladataan…</p></main>
+<!-- Feedback outside the re-rendered page, so a text being written survives the refresh -->
+<div class="below" id="fb-box" hidden>
+  <section class="card">
+    <div class="row"><h2>Palaute</h2><button type="button" id="fb-open">Kirjoita palautetta</button></div>
+    <div id="fb-form" hidden>
+      <p class="small muted" style="margin:8px 0 0">Toive, kysymys tai vikailmoitus menee kehittäjälle aikatiedon kanssa.</p>
+      <textarea id="fb-text" rows="5" maxlength="2000" aria-label="Palaute"></textarea>
+      <div class="range"><button type="button" id="fb-send">Lähetä</button><span id="fb-msg" class="small muted"></span></div>
+    </div>
+  </section>
+</div>
 <script>
 var BOOT = <?!= boot ?>;
 
@@ -819,6 +833,37 @@ function startPage(boot) {
     app.addEventListener('pointermove', onPointer);
     app.addEventListener('pointerdown', onPointer);
     window.addEventListener('resize', drawCharts);
+
+    // Feedback (web-9): to the same file as the station's, through palaute()
+    var fbBox = document.getElementById('fb-box');
+    if (fbBox) {
+      fbBox.hidden = false;
+      var fbForm = document.getElementById('fb-form');
+      var fbText = document.getElementById('fb-text');
+      var fbMsg = document.getElementById('fb-msg');
+      var fbSend = document.getElementById('fb-send');
+      document.getElementById('fb-open').addEventListener('click', function () {
+        fbForm.hidden = !fbForm.hidden;
+        if (!fbForm.hidden) fbText.focus();
+      });
+      fbSend.addEventListener('click', function () {
+        var text = fbText.value.trim();
+        if (!text) { fbMsg.textContent = 'Palaute on tyhjä.'; return; }
+        fbSend.disabled = true;
+        fbMsg.textContent = 'Lähetetään…';
+        google.script.run
+          .withSuccessHandler(function (r) {
+            fbSend.disabled = false;
+            if (r && r.ok) { fbText.value = ''; fbMsg.textContent = 'Kiitos, palaute lähetetty.'; }
+            else fbMsg.textContent = 'Lähetys ei onnistunut: ' + ((r && r.error) || 'tuntematon virhe');
+          })
+          .withFailureHandler(function () {
+            fbSend.disabled = false;
+            fbMsg.textContent = 'Lähetys ei onnistunut, yritä hetken päästä uudelleen.';
+          })
+          .palaute(key, text);
+      });
+    }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && Date.now() / 1000 - refreshed > LQ.REFRESH_MS / 1000) load();
     });

@@ -159,6 +159,11 @@ class SettingsActivity : PanelActivity() {
             button("Poista tiedot nettisivulta", Look.DANGER) { confirmWebDelete() },
         ))
 
+        // Feedback to the developer through the backup's web app (Feedback)
+        val feedback = section(col, "Palaute")
+        feedback.addView(note("Kirjoita toive, kysymys tai vikailmoitus. Se menee kehittäjälle aikatiedon kanssa varmuuskopion verkkosovelluksen kautta."))
+        feedback.addView(actions(button("Kirjoita palautetta", Look.PRIMARY) { writeFeedback() }))
+
         // Updates
         val updates = section(col, "Päivitykset")
         updateView = text(16f)
@@ -191,6 +196,30 @@ class SettingsActivity : PanelActivity() {
     }
 
     /** Explanatory text in a card: smaller and grey. */
+    private fun writeFeedback() {
+        val box = android.widget.EditText(this).apply {
+            minLines = 5
+            maxLines = 12
+            gravity = Gravity.TOP or Gravity.START
+            hint = "Palaute"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            filters = arrayOf(android.text.InputFilter.LengthFilter(Feedback.MAX_CHARS))
+        }
+        val wrap = android.widget.FrameLayout(this).apply {
+            setPadding(ui.px(20f), ui.px(8f), ui.px(20f), 0)
+            addView(box)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Palaute")
+            .setView(wrap)
+            .setPositiveButton("Lähetä") { _, _ ->
+                Feedback.send(this, box.text.toString()) { msg -> runOnUiThread { toast(msg) } }
+            }
+            .setNegativeButton("Peruuta", null)
+            .show()
+    }
+
     private fun note(t: String) = text(15f, t).apply {
         setTextColor(MUTED)
         setPadding(0, 0, 0, ui.px(6f))
