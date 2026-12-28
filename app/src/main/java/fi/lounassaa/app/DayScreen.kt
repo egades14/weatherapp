@@ -1365,7 +1365,7 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
         val low = db.roleTemps(Db.ROLE_OUT, nFrom, nTo).minByOrNull { it.second }
         if (low != null) {
             lastNightValue.text = deg(low.second)
-            lastNightDetail.text = "klo ${hhmm.format(Date(low.first))} · ${NightHours.TEXT}"
+            lastNightDetail.text = "${hhmm.format(Date(low.first))} · ${NightHours.TEXT}"
         } else {
             lastNightValue.text = "–"
             lastNightDetail.text = "ei mittauksia · ${NightHours.TEXT}"
@@ -1373,7 +1373,8 @@ class DayScreen(private val ctx: Context, private val ui: Ui, private val open: 
 
         val nm = Weather.nightMin(fc, now)
         nightValue?.text = nm?.let { deg(it.temp) } ?: "–"
-        nightDetail?.text = (nm?.let { "klo ${SimpleDateFormat("HH", FI).format(Date(it.ts))}" } ?: "ei ennustetta") + " · ${NightHours.TEXT}"
+        // Without "klo", so the night's hours fit; a full time even on the hour (07.00)
+        nightDetail?.text = (nm?.let { hhmm.format(Date(it.ts)) } ?: "ei ennustetta") + " · ${NightHours.TEXT}"
 
         val dayMax = db.roleTemps(Db.ROLE_OUT, at(now, 0, 0), now).maxByOrNull { it.second }
         val line = android.text.SpannableStringBuilder()
@@ -1885,8 +1886,11 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
         val bars = d.forecast.filter { it.ts + 3600_000L > d.now && it.ts < d.end && !it.precip.isNaN() && it.precip > 0.0 }
         // Observed rain of the past hours (the hour ending at ts)
         val rained = d.rain.filter { it.second > 0.0 && it.first > d.start && it.first - 3600_000L < d.now }
+        // Observed rain in the forecast's colours by type, from the hour's temperature (build 145)
+        val pastTemps = d.pastForecast.map { it.ts to it.temp }
+        val rainedKind = rained.associate { (ts, _) -> ts to Weather.kindFor("", RainMath.hourTemp(d.measured, pastTemps, ts)) }
 
-        // Legend and source credit. A precipitation type appears only when that type is forecast on the chart.
+        // Legend and source credit. A precipitation type appears only when the chart has bars of that type.
         var lx = left
         val ly = ui.pxF(22f)
         val legend = mutableListOf(measured to "Ulkona", forecast to "Ennuste")
@@ -1896,22 +1900,16 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
             c.drawText(name, lx + ui.pxF(31f), ly + label.textSize / 3, label)
             lx += ui.pxF(31f) + label.measureText(name) + ui.pxF(18f)
         }
-        if (bars.isNotEmpty()) {
+        // One key per type, for the forecast and the observed rain alike
+        if (bars.isNotEmpty() || rained.isNotEmpty()) {
             val sq = ui.pxF(12f)
-            val present = bars.map { Weather.kindFor(it) }.toSet()
+            val present = bars.map { Weather.kindFor(it) }.toSet() + rainedKind.values
             for ((k, name) in listOf(PrecipKind.RAIN to "Vesi", PrecipKind.SLEET to "Räntä", PrecipKind.SNOW to "Lumi")) {
                 if (k !in present) continue
                 c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, precipPaint.getValue(k))
                 c.drawText(name, lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
                 lx += sq + ui.pxF(6f) + label.measureText(name) + ui.pxF(14f)
             }
-        }
-        if (rained.isNotEmpty()) {
-            val sq = ui.pxF(12f)
-            ratingSq.color = History.RAIN
-            c.drawRect(lx, ly - sq / 2, lx + sq, ly + sq / 2, ratingSq)
-            c.drawText("Satanut", lx + sq + ui.pxF(6f), ly + label.textSize / 3, label)
-            lx += sq + ui.pxF(6f) + label.measureText("Satanut") + ui.pxF(14f)
         }
         // Northern lights in the legend when the chart shows them
         if ((d.aurora.keys + d.auroraForecast.keys).any { hr -> hr < d.end && hr + 3600_000L > d.start && d.dark.any { hr + 3600_000L > it.first && hr < it.second } }) {
@@ -1989,13 +1987,12 @@ class ChartView(ctx: Context, private val ui: Ui, private val indoorLegend: Bool
                 c.drawLine(right, yy, right + ui.pxF(5f), yy, grid)
                 c.drawText(s, right + ui.pxF(8f), yy + label.textSize / 3, label)
             }
-            ratingSq.color = History.RAIN
             val gap = ui.pxF(2f)
             for ((ts, mm) in rained) {
                 val x0 = maxOf(x(ts - 3600_000L), left) + gap
                 val x1 = minOf(x(ts), x(d.now), right) - gap
                 if (x1 <= x0) continue
-                c.drawRect(x0, bottom - (mm / scale).toFloat().coerceAtMost(1f) * precipBand, x1, bottom, ratingSq)
+                c.drawRect(x0, bottom - (mm / scale).toFloat().coerceAtMost(1f) * precipBand, x1, bottom, precipPaint.getValue(rainedKind.getValue(ts)))
                 if (mm > scale) {
                     val v = String.format(FI, "%.1f", mm)
                     c.drawText(v, (x0 + x1 - label.measureText(v)) / 2, bottom - precipBand - ui.pxF(4f), label)

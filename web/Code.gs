@@ -29,7 +29,7 @@
  * alaviivaan. Muuta VERSION-merkintää jokaisen muutoksen yhteydessä.
  */
 
-var VERSION = 'web-9';
+var VERSION = 'web-10';
 var RECORDER_FOLDER = 'tallentaja';
 var SHARE_FOLDER = 'sivu-tabletti';
 var SUMMARY_FILE = 'yhteenveto.csv';
@@ -491,7 +491,8 @@ function checkPanel_(p, now) {
       if (mm !== null && !inRange_(mm, 0, 500)) return null;
       return [q[0], r2_(q[1]), r2_(mm), KINDS.indexOf(q[3]) >= 0 ? q[3] : 'rain'];
     }),
-    rain: points_(c.rain, 100, 0, 500)
+    // Observed rain [end of the hour, mm, type] (build 145: the type from the hour's temperature)
+    rain: points_(c.rain, 100, 0, 500, function (q) { return [q[0], r2_(q[1]), KINDS.indexOf(q[2]) >= 0 ? q[2] : 'rain']; })
   };
   out.warnings = [];
   (Array.isArray(p.warnings) ? p.warnings : []).slice(0, 20).forEach(function (w) {

@@ -80,4 +80,17 @@ object RainMath {
             step *= 10
         }
     }
+
+    /**
+     * The mean outdoor temperature of the hour ending at [end] (ms), from the readings [measured], else
+     * the forecast-then [past] nearest the hour's middle, else NaN. Gives observed rain its type
+     * (water, sleet, snow) by the same temperature rule as a forecast without a symbol (build 145).
+     */
+    fun hourTemp(measured: List<Pair<Long, Double>>, past: List<Pair<Long, Double>>, end: Long): Double {
+        val from = end - 3_600_000L
+        val inHour = measured.filter { it.first > from && it.first <= end }
+        if (inHour.isNotEmpty()) return inHour.sumOf { it.second } / inHour.size
+        val mid = from + 1_800_000L
+        return past.filter { kotlin.math.abs(it.first - mid) <= 1_800_000L }.minByOrNull { kotlin.math.abs(it.first - mid) }?.second ?: Double.NaN
+    }
 }

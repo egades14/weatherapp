@@ -225,7 +225,13 @@ object WebShare {
                 for (p in fc) put(JSONArray().put(p.ts / 1000).put(num(p.temp))
                     .put(if (p.precip.isNaN()) JSONObject.NULL else num(p.precip)).put(kind(Weather.kindFor(p))))
             })
-            .put("rain", JSONArray().apply { for ((t, mm) in db.rainHours(start, now)) put(JSONArray().put(t / 1000).put(num(mm))) }))
+            // Observed rain with its type from the hour's temperature, as the chart colours it
+            .put("rain", JSONArray().apply {
+                val measured = db.roleTemps(Db.ROLE_OUT, start, now)
+                val pastTemps = past.map { it.ts to it.temp }
+                for ((t, mm) in db.rainHours(start, now)) put(JSONArray().put(t / 1000).put(num(mm))
+                    .put(kind(Weather.kindFor("", RainMath.hourTemp(measured, pastTemps, t)))))
+            }))
 
         // Official warnings for the place as the day view lists them (never the simulation): only the
         // name, level and times, since the areas and texts would tell where the place is

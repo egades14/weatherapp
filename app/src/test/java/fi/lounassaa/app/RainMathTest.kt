@@ -80,4 +80,17 @@ class RainMathTest {
         assertEquals(20.0, RainMath.scaleTop(12.0, true), 0.0)
         assertEquals(50.0, RainMath.scaleTop(31.0, true), 0.0)
     }
+
+    @Test
+    fun hourTemp() {
+        val end = ms(2026, 12, 10, 14)
+        val m = 60_000L
+        val measured = listOf(end - 70 * m to 5.0, end - 50 * m to -1.0, end - 10 * m to -2.0, end to -3.0)
+        // The readings of the hour ending at end (its start excluded, its end included)
+        assertEquals(-2.0, RainMath.hourTemp(measured, emptyList(), end), 1e-9)
+        // No readings: the forecast then nearest the hour's middle
+        val past = listOf(end - 3 * 60 * m to 9.0, end - 60 * m to 0.5, end to 1.0)
+        assertEquals(0.5, RainMath.hourTemp(emptyList(), past, end), 1e-9)
+        assertTrue(RainMath.hourTemp(emptyList(), emptyList(), end).isNaN())
+    }
 }

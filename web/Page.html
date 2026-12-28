@@ -359,9 +359,10 @@ var LQ = (function () {
       return mm > PRECIP_SCALE_MM ? '<text x="' + ((a + b) / 2).toFixed(1) + '" y="' + (y1 - band - 4).toFixed(1) +
         '" text-anchor="middle" font-size="10" fill="var(--muted)">' + num(mm, 1) + '</text>' : '';
     };
+    // Observed rain in the forecast's colours by type, as in the app (build 145)
     wet.forEach(function (r) {
       var a = Math.max(X(r[0] - 3600), left) + 1.5, b = Math.min(X(r[0]), X(now), x1) - 1.5;
-      if (b > a) svg += rect(a, b, y1 - barH(r[1]), y1, 'var(--rained)') + over(r[1], a, b);
+      if (b > a) svg += rect(a, b, y1 - barH(r[1]), y1, 'var(--p-' + (r[2] || 'rain') + ')') + over(r[1], a, b);
     });
     bars.forEach(function (p) {
       var a = Math.max(X(Math.max(p[0], now)), left) + 1.5, b = Math.min(X(p[0] + 3600), x1) - 1.5;
@@ -376,15 +377,15 @@ var LQ = (function () {
     return { svg: svg, geom: { left: left, right: right, width: width, from: c.start, to: c.end } };
   }
 
-  /** The legend above the chart: a precipitation type only when it is forecast on the chart. */
+  /** The legend above the chart: a precipitation type when the chart has bars of it, forecast or observed. */
   function mainLegend(panel) {
     var c = panel.chart, keys = '<span class="key" style="--k:var(--out)">Ulkona</span><span class="key dash" style="--k:var(--fc)">Ennuste</span>';
     var kinds = {};
     precipBars(c, panel.t).forEach(function (p) { kinds[p[3]] = true; });
+    rained(c, panel.t).forEach(function (r) { kinds[r[2] || 'rain'] = true; });
     ['rain', 'sleet', 'snow'].forEach(function (k) {
       if (kinds[k]) keys += '<span class="key sq" style="--k:var(--p-' + k + ')">' + KIND_NAMES[k] + '</span>';
     });
-    if (rained(c, panel.t).length) keys += '<span class="key sq" style="--k:var(--rained)">Satanut</span>';
     return '<div class="legend small">' + keys + '</div>';
   }
 
@@ -444,10 +445,11 @@ var LQ = (function () {
     if (data.panel) {
       var n = p.night || {};
       // The night's hours as the app notes them in the tiles
+      // Without "klo", so the hours fit, and a full time even on the hour (07.00), as in the app
       var hours = p.nightHours ? ' · ' + esc(p.nightHours) : '';
       html += '<div class="tiles">' +
-        tile(n.label || 'Viime yö alin', n.temp != null ? temp(n.temp) : '–', (n.temp != null ? 'klo ' + clock(n.t) : 'ei mittauksia') + hours) +
-        tile('Ensi yö ennuste', p.nightFc ? temp(p.nightFc.temp) : '–', (p.nightFc ? 'klo ' + String(hourOf(p.nightFc.t)).padStart(2, '0') : 'ei ennustetta') + hours) +
+        tile(n.label || 'Viime yö alin', n.temp != null ? temp(n.temp) : '–', (n.temp != null ? clock(n.t) : 'ei mittauksia') + hours) +
+        tile('Ensi yö ennuste', p.nightFc ? temp(p.nightFc.temp) : '–', (p.nightFc ? clock(p.nightFc.t) : 'ei ennustetta') + hours) +
         tile('Päivän ylin', p.dayMax ? temp(p.dayMax.temp) : '–', p.dayMax ? 'klo ' + clock(p.dayMax.t) : 'ei mittauksia') +
         tile('Ennuste nyt', p.fcNow != null ? temp(p.fcNow) : '–', p.precipNow ? esc(p.precipNow.text) : '', p.precipNow && p.precipNow.wet ? 'wet' : 'muted') +
         '</div>';
@@ -738,6 +740,8 @@ var LQ = (function () {
   };
 })();
 
+var SHOW_FEEDBACK = false;
+
 /** Runs the page with {key, data}. */
 function startPage(boot) {
   (function () {
@@ -834,9 +838,10 @@ function startPage(boot) {
     app.addEventListener('pointerdown', onPointer);
     window.addEventListener('resize', drawCharts);
 
-    // Feedback (web-9): to the same file as the station's, through palaute()
+    // Feedback (web-9): to the same file as the station's, through palaute(). Hidden on the page for
+    // now (web-10); set SHOW_FEEDBACK to show it again.
     var fbBox = document.getElementById('fb-box');
-    if (fbBox) {
+    if (fbBox && SHOW_FEEDBACK) {
       fbBox.hidden = false;
       var fbForm = document.getElementById('fb-form');
       var fbText = document.getElementById('fb-text');

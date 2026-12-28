@@ -101,7 +101,7 @@ test('readings go to Finnish day files, sorted and without duplicates', () => {
   const t0 = utc('2026-12-09T21:58:00Z'); // 9.12. 23.58 Finnish time
   const rows = [row(t0 + 120), row(t0), row(t0 + 60), row(t0 + 60, IN, 21.5), row(t0 + 60)];
   let res = post(env.gs, readings(rows));
-  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-9' });
+  assert.deepEqual(res, { ok: true, stored: 4, skipped: 1, version: 'web-10' });
 
   const folder = env.root.folder('tallentaja');
   assert.deepEqual(folder.file('mittaukset-2026-12-09.csv').content.split('\n'), [
@@ -181,7 +181,7 @@ test('wrong key, unknown format, missing key and a busy lock are refused without
   const noKey = load({ props: { FOLDER_ID: 'root-id', RECORDER_KEY: 'lyhyt' }, now: NOW });
   assert.match(post(noKey.gs, readings([row(NOW)], { key: 'lyhyt' })).error, /luoAvaimet/);
   const bad = JSON.parse(env.gs.doPost({ postData: { contents: '{' } }).getContent());
-  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-9' });
+  assert.deepEqual(bad, { ok: false, error: 'kelvoton JSON', version: 'web-10' });
 });
 
 test('tablet backups work as before', () => {
@@ -215,7 +215,7 @@ test('page data: averages, extremes, names, forecast window and the 7-day view',
   post(env.gs, readings([], { forecast: { fetched: NOW, hours: hours.slice(0, 72) } }));
 
   const day = plain(env.gs.pageData(VIEW, 1));
-  assert.equal(day.version, 'web-9');
+  assert.equal(day.version, 'web-10');
   assert.equal(day.step, 300);
   assert.equal(day.series[OUT].length, 289); // buckets 0..288: the row at exactly now starts a new one
   assert.ok(day.series[IN].every((p) => p[1] === 21));
@@ -435,7 +435,7 @@ test('the share refuses a wrong key and a bad summary, and off and delete hide i
   assert.equal(plain(env.gs.pageData(VIEW, 1)).source, 'tabletti');
 
   // Off: the page goes back to the recorder, and the tablet's data stays
-  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-9' });
+  assert.deepEqual(post(env.gs, { key: KEY, action: 'share', format: 1, enabled: false }), { ok: true, off: true, version: 'web-10' });
   let d = plain(env.gs.pageData(VIEW, 7));
   assert.equal(d.source, 'tallentaja');
   assert.equal(d.shareOff, true);
@@ -464,7 +464,7 @@ test('the recorder still needs the battery voltage', () => {
 test('feedback from the station and the page goes to the end of the feedback file', () => {
   const env = load({ props: { FOLDER_ID: 'root-id', KEY, VIEW_KEY: VIEW, FEEDBACK_FILE_ID: 'fb' }, now: NOW });
   env.files.fb = new env.FakeFile('Sääasema-palaute.txt', 'Otsikko\n', 'text/plain');
-  assert.deepEqual(post(env.gs, { action: 'feedback', key: KEY, build: 144, t: NOW - 3600, text: ' Hieno!\r\nToinen rivi ' }), { ok: true, version: 'web-9' });
+  assert.deepEqual(post(env.gs, { action: 'feedback', key: KEY, build: 144, t: NOW - 3600, text: ' Hieno!\r\nToinen rivi ' }), { ok: true, version: 'web-10' });
   assert.equal(plain(env.gs.palaute(VIEW, 'Sivulta')).ok, true);
   assert.equal(env.files.fb.content,
     'Otsikko\n\n2026-12-10T21:00:00+02:00 (sääasema build 144)\n  Hieno!\n  Toinen rivi\n' +

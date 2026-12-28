@@ -165,7 +165,7 @@ function tabletPanel() {
     fcNow: -12.2,
     precipNow: { text: '0,4 mm/h lunta', wet: true },
     precipText: 'Lunta nyt, päättyy noin klo 23.40',
-    chart: { start: NOW - 86400, end: NOW + 86400, measured, past, forecast, rain: [[NOW, 0.3], [NOW - 3600, 0]] },
+    chart: { start: NOW - 86400, end: NOW + 86400, measured, past, forecast, rain: [[NOW, 0.3, 'snow'], [NOW - 3600, 0, 'rain']] },
     warnings: [
       { event: 'Liukkausvaroitus', level: 'yellow', onset: NOW - 3600, expires: NOW + 86400 },
       { event: 'Tuulivaroitus', level: 'orange', onset: NOW + 7200, expires: NOW + 86400 },
@@ -195,8 +195,8 @@ test('tablet page: outdoor values, warnings, the 48 h chart and the history; no 
   const d = tabletData();
   const list = L.sensors(d);
   const html = L.page(d, list, NOW, '');
-  for (const s of ['<h2>Ulkona</h2>', '−12,4 °C', '85 % · 1 003 hPa', 'Viime yö alin', '−18,2 °C', 'klo 08.06 · yö 22–07',
-    'Ensi yö ennuste', '−20,0 °C', 'klo 04 · yö 22–07', 'Päivän ylin', 'Ennuste nyt', '0,4 mm/h lunta', 'Lunta nyt, päättyy',
+  for (const s of ['<h2>Ulkona</h2>', '−12,4 °C', '85 % · 1 003 hPa', 'Viime yö alin', '−18,2 °C', '>08.06 · yö 22–07<',
+    'Ensi yö ennuste', '−20,0 °C', '>04.00 · yö 22–07<', 'Päivän ylin', 'Ennuste nyt', '0,4 mm/h lunta', 'Lunta nyt, päättyy',
     '<h2>Säävaroitukset</h2>', 'Liukkausvaroitus', 'Tuulivaroitus pe 00.00 alkaen', 'taso oranssi',
     '<h2>Lämpötila</h2>', 'data-kind="main"', '<h2>Historia</h2>', 'data-kind="hist"', '4.12.–10.12.2026',
     'data-range="7" aria-pressed="true"', 'min="2026-11-30"', 'max="2026-12-10"', '<h2>Sääasema</h2>', 'build 141']) {
@@ -208,7 +208,12 @@ test('tablet page: outdoor values, warnings, the 48 h chart and the history; no 
   assert.ok(!/NaN|undefined/.test(html));
   // Legend: the forecast types on the chart and the observed rain
   const legend = L.mainLegend(d.panel);
-  assert.ok(legend.includes('Lumi') && legend.includes('Räntä') && !legend.includes('Vesi') && legend.includes('Satanut'));
+  assert.ok(legend.includes('Lumi') && legend.includes('Räntä') && !legend.includes('Vesi') && !legend.includes('Satanut'));
+  // Observed rain alone brings its type into the legend
+  const dry = tabletPanel();
+  dry.chart.forecast = dry.chart.forecast.map((p) => [p[0], p[1], 0, p[3]]);
+  dry.chart.rain = [[NOW, 0.3, 'rain']];
+  assert.ok(L.mainLegend(dry).includes('Vesi'));
   // No warnings: no card; no panel yet: the latest reading only
   assert.equal(L.warningsCard(tabletData({ panel: Object.assign(tabletPanel(), { warnings: [] }) })), '');
   const bare = L.page(tabletData({ panel: null }), list, NOW, '');
@@ -223,7 +228,7 @@ test('the 48 h chart follows the app', () => {
   assert.match(c.svg, /stroke-dasharray="7 5"/);           // the forecast curve
   assert.match(c.svg, /fill="var\(--p-snow\)"/);
   assert.match(c.svg, /fill="var\(--p-sleet\)"/);
-  assert.match(c.svg, /fill="var\(--rained\)"/);
+  assert.ok(!c.svg.includes('var(--rained)'));             // observed rain in the type colours
   assert.match(c.svg, />3,1</);                             // over the 2 mm/h scale: labelled
   assert.match(c.svg, />2 mm\/h</);
   assert.match(c.svg, />−15°</);                            // fixed −15…+15
@@ -280,4 +285,5 @@ test('the page has the feedback form outside the re-rendered part', () => {
   assert.ok(app > 0 && box > app);
   assert.match(html, /maxlength="2000"/);
   assert.match(html, /\.palaute\(key, text\)/);
+  assert.match(html, /var SHOW_FEEDBACK = false;/); // hidden on the page for now
 });
